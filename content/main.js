@@ -171,7 +171,10 @@
   const ligado = (k) => {
     if (k === 'gruposAj') return ligado('vagas') || ligado('gruposSo');   // abas novas = chaves que já existiam (a planilha não muda)
     const m = k === 'frete' ? 'cargas' : k === 'limites' ? 'cfgLimites' : k === 'equipe' ? 'equipeCentral' : k, ef = acessoEf();   // v1.47.2: Memória IA, Conjuntos e Envios à IA têm linha própria na planilha
-    return AC.liberado(ef, m, S.mods?.[m]);
+    // v1.52.8: Diagnóstico, cartões de Configurações, Memória IA etc. NÃO têm botão em "Partes do painel". Um "desligado" que a planilha mandou
+    // antes ficava gravado para sempre (não havia como religar). Para essas, quando a planilha diz "ligado", vale a planilha.
+    const semBotao = m !== 'iaAudio' && !AC.MODULOS.includes(m);   // AC.MODULOS = as mesmas chaves da lista "Partes do painel"
+    return AC.liberado(ef, m, semBotao && AC.estado(ef, m) === 'ligado' ? undefined : S.mods?.[m]);
   };
   // v1.12 — fixada por aba: cada conversa pode valer só em uma aba da lista (Todas | Não lidas | Favoritas | Grupos).
   // Só sobe ao topo enquanto aquela aba está ativa; ao trocar de aba, a reaplicação tira/põe sozinha. Sem as abas na tela
