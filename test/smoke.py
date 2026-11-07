@@ -1854,6 +1854,9 @@ async def main():
         await page.locator('#az-panel .gbtn', has_text='Apagar selecionados').click(); await page.wait_for_timeout(10500)
         res['voltou_tile'] = await page.locator('#az-panel .stc .np', has_text='voltou').count()
         res['voltou_toast'] = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map(t=>t.innerText).filter(t=>t.includes('voltaram')).pop() || null")
+        # v1.53.2: o que voltou é apagado de novo SOZINHO, uma vez, 30 s depois (e só uma vez)
+        n0 = await page.evaluate("window.__log.filter((l) => l[0] === 'stRemove').length"); await page.wait_for_timeout(38000)
+        res['status_retentou'] = {'tentou_de_novo': await page.evaluate("window.__log.filter((l) => l[0] === 'stRemove').length") > n0, 'avisou': await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].some((t) => t.innerText.includes('Segunda tentativa') || t.innerText.includes('segunda tentativa'))")}
         await page.screenshot(path=f'{OUT}/m2-voltou.png')
         await page.evaluate("window.__azRecriaMs = 0; WPP.status.getMyStatus().then(s => { s.msgs._models = [] })")
         import os as _o
@@ -1933,6 +1936,7 @@ async def main():
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1
             'equipe': lambda v: v == {'sem_dono': True, 'passou': True, 'so_digital': True, 'avisou_cliente': True, 'dono_agora': True},   # v1.52
+            'status_retentou': lambda v: v == {'tentou_de_novo': True, 'avisou': True},   # v1.53.2
             'status_ver': lambda v: v == {'abriu': True, 'passou': True, 'fechou': True},   # v1.53.0
             'teto_oficial': lambda v: v == {'leu': True, 'restricao': True, 'autoteste': True, 'nao_chamou_fetch': True, 'nossa_nao_alarma': True},   # v1.51
             'lab_explorar': lambda v: v == {'temas': True, 'resumo': True},   # v1.50

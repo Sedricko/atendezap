@@ -1379,11 +1379,17 @@
     lote.stSel = new Set([...lote.stSel].filter((id) => lote.meus.some((m) => m.id === id)));
     renderPanel();
   }
+  // v1.53.2: quando um status VOLTA sozinho depois de apagado, tenta apagar de novo UMA vez, 30 s depois. Se voltar de novo, para e avisa
+  // (sem laço infinito: tentar sem parar manda pedido seguido ao servidor do WhatsApp, e isso conta contra o número).
+  const stRetentado = new Set();
   async function apagarStatus() {
     const ids = [...lote.stSel];
     if (!ids.length) return toast('Marque os status que quer apagar.');
     if (!await confirmar(`Apagar ${ids.length} status? Eles somem para todos os seus contatos e não dá para desfazer.`)) return;
-    const a = (lote.apagando = { done: 0, total: ids.length, erros: 0 });
+    await apagarIds(ids, false);
+  }
+  async function apagarIds(ids, auto) {
+    const a = (lote.apagando = { done: 0, total: ids.length, erros: 0, auto });
     renderPanel();
     let locais = 0;
     for (const id of ids) {
@@ -1393,15 +1399,24 @@
     }
     lote.apagando = null;
     const ok = a.done - a.erros;
-    toast((a.erros ? `${ok} apagados, ${a.erros} falharam: ${a.msg}` : `${ok} status apagados.`) +
+    toast((auto ? '↻ Segunda tentativa: ' : '') + (a.erros ? `${ok} apagados, ${a.erros} falharam: ${a.msg}` : `${ok} status apagados.`) +
       (locais ? ` (${locais} ${locais > 1 ? 'nunca tinham sido publicados: só saíram' : 'nunca tinha sido publicado: só saiu'} da lista)` : '') +
       (a.talvez ? ` Atenção: ${a.talvez} saiu(ram) da SUA tela por um caminho que talvez não apague para os contatos — confira no celular.` : ''), a.erros || locais || a.talvez ? 9000 : 3500);   // v1.52.7
     loadMeus();
-    setTimeout(async () => { // o WhatsApp às vezes recria o status: confere de novo e avisa
+    setTimeout(async () => { // o WhatsApp às vezes recria o status: confere de novo
       const l = await call('myStatus').catch(() => null); if (!l) return;
       const voltaram = l.filter((m) => ids.includes(m.id));
       lote.meus = l; renderPanel();
-      if (voltaram.length) toast(`↩ ${voltaram.length} status voltaram sozinhos depois de apagados (o WhatsApp recriou ou sincronizou). Estão marcados com ↩. Tente apagar de novo; se insistir, baixe o relatório em Configurações › Diagnóstico e envie.`, 12000);
+      if (!voltaram.length) return;
+      const novos = voltaram.filter((m) => !stRetentado.has(m.id)).map((m) => m.id);
+      if (!novos.length) return toast(`↩ ${voltaram.length} status voltaram de novo mesmo depois da segunda tentativa. Parei para não insistir com o WhatsApp: apague pelo celular e mande o pacote pela planilha (Diagnóstico › Saúde › Avançado).`, 12000);
+      novos.forEach((id) => stRetentado.add(id));
+      toast(`↩ ${novos.length} status voltaram sozinhos (o WhatsApp recriou). Vou tentar apagar de novo sozinho em 30 s, uma vez só.`, 9000);
+      setTimeout(async () => {
+        if (lote.apagando) { novos.forEach((id) => stRetentado.delete(id)); return; }   // você já está apagando outros: não atropela (os que voltarem entram na próxima conferência)
+        const ainda = ((await call('myStatus').catch(() => null)) || []).filter((m) => novos.includes(m.id)).map((m) => m.id);
+        if (ainda.length) await apagarIds(ainda, true);
+      }, 30000);
     }, 6000);
   }
   const ST_IC = { image: '🖼️', video: '🎬', chat: '💬', ptt: '🎤', audio: '🎤' };
@@ -1458,7 +1473,7 @@
         h('button', { class: 'ib', title: 'Recarregar', onclick: () => { lote.meus = null; renderPanel(); } }, '↻')),
       h('div', { class: 'stbar' }, a
         ? [h('div', { class: 'prog' }, h('i', { style: `width:${Math.round((a.done / a.total) * 100)}%` })),
-          h('p', { class: 'hint' }, `Apagando ${a.done}/${a.total}…${a.erros ? ` · ${a.erros} falharam` : ''}`)]
+          h('p', { class: 'hint' }, `${a.auto ? 'Segunda tentativa: apagando' : 'Apagando'} ${a.done}/${a.total}…${a.erros ? ` · ${a.erros} falharam` : ''}`)]
         : h('button', { class: 'gbtn dang', onclick: apagarStatus, disabled: !lote.stSel.size }, `Apagar selecionados (${lote.stSel.size})`)),
       lote.meus === null ? h('p', { class: 'hint' }, 'Carregando seus status…')
         : lista.length ? h('div', { class: 'stgrid' }, lista.map((m) => h('label', { class: 'stc' + (lote.stSel.has(m.id) ? ' on' : ''), title: `ack ${m.ack ?? '?'}${m.temMidia === false ? ' · sem arquivo' : ''}${m.voltou ? ' · voltou depois de apagado' : ''}` },
