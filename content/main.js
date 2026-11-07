@@ -794,13 +794,26 @@
   function aplicarLista() {
     const col = listaCol(), pode = ligado('cfgPosicao') && innerWidth >= 900, w = pode && Number(ui.listaW) > 0 ? listaLarg(ui.listaW) : 0;
     const PROPS = ['flex-basis', 'width', 'min-width', 'max-width', 'flex-grow', 'flex-shrink'];
-    if (col && w && col.dataset.azLarg !== String(w)) {
-      if (!col.dataset.azOrig) col.dataset.azOrig = JSON.stringify(PROPS.map((k) => [k, col.style.getPropertyValue(k), col.style.getPropertyPriority(k)]));   // o que o WhatsApp tinha: volta igual
-      for (const k of PROPS.slice(0, 4)) col.style.setProperty(k, w + 'px', 'important'); col.style.setProperty('flex-grow', '0', 'important'); col.style.setProperty('flex-shrink', '0', 'important'); col.dataset.azLarg = String(w);
-    } else if (col && !w && col.dataset.azLarg) {
-      let orig = []; try { orig = JSON.parse(col.dataset.azOrig || '[]'); } catch { /* sem cópia */ }
-      for (const k of PROPS) col.style.removeProperty(k); for (const [k, v, pr] of orig) if (v) col.style.setProperty(k, v, pr);
-      delete col.dataset.azLarg; delete col.dataset.azOrig;
+    const fixar = (el, larg) => {   // põe a largura e guarda o estilo original para devolver igual
+      if (!el.dataset.azOrig) el.dataset.azOrig = JSON.stringify(PROPS.map((k) => [k, el.style.getPropertyValue(k), el.style.getPropertyPriority(k)]));
+      for (const k of PROPS.slice(0, 4)) el.style.setProperty(k, larg + 'px', 'important'); el.style.setProperty('flex-grow', '0', 'important'); el.style.setProperty('flex-shrink', '0', 'important'); el.dataset.azLarg = String(larg);
+    };
+    const soltar = (el) => {
+      let orig = []; try { orig = JSON.parse(el.dataset.azOrig || '[]'); } catch { /* sem cópia */ }
+      for (const k of PROPS) el.style.removeProperty(k); for (const [k, v, pr] of orig) if (v) el.style.setProperty(k, v, pr);
+      delete el.dataset.azLarg; delete el.dataset.azOrig; delete el.dataset.azGemea;
+    };
+    if (col && w && !col.dataset.azOrigW) col.dataset.azOrigW = String(Math.round(col.getBoundingClientRect().width));   // a largura do WhatsApp, medida ANTES de mudar
+    if (col && w && col.dataset.azLarg !== String(w)) fixar(col, w);
+    else if (col && !w && col.dataset.azLarg) { soltar(col); delete col.dataset.azOrigW; }
+    // v1.53.6: o WhatsApp tem camadas sobrepostas (onde abrem as gavetas da esquerda: configurações, nova conversa, perfil) com a MESMA largura antiga
+    // da lista. Sem acompanhar, sobrava um pedaço branco com uma linha na largura antiga. Acha as que começam junto da lista e têm a largura antiga.
+    if (col?.parentElement) {
+      document.querySelectorAll('[data-az-gemea]').forEach((el) => { if (!w) soltar(el); });
+      if (w) { const ow = Number(col.dataset.azOrigW) || 0, cl = Math.round(col.getBoundingClientRect().left), fila = [...col.parentElement.children].filter((x) => x !== col && !x.contains(document.getElementById('main'))).map((x) => [x, 0]);
+        while (fila.length) { const [el, d] = fila.shift(), r = el.getBoundingClientRect();
+          if (ow && Math.abs(Math.round(r.left) - cl) <= 2 && (Math.abs(Math.round(r.width) - ow) <= 3 || el.dataset.azGemea)) { if (el.dataset.azLarg !== String(w)) fixar(el, w); el.dataset.azGemea = '1'; continue; }
+          if (d < 4) for (const k of el.children) fila.push([k, d + 1]); } }
     }
     let al = document.getElementById('az-split');
     if (!col || !pode) { al?.remove(); return; }

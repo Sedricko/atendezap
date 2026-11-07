@@ -1198,13 +1198,16 @@ async def main():
         res['ac_religou_extras'] = {'ia': 'Assistente de IA (Gemini)' in (await page.evaluate(TELA))['cartoes'], 'posicao': 'Posição do painel' in (await page.evaluate(TELA))['cartoes'], 'diag_na_barra': await page.locator('#az-panel .tb[data-tip^="Diagnóstico"]').count()}
         # v1.53.3: largura da LISTA DE CONVERSAS (no cartão Posição do painel): controle deslizante, alça para arrastar e duplo clique volta ao normal
         larg = "(() => { const r = document.querySelector('#az-panel').shadowRoot.querySelector('input[aria-label=\"Largura da lista de conversas em pixels\"]'); if (!r) return null; r.value = 520; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); return true; })()"
+        await page.evaluate("(() => { const f = document.getElementById('side').parentElement, g = document.createElement('div'); g.id = 'gavetaTeste'; g.style.cssText = 'position:absolute;left:0;top:0;width:381px;height:40px'; f.style.position = 'relative'; f.append(g); })()")   # v1.53.6: camada do WhatsApp com a largura antiga
         tem = await page.evaluate(larg); await page.wait_for_timeout(1300)
         w1 = await page.evaluate("Math.round(document.getElementById('side').getBoundingClientRect().width)"); alca = await page.evaluate("!!document.getElementById('az-split')")
+        g1 = await page.evaluate("Math.round(document.getElementById('gavetaTeste').getBoundingClientRect().width)")
         b = await page.locator('#az-split').bounding_box(); await page.mouse.move(b['x'] + 4, b['y'] + 300); await page.mouse.down(); await page.mouse.move(b['x'] - 96, b['y'] + 300, steps=6); await page.mouse.up(); await page.wait_for_timeout(500)
         w_arr = await page.evaluate("Math.round(document.getElementById('side').getBoundingClientRect().width)")
         await page.locator('#az-split').dblclick(); await page.wait_for_timeout(600)
         w2 = await page.evaluate("Math.round(document.getElementById('side').getBoundingClientRect().width)")
-        res['lista_largura'] = {'controle': tem, 'mudou': abs(w1 - 520) <= 2, 'alca': alca, 'arrastou': abs(w_arr - 420) <= 12, 'voltou': abs(w2 - 380) <= 2}   # ±2: a borda de 1 px
+        g2 = await page.evaluate("Math.round(document.getElementById('gavetaTeste').getBoundingClientRect().width)"); await page.evaluate("document.getElementById('gavetaTeste').remove()")
+        res['lista_largura'] = {'controle': tem, 'mudou': abs(w1 - 520) <= 2, 'alca': alca, 'arrastou': abs(w_arr - 420) <= 12, 'voltou': abs(w2 - 380) <= 2, 'gaveta_acompanha': abs(g1 - w1) <= 2 and abs(g2 - 381) <= 2}   # ±2: a borda de 1 px
         await sw.evaluate("chrome.storage.local.set({ acessoExigir: false, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, modulos: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [] }); self.__admin = {}"); await page.wait_for_timeout(1200)
         # v1.35.1: perfil ADMINISTRADOR com os 21 recursos ligados — TUDO o que a planilha oferece tem de aparecer e funcionar na extensão (era o caso do Laboratório que não aparecia)
         TODOS = {k: 'ligado' for k in ['replies', 'fila', 'sig', 'start', 'lote', 'pins', 'ocultas', 'apagar', 'recuperar', 'exportar', 'contato', 'escuta', 'resumo', 'ligacao', 'avaliacao', 'backup', 'lab', 'gruposSo', 'atendente', 'vagas', 'pedidos', 'cargas', 'iaAudio', 'diagAvancado', 'diag', 'cfgPosicao', 'cfgIA', 'cfgPartes', 'cfgLimites', 'memoria', 'unicos', 'iaenvios', 'limpeza', 'equipeCentral']}
@@ -2063,7 +2066,7 @@ async def main():
             'ac_vazio_tela': lambda v: v == {'cartoes': ['Acesso da equipe'], 'sem_diag_nem_backup': True, 'aberto': True, 'aviso': True, 'respostas_na_barra': 0, 'config_na_barra': 1},
             'ac_vazio_libera': lambda v: v == {'cartoes': ['Posição do painel', 'Acesso da equipe'], 'respostas_na_barra': 1, 'aviso_sumiu': True},
             'ac_desligado_extras': lambda v: v == {'cartoes': ['Acesso da equipe'], 'diag_na_barra': 0},
-            'lista_largura': lambda v: v == {'controle': True, 'mudou': True, 'alca': True, 'arrastou': True, 'voltou': True},   # v1.53.3
+            'lista_largura': lambda v: v == {'controle': True, 'mudou': True, 'alca': True, 'arrastou': True, 'voltou': True, 'gaveta_acompanha': True},   # v1.53.3
             'ac_religou_extras': lambda v: v == {'ia': True, 'posicao': True, 'diag_na_barra': 1},   # v1.52.8
             'ac_vazio_robo': lambda v: v == {'enviou': 0, 'sugestoes': ['responder'], 'salvo': 'automatico'},
             'ac_login_tela': lambda v: v == {'cartoes': ['Acesso da equipe'], 'sem_diag_nem_backup': True, 'aberto': True, 'respostas_na_barra': 0, 'config_na_barra': 1},
