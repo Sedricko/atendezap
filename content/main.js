@@ -78,11 +78,12 @@
     const fim = () => { const d = performance.now() - t0, p = (PERF[nome] ||= { n: 0, ms: 0, max: 0 }); p.n++; p.ms += d; if (d > p.max) p.max = d; };
     try { const r = fn(...a); if (r && typeof r.then === 'function') return r.finally(fim); fim(); return r; } catch (e) { fim(); throw e; }
   };
+  const logPodar = () => { for (let i = LOG.length - 1; i >= 0; i--) if (!LOG[i].ts || Date.now() - LOG[i].ts > 864e5) LOG.splice(i, 1); };   // v1.53.8: só erros das últimas 24 h
   const logErr = (onde, msg) => {
     if (!vivo()) return;   // cópia antiga da página depois de atualizar a extensão: não entra em laço de erro
     const mask = globalThis.AZIA?.mascarar || String;   // v1.52.6: erro pode citar telefone/id: já entra mascarado (vai no relatório e no pacote)
-    LOG.unshift({ t: new Date().toLocaleTimeString('pt-BR'), onde, msg: mask(String(msg)).slice(0, 700) });   // 700: a lista de tentativas de apagar status cabia só pela metade
-    LOG.length = Math.min(LOG.length, 30);
+    LOG.unshift({ t: new Date().toLocaleTimeString('pt-BR'), ts: Date.now(), onde, msg: mask(String(msg)).slice(0, 700) });   // ts: para o erro sair sozinho depois de 24 h   // 700: a lista de tentativas de apagar status cabia só pela metade
+    logPodar(); LOG.length = Math.min(LOG.length, 30);
     clearTimeout(logErr.t); logErr.t = setTimeout(() => chrome.storage.local.set({ logErros: LOG.slice(0, 30) }).catch(() => {}), 3000);   // v1.52.1: o erro não some ao recarregar (vai no próximo pacote)
     // 3 erros desde o último autoteste => roda o autodiagnóstico (o WhatsApp pode ter mudado)
     try { if (onde !== 'autoDiag' && ++AUTO.errosDesde >= 3) { AUTO.errosDesde = 0; setTimeout(() => autoDiag('erros seguidos'), 2000); } } catch { /* erro antes de o AUTO existir */ }
@@ -94,7 +95,8 @@
   const ponteReg = (m, ms, erro) => { const x = (PONTE[m] ||= { n: 0, erros: 0, ms: 0, max: 0 }); x.n++; if (erro) x.erros++; x.ms += ms; if (ms > x.max) x.max = ms; };
   // v1.52.1: enquanto o pacote não sai, os dados ACUMULAM: erros e tempos da ponte do dia sobrevivem à recarga da aba
   chrome.storage.local.get(['logErros', 'ponteDia']).then((d) => {
-    for (const e of d.logErros || []) if (LOG.length < 30) LOG.push(e);
+    const DIA = 864e5; for (const e of d.logErros || []) if (LOG.length < 30 && e.ts && Date.now() - e.ts < DIA) LOG.push(e);   // v1.53.8: erro com mais de 24 h (ou sem data, das versões antigas) sai sozinho
+    if ((d.logErros || []).length !== LOG.length) chrome.storage.local.set({ logErros: LOG.slice(0, 30) }).catch(() => {});
     if (d.ponteDia?.dia === new Date().toDateString()) for (const [m, x] of Object.entries(d.ponteDia.dados || {})) { const y = (PONTE[m] ||= { n: 0, erros: 0, ms: 0, max: 0 }); y.n += x.n || 0; y.erros += x.erros || 0; y.ms += x.ms || 0; y.max = Math.max(y.max, x.max || 0); }
   }).catch(() => {});
   let ponteDiaAtual = new Date().toDateString();
@@ -4715,10 +4717,11 @@
     };
   });
   addCheck('Erros recentes', 'Registro de erros', () => {
+    logPodar();
     if (!LOG.length) return { ok: true, d: 'nenhum erro nesta sessão' };
     const feats = [...new Set(LOG.map((l) => METHOD_FEAT[l.onde]).filter(Boolean))];
     return { ok: 'warn', d: (feats.length ? 'em: ' + feats.join(', ') + '\n' : '') + LOG.slice(0, 6).map((l) => `${l.t} [${l.onde}] ${l.msg}`).join('\n') };
-  }, { label: 'Limpar', fn: async () => { LOG.length = 0; } });
+  }, { label: 'Limpar', fn: async () => { LOG.length = 0; await chrome.storage.local.set({ logErros: [] }).catch(() => {}); } });   // antes só limpava a memória e os erros voltavam no F5
 
   const stOf = (ok) => (ok === true ? 'ok' : ok === 'warn' ? 'warn' : ok === 'skip' ? 'skip' : 'bad');
   const pior = (list) => (list.some((x) => x === 'bad') ? 'bad' : list.some((x) => x === 'warn') ? 'warn' : list.length && list.every((x) => x === 'skip') ? 'skip' : 'ok');
