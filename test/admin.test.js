@@ -280,7 +280,7 @@ for (const v of ['sim', 'Sim', 'on', 'liberado', 'não', 'NAO', 'off', 'negado',
   }
   // (d) planilha NOVA já nasce organizada, e Usuarios/Global/Legenda também ficam padronizadas
   { const sd = nova(); const p = sd.abas.Perfis.map((l) => l[0]); assert.equal(p[1], '▸ ATENDIMENTO'); assert.ok(p.indexOf('diag') > p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('lab') > p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('lab') < p.indexOf('▸ CONFIGURAÇÕES'));   // cada função no bloco do seu assunto
-  assert.ok(p.indexOf('apagar') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('recuperar') < p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('ocultas') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('vagas') > p.indexOf('▸ GRUPOS') && p.indexOf('vagas') < p.indexOf('▸ FERRAMENTAS') && p.indexOf('cargas') < p.indexOf('▸ GRUPOS')); assert.ok(sd.abas.Legenda && sd.abas.Legenda[2][0] === 'LEGENDA DA ABA PERFIS' && /^SCRIPT DA PLANILHA: versão 1\.53\.4/.test(sd.abas.Legenda[0][0]));
+  assert.ok(p.indexOf('apagar') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('recuperar') < p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('ocultas') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('vagas') > p.indexOf('▸ GRUPOS') && p.indexOf('vagas') < p.indexOf('▸ FERRAMENTAS') && p.indexOf('cargas') < p.indexOf('▸ GRUPOS')); assert.ok(sd.abas.Legenda && sd.abas.Legenda[2][0] === 'LEGENDA DA ABA PERFIS' && sd.abas.Legenda[0][0] === 'SCRIPT DA PLANILHA: versão ' + sd.run('ADM_VERSAO'));
     assert.match(sd.abas.Legenda.find((l) => l[0] === 'desligado')[1], /NÃO é "desativado"/);                                                                           // a armadilha do "desligado" está explicada
     const u = sd.reg.valids.filter((v) => v.aba === 'Usuarios'); const col = (c) => u.find((v) => v.c === c);
     assert.deepEqual(col(3).d.lista, ['Novo', 'Básico', 'Com robô', 'Administrador']); assert.deepEqual(col(4).d.lista, ['sim', 'não']); assert.deepEqual(col(12).d.num, [1, 20]);   // Perfil, Ativo e Máx. computadores com lista/faixa
@@ -363,8 +363,9 @@ for (const v of ['sim', 'Sim', 'on', 'liberado', 'não', 'NAO', 'off', 'negado',
   assert.equal(sr.post({ acao: 'config', codigo: 'BIAORGANIZA12345AB' }).ok, true); assert.equal(sr.abas.Usuarios[0][3], 'Ativo (sim/não)'); assert.equal(sr.abas.Usuarios[1][14], 'conv');
   const sx = carrega(); sx.run('admPrepararPlanilha()'); sx.abas.Usuarios = [['Pessoa', 'Senha'], ['x', 'y']]; sx.run('ADM_ARRUMADA = {}'); sx.run('admOnOpen()'); assert.deepEqual(sx.abas.Usuarios[1], ['x', 'y']);
   // versão: o script tem o MESMO número da extensão e conta qual é na resposta
-  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8')); assert.equal(so.run('ADM_VERSAO'), man.version);
-  assert.equal(so.post({ acao: 'config', codigo: 'ANAORGANIZA12345AB', inst: 'pc-novo1' }).versaoScript, man.version); assert.equal(so.get().versao, man.version); }
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8')), vs = so.run('ADM_VERSAO');   // v1.53.5: o script só muda de versão quando muda; nunca mais novo que a extensão nem mais velho que o mínimo dela
+  assert.ok(!A.versaoMenor(man.version, vs) && !A.versaoMenor(vs, A.SCRIPT_MIN.admin), vs);
+  assert.equal(so.post({ acao: 'config', codigo: 'ANAORGANIZA12345AB', inst: 'pc-novo1' }).versaoScript, vs); assert.equal(so.get().versao, vs); }
 // v1.52.3: versão do WhatsApp com 17+ caracteres chega inteira na Saude e no Monitor (limite 40)
 { const sw = nova(); sw.abas.Usuarios.push(['Ana', 'ANAVERSAO1234567AB', 'Administrador', 'sim']); sw.post({ acao: 'config', codigo: 'ANAVERSAO1234567AB' });
   const wa = '2.3000.1053538009.12345'; sw.post({ acao: 'saude', codigo: 'ANAVERSAO1234567AB', dados: { v: '1.52.3', wa, autoteste: { ok: 49 } } });
@@ -388,4 +389,9 @@ for (const v of ['sim', 'Sim', 'on', 'liberado', 'não', 'NAO', 'off', 'negado',
   sf.post({ acao: 'saude', codigo: 'ANAHORA123456789AB', dados: { v: '1.52.9', autoteste: { ok: 50 } } }); sf.post({ acao: 'pacote', codigo: 'ANAHORA123456789AB', partes: ['QUJD'] });
   const f = (aba, c) => (sf.reg.fmt || []).some((x) => x[0] === aba && x[2] === c && x[4] === 'dd/MM/yyyy HH:mm:ss');
   assert.ok(f('Pacotes', 1) && f('Monitor', 4) && f('Monitor', 13)); }
+// v1.53.5: TRAVA — o script mudou? então a versão TEM de subir (e o .gs vai para o Johon). Sem mudança, a versão fica e o .gs não precisa ser enviado.
+{ const corpo = FONTE.replace(/^var ADM_VERSAO = '[^']*';.*$/m, ''), hs = crypto.createHash('sha256').update(corpo).digest('hex').slice(0, 16), vs = carrega().run('ADM_VERSAO');
+  const REGISTRO = { '1.53.2': '64b5188f5e2f06f0' };   // versão → impressão do script publicado com ela (ao mudar o script: nova versão + nova linha aqui)
+  assert.ok(REGISTRO[vs], `AdminControle.gs ${vs} sem registro: suba ADM_VERSAO para a versão da extensão e registre a impressão ${hs}`);
+  assert.equal(hs, REGISTRO[vs], `o AdminControle.gs MUDOU mas a versão continua ${vs}: suba ADM_VERSAO para a versão da extensão, registre ${hs} e mande o .gs ao Johon`); }
 console.log('script da planilha administrativa: todos os casos ok (preparar, convites, perfis, exceções, acesso negado, validade, saúde, limpeza, vigia, coexistência e aviso de planilha com outro uso)');

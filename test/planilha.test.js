@@ -27,7 +27,7 @@ const SENHA = '9fK2xQ7mLr4vTz81';
 let s = carrega(''); assert.match(s.post({ token: 'x', aba: 'ping' }).erro, /defina a senha/); assert.equal(s.post({ token: '', aba: 'ping' }).ok, false);
 assert.equal(carrega('curta').post({ token: 'curta', aba: 'ping' }).ok, false);
 s = carrega(SENHA); assert.equal(s.post({ token: ' ' + SENHA + ' ', aba: 'ping' }).ok, true); assert.equal(s.post({ token: 'errada-errada-1', aba: 'ping' }).erro, 'senha (token) incorreta');
-{ const man = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8')), pg = s.post({ token: SENHA, aba: 'ping' }); assert.equal(pg.versaoScript, man.version); assert.ok(pg.versao >= 5); }   // v1.52.3: o AtendeZap.gs tem o MESMO número da extensão (toda atualização muda os dois)
+{ require('../lib/acesso.js'); const A = globalThis.AZACESSO, man = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf8')), pg = s.post({ token: SENHA, aba: 'ping' }); assert.ok(!A.versaoMenor(man.version, pg.versaoScript) && !A.versaoMenor(pg.versaoScript, A.SCRIPT_MIN.frete), pg.versaoScript); assert.ok(pg.versao >= 5); }   // v1.53.5: o script só muda de versão quando muda
 // 2) o AtendeZap descobre se o script está atualizado pela versão do ping
 assert.ok(s.post({ token: SENHA, aba: 'ping' }).versao >= 2);
 // 3) Demanda com as 3 colunas de tempo (14 colunas); fórmula neutralizada; cabeçalho criado
@@ -86,4 +86,9 @@ r = s.post({ token: SENHA, aba: 'limpar', dias: 30 }); assert.equal(r.ok, true);
 assert.deepEqual(s.abas['IA - Demanda'].map((l) => l[1]), ['x', 'nova1', 'nova2']); assert.deepEqual(s.abas['IA - Tempos'].map((l) => l[1]), ['x', 'nova']);
 assert.equal(s.abas['IA - Memória'].length, 2);                                                                               // memória intacta
 r = s.post({ token: SENHA, aba: 'limpar', dias: 30 }); assert.equal(r.removidas, 0);                                          // rodar de novo não apaga mais nada
+// v1.53.5: TRAVA — o AtendeZap.gs mudou? então VERSAO_ TEM de subir (e o .gs vai para o Johon)
+{ const corpo = FONTE.replace(/^var VERSAO_ = '[^']*';.*$/m, '').replace(/^ \* VERSÃO [0-9.]+ .*$/m, ''), hs = require('crypto').createHash('sha256').update(corpo).digest('hex').slice(0, 16), vs = /var VERSAO_ = '([^']*)'/.exec(FONTE)[1];
+  const REGISTRO = { '1.53.2': '37034bf137bd0e39' };
+  assert.ok(REGISTRO[vs], `AtendeZap.gs ${vs} sem registro: registre a impressão ${hs}`);
+  assert.equal(hs, REGISTRO[vs], `o AtendeZap.gs MUDOU mas a versão continua ${vs}: suba VERSAO_ para a versão da extensão, registre ${hs} e mande o .gs ao Johon`); }
 console.log('script da planilha: todos os casos ok (tempos, cabeçalho, trava de robô único e limpeza)');
