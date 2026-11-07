@@ -26,3 +26,7 @@ body:not(.dark) #side .az-vagas.quase { color: #b45309; }
 
 /* v1.17: faixa "Arquivadas" some pelo CSS (atributo no <html> posto pelo JS com o valor guardado): nem chega a aparecer ao abrir/trocar de aba */
 html[data-az-sumir-arq] [data-testid="chatlist-panel-archived-button"] { display: none !important; }
+
+/* v1.53.3: alça para arrastar a largura da lista de conversas (Configurações › Posição do painel) */
+#az-split { position: fixed; width: 9px; z-index: 2147480000; cursor: col-resize; background: transparent; transition: background .15s; touch-action: none; }
+#az-split:hover, #az-split.on { background: rgba(0, 168, 132, .38); }

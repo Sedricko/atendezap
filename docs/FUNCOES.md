@@ -52,6 +52,7 @@ Grau: ✅ confirmada no seu WhatsApp (autoteste ✔ real e/ou uso real) · 🟡 
 | Monitor de limitações (o que mudou desde que você viu) e o que o WhatsApp registra | Diagnóstico › Limites | `cfgLimites` | ✅ só leitura (v1.49) |
 | Funções do WhatsApp agrupadas com as dependências (um botão) | Diagnóstico › Laboratório › Funções | `lab` | 🧪 (v1.49) |
 | Modo leve (vagas a cada 10 s, grupos a cada 5 min, autoteste de hora em hora) | Diagnóstico › Saúde › Desempenho / Configurações › Partes do painel | *(vem com `diag`)* | ✅ regra simples (v1.52.1) |
+| Largura da lista de conversas do WhatsApp (arrastar a borda ou pelo controle) | Configurações › Posição do painel | `cfgPosicao` | 🧪 (v1.53.3) |
 | Ver status em tela cheia (passar para o lado, apagar este) | Ferramentas › Enviar para vários › Meus status | `lote` | 🧪 (v1.53.0) |
 | Planilha do administrador organizada sozinha (ordem das abas e colunas, Global completa, Saude limitada a `saudeDias`, versão do script no Acesso) | planilha / Configurações › Acesso da equipe | *(sempre)* | 🧪 (v1.52.2; só simulador) |
 | Pacote de diagnóstico completo na planilha (aba Pacotes, de hora em hora e no botão) e aba Monitor (🔴/🟡/🟢/⚪ + e-mail) | Diagnóstico › Saúde › Avançado / planilha | `coletarSaude` + `coletarPacote` | 🧪 (v1.52.1; só simulador) |

@@ -777,6 +777,44 @@
   const COLORS = ['#25d366', '#34b7f1', '#eab308', '#ef4444', '#a855f7', '#ec4899', '#14b8a6', '#64748b'];
   // ---------- Botões no cabeçalho da conversa ----------
   const [headHost, headRoot] = mkHost('az-head');
+  // v1.53.3: largura da LISTA DE CONVERSAS do WhatsApp — arrastar a borda entre a lista e a conversa, ou pelo controle em Configurações › Posição do painel.
+  // Fica só nesta tela (localStorage, como a largura do painel). Vale enquanto "Posição do painel" estiver liberada pela planilha. Duplo clique na borda volta ao normal.
+  const LISTA_MIN = 260, listaMax = () => Math.max(LISTA_MIN, Math.round(innerWidth * 0.6));
+  let listaColC = null, listaArrasto = false;
+  const listaCol = () => {   // a coluna do WhatsApp que contém a lista (#side) e tem a conversa (ou a tela inicial) à direita
+    const side = document.getElementById('side'); if (!side) return null;
+    if (listaColC?.isConnected && listaColC.contains(side)) return listaColC;
+    for (let el = side; el.parentElement && el.parentElement !== document.body; el = el.parentElement) {
+      const r = el.getBoundingClientRect(), rp = el.parentElement.getBoundingClientRect();
+      if (r.width > 0 && r.width < rp.width - 150 && [...el.parentElement.children].some((x) => { const rx = x.getBoundingClientRect(); return x !== el && rx.left >= r.right - 4 && rx.width > 200; })) return (listaColC = el);
+    }
+    return null;
+  };
+  const listaLarg = (w) => Math.max(LISTA_MIN, Math.min(listaMax(), Math.round(w)));
+  function aplicarLista() {
+    const col = listaCol(), pode = ligado('cfgPosicao') && innerWidth >= 900, w = pode && Number(ui.listaW) > 0 ? listaLarg(ui.listaW) : 0;
+    const PROPS = ['flex-basis', 'width', 'min-width', 'max-width', 'flex-grow', 'flex-shrink'];
+    if (col && w && col.dataset.azLarg !== String(w)) {
+      if (!col.dataset.azOrig) col.dataset.azOrig = JSON.stringify(PROPS.map((k) => [k, col.style.getPropertyValue(k), col.style.getPropertyPriority(k)]));   // o que o WhatsApp tinha: volta igual
+      for (const k of PROPS.slice(0, 4)) col.style.setProperty(k, w + 'px', 'important'); col.style.setProperty('flex-grow', '0', 'important'); col.style.setProperty('flex-shrink', '0', 'important'); col.dataset.azLarg = String(w);
+    } else if (col && !w && col.dataset.azLarg) {
+      let orig = []; try { orig = JSON.parse(col.dataset.azOrig || '[]'); } catch { /* sem cópia */ }
+      for (const k of PROPS) col.style.removeProperty(k); for (const [k, v, pr] of orig) if (v) col.style.setProperty(k, v, pr);
+      delete col.dataset.azLarg; delete col.dataset.azOrig;
+    }
+    let al = document.getElementById('az-split');
+    if (!col || !pode) { al?.remove(); return; }
+    if (!al) {
+      al = h('div', { id: 'az-split', title: 'Arraste para mudar a largura da lista de conversas · duplo clique volta ao tamanho do WhatsApp' });
+      al.addEventListener('pointerdown', (e) => { e.preventDefault(); listaArrasto = true; al.classList.add('on'); al.setPointerCapture(e.pointerId); });
+      al.addEventListener('pointermove', (e) => { if (!listaArrasto) return; const c = listaCol(); if (!c) return; ui.listaW = listaLarg(e.clientX - c.getBoundingClientRect().left); aplicarLista(); });
+      al.addEventListener('pointerup', () => { if (!listaArrasto) return; listaArrasto = false; al.classList.remove('on'); saveUi(); if (ui.sec === 'config') renderSeguro(); });
+      al.addEventListener('dblclick', () => { ui.listaW = 0; saveUi(); aplicarLista(); if (ui.sec === 'config') renderSeguro(); toast('A lista de conversas voltou ao tamanho do WhatsApp.'); });
+      document.body.append(al);
+    }
+    const r = col.getBoundingClientRect(); al.style.left = Math.round(r.right - 4) + 'px'; al.style.top = Math.round(r.top) + 'px'; al.style.height = Math.round(r.height) + 'px';
+  }
+  addEventListener('resize', () => aplicarLista());
   function ensureHead() {
     const hd = q('header');
     if (!hd || headHost.parentElement === hd) return;
@@ -2110,7 +2148,16 @@
         lado !== 'topo' ? h('label', { class: 'lb' }, `Largura do painel: ${painelW()} px`, h('input', { type: 'range', min: 320, max: 640, step: 10, value: painelW(), 'aria-label': 'Largura do painel em pixels',
           oninput: (e) => { ui.larg = +e.target.value; document.documentElement.style.setProperty('--az-w', painelW() + 'px'); const pn = panelRoot.querySelector('.panel'); if (pn) pn.style.width = painelW() + 'px'; },
           onchange: () => { saveUi(); renderPanel(); } })) : null,
-        h('p', { class: 'hint' }, 'O painel sempre começa recolhido ao abrir o WhatsApp. Alt+Z abre e fecha. Se os textos ficarem apertados, aumente a largura.')),
+        h('p', { class: 'hint' }, 'O painel sempre começa recolhido ao abrir o WhatsApp. Alt+Z abre e fecha. Se os textos ficarem apertados, aumente a largura.'),
+        (() => {   // v1.53.3: largura da lista de conversas do WhatsApp
+          const atual = Number(ui.listaW) > 0 ? listaLarg(ui.listaW) : Math.round(listaCol()?.getBoundingClientRect().width || 0);
+          if (innerWidth < 900) return h('small', { class: 'hint' }, 'Largura da lista de conversas: com a janela estreita o WhatsApp mostra uma coluna só (alargue a janela para ajustar).');
+          return [h('label', { class: 'lb' }, `Largura da lista de conversas: ${atual ? atual + ' px' : '—'}${Number(ui.listaW) > 0 ? '' : ' (tamanho do WhatsApp)'}`,
+              h('input', { type: 'range', min: LISTA_MIN, max: listaMax(), step: 10, value: atual || LISTA_MIN, 'aria-label': 'Largura da lista de conversas em pixels',
+                oninput: (e) => { ui.listaW = +e.target.value; aplicarLista(); }, onchange: () => { saveUi(); renderPanel(); } })),
+            h('div', { class: 'rowf' }, h('small', { class: 'hint grow' }, 'Também dá para ARRASTAR a borda entre a lista e a conversa (aparece uma faixa verde ao passar o mouse). Fica guardado neste computador.'),
+              Number(ui.listaW) > 0 ? h('button', { class: 'obtn', onclick: () => { ui.listaW = 0; saveUi(); aplicarLista(); renderPanel(); } }, 'Voltar ao tamanho do WhatsApp') : null)];
+        })()),
       acessoCard(),
       ligado('cfgIA') ? iaCard() : null,
       !ligado('cfgPartes') ? null : h('div', { class: 'sec' }, h('div', { class: 'sh' }, tile('shapes'), h('b', { class: 'grow' }, 'Partes do painel')),
@@ -5437,7 +5484,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
     document.body.append(panelHost, popHost);
     renderPanel();
     // shortcut: polling de 1s para reinserir barra/botões quando o WhatsApp re-renderiza; trocar por MutationObserver se pesar.
-    setInterval(T('checagem de 1 s', () => { ensureHead(); esconderLinhas(); syncGruposSo(); }), 1000);
+    setInterval(T('checagem de 1 s', () => { ensureHead(); esconderLinhas(); syncGruposSo(); aplicarLista(); }), 1000);
     setInterval(applyPins, 20000); // o WhatsApp pode reordenar/resetar o chat ao receber eventos do servidor
     setInterval(garantirOcultas, 20000);
     setInterval(() => { if (ui.open && ui.sec === 'fila') atualizarFila(); }, 20000);
