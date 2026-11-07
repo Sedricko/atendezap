@@ -1766,6 +1766,9 @@ async def main():
         await page.locator('#az-panel .gbtn', has_text='Contar nos 1').click(); await page.wait_for_timeout(1800)
         contou = await page.evaluate(PBTXT + ".includes('1 de 3 com mais de 30 dias')")
         await dlg_next(page); await page.locator('#az-panel .gbtn', has_text='Apagar as antigas').click(); await page.wait_for_timeout(2500)
+        try: await page.wait_for_function("!!document.getElementById('toastTeste')", timeout=10000)   # espera o aviso do WhatsApp existir (em máquina lenta passava dos 2,5 s e o teste lia antes)
+        except Exception: pass
+        await page.wait_for_timeout(300)
         res['lp_limpeza'] = {'botoes': botoes, 'apagou': lpl, 'contou': contou, 'grupo': await page.evaluate("window.__log.filter((l) => l[0] === 'delLote').map((l) => [l[1], l[2]])"), 'aviso_escondido': await page.evaluate("document.getElementById('toastTeste')?.style.display === 'none'")}
         await page.evaluate("() => { [WPP.chat.list, WPP.chat.getMessages] = window.__lpOrig; [WPP.whatsapp.Cmd, WPP.chat.getMessageById] = window.__lpOrig2; }")
         dicas = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.ph .tb')].map(b=>b.dataset.tip)")
