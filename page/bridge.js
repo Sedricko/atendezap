@@ -1229,6 +1229,8 @@
         wppFuncoes: wpp, whatsappExports: whatsapp, whatsappFunctions: functions,
         apagarStatusVia: viaSalva() || findRevoke()?.onde || null,
         apagarStatusCandidatos: revokeCandidatos(), apagarStatusBusca: buscaRevokeStatus().slice(0, 12).map((x) => `${x.id}.${x.k}`),   // v1.52.7
+        // v1.52.9: a busca por "revok + status" não achou nada no WhatsApp 2.3000.10535…: lista as funções que os módulos de REVOGAR exportam (só nomes) para achar a nova
+        revokeExports: (() => { const o = {}; for (const id of moduleIds().filter((i) => /^WAWeb/.test(i) && /Revoke|Delete/.test(i) && !/Newsletter|Wam|Enum|Parse|Format|Render|Metric|Proto|Smax|\.react$|Coex|Orphan|Addon|Mex|Graphql/i.test(i)).slice(0, 60)) { const m = loadMod(id); if (m && typeof m === 'object') o[id.replace(/^WAWeb/, '')] = Object.keys(m).filter((k) => typeof m[k] === 'function').slice(0, 20); } return o; })(),
         // v1.37: onde o WhatsApp guarda o prazo de "Apagar para todos" (só nomes e números de constantes; para um dia ajustarmos a tela do próprio WhatsApp)
         sondaApagarPrazo: (() => {
           const o = {};

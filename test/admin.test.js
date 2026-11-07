@@ -27,7 +27,7 @@ function carrega({ url = URL_EXEC } = {}) {
         setValues(v) { v.forEach((lin, k) => { const i = r - 1 + k; while (abas[nome].length <= i) abas[nome].push([]); lin.forEach((x, j) => { checa(nome, i + 1, c + j, x); abas[nome][i][c - 1 + j] = x; }); }); return self; },
         getValue: () => { const v = (abas[nome][r - 1] || [])[c - 1]; return v === undefined ? '' : v; },
         setValue(v) { const i = r - 1; while (abas[nome].length <= i) abas[nome].push([]); abas[nome][i][c - 1] = v; return self; },
-        _pos: [r, c, n, m], setFontWeight() { return self; }, setBackground() { return self; }, setFontColor() { return self; }, setNumberFormat() { return self; }, setHorizontalAlignment() { return self; }, setWrapStrategy() { return self; },
+        _pos: [r, c, n, m], setFontWeight() { return self; }, setBackground() { return self; }, setFontColor() { return self; }, setNumberFormat(f) { (reg.fmt ||= []).push([nome, r, c, n, f]); return self; }, setHorizontalAlignment() { return self; }, setWrapStrategy() { return self; },
         setDataValidation(d) { reg.valids.push({ aba: nome, r, c, n, m, d }); return self; }, clearDataValidations() { reg.valids = reg.valids.filter((v) => v.aba !== nome); return self; },
       };
       return self;
@@ -280,7 +280,7 @@ for (const v of ['sim', 'Sim', 'on', 'liberado', 'não', 'NAO', 'off', 'negado',
   }
   // (d) planilha NOVA já nasce organizada, e Usuarios/Global/Legenda também ficam padronizadas
   { const sd = nova(); const p = sd.abas.Perfis.map((l) => l[0]); assert.equal(p[1], '▸ ATENDIMENTO'); assert.ok(p.indexOf('diag') > p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('lab') > p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('lab') < p.indexOf('▸ CONFIGURAÇÕES'));   // cada função no bloco do seu assunto
-  assert.ok(p.indexOf('apagar') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('recuperar') < p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('ocultas') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('vagas') > p.indexOf('▸ GRUPOS') && p.indexOf('vagas') < p.indexOf('▸ FERRAMENTAS') && p.indexOf('cargas') < p.indexOf('▸ GRUPOS')); assert.ok(sd.abas.Legenda && sd.abas.Legenda[2][0] === 'LEGENDA DA ABA PERFIS' && /^SCRIPT DA PLANILHA: versão 1\.52\.8/.test(sd.abas.Legenda[0][0]));
+  assert.ok(p.indexOf('apagar') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('recuperar') < p.indexOf('▸ DIAGNÓSTICO') && p.indexOf('ocultas') > p.indexOf('▸ PRIVACIDADE') && p.indexOf('vagas') > p.indexOf('▸ GRUPOS') && p.indexOf('vagas') < p.indexOf('▸ FERRAMENTAS') && p.indexOf('cargas') < p.indexOf('▸ GRUPOS')); assert.ok(sd.abas.Legenda && sd.abas.Legenda[2][0] === 'LEGENDA DA ABA PERFIS' && /^SCRIPT DA PLANILHA: versão 1\.52\.9/.test(sd.abas.Legenda[0][0]));
     assert.match(sd.abas.Legenda.find((l) => l[0] === 'desligado')[1], /NÃO é "desativado"/);                                                                           // a armadilha do "desligado" está explicada
     const u = sd.reg.valids.filter((v) => v.aba === 'Usuarios'); const col = (c) => u.find((v) => v.c === c);
     assert.deepEqual(col(3).d.lista, ['Novo', 'Básico', 'Com robô', 'Administrador']); assert.deepEqual(col(4).d.lista, ['sim', 'não']); assert.deepEqual(col(12).d.num, [1, 20]);   // Perfil, Ativo e Máx. computadores com lista/faixa
@@ -383,4 +383,9 @@ for (const v of ['sim', 'Sim', 'on', 'liberado', 'não', 'NAO', 'off', 'negado',
 { const sq = nova(); const n0 = Object.keys(sq.abas).length; sq.run('admOrganizarPerfis_(true)'); assert.equal(Object.keys(sq.abas).length, n0);   // nada a perder: sem cópia
   sq.abas.Perfis.push(['', 'minha anotação importante']); sq.run('admOrganizarPerfis_(true)');
   const cp = Object.keys(sq.abas).find((x) => x.startsWith('Perfis (cópia')); assert.ok(cp && sq.abas[cp].some((l) => l[1] === 'minha anotação importante')); }
+// v1.52.9: datas com HORA no Pacotes e no Monitor (o Google mostrava só o dia)
+{ const sf = nova(); sf.abas.Usuarios.push(['Ana', 'ANAHORA123456789AB', 'Administrador', 'sim']); sf.post({ acao: 'config', codigo: 'ANAHORA123456789AB' });
+  sf.post({ acao: 'saude', codigo: 'ANAHORA123456789AB', dados: { v: '1.52.9', autoteste: { ok: 50 } } }); sf.post({ acao: 'pacote', codigo: 'ANAHORA123456789AB', partes: ['QUJD'] });
+  const f = (aba, c) => (sf.reg.fmt || []).some((x) => x[0] === aba && x[2] === c && x[4] === 'dd/MM/yyyy HH:mm:ss');
+  assert.ok(f('Pacotes', 1) && f('Monitor', 4) && f('Monitor', 13)); }
 console.log('script da planilha administrativa: todos os casos ok (preparar, convites, perfis, exceções, acesso negado, validade, saúde, limpeza, vigia, coexistência e aviso de planilha com outro uso)');

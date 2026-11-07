@@ -3780,8 +3780,12 @@
     const agora = Date.now(); if (!forcar && agora - acesso.saudeT < ef.global.saudeMin * 60000) return;
     acesso.saudeT = agora;
     const dados = AC.montarSaude(await acessoOrigemSaude()), r = await acessoPost({ acao: 'saude', codigo: S.acessoCfg.codigo, inst: acessoInst(), dados });
-    if (r?.ok) acesso.ultSaude = { t: agora, dados };
+    if (r?.ok) { acesso.ultSaude = { t: agora, dados }; envioMarcar('saude', agora); }
   }
+  // v1.52.9: horário do último resumo e do último pacote que chegaram à planilha (guardado: sobrevive ao F5)
+  const envioUlt = { saude: 0, pacote: 0 }; chrome.storage.local.get('envioUlt').then((d) => Object.assign(envioUlt, d.envioUlt || {})).catch(() => {});
+  function envioMarcar(k, t) { envioUlt[k] = t; chrome.storage.local.set({ envioUlt: { ...envioUlt } }).catch(() => {}); if (ui.sec === 'config') renderSeguro(); }
+  const envioTxt = (t) => (!t ? 'ainda não' : new Date(t).toDateString() === new Date().toDateString() ? 'hoje às ' + new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
   async function acessoVerEnvio() {
     const dados = acesso.ultSaude?.dados || AC.montarSaude(await acessoOrigemSaude());
     await dialogo({ titulo: 'O que é enviado ao administrador', texto: AC.descreverEnvio(dados, acessoEf().global.coletarPacote !== false).map((x) => '• ' + x).join('\n') + (acesso.ultSaude ? `\n\nÚltimo envio: ${hhmm(acesso.ultSaude.t)}.` : '\n\nAinda não enviou nada.'), cancelar: null });
@@ -3850,6 +3854,7 @@
       (L.roboModoMax || L.roboMaxPorContatoDia || L.roboMaxPorHora || L.chavesMax || L.retencaoMaxDias) ? h('small', { class: 'hint' }, 'Limites do administrador: ' + [L.roboModoMax && `robô até "${L.roboModoMax}"`, L.roboMaxPorContatoDia && `${L.roboMaxPorContatoDia} respostas/contato/dia`, L.roboMaxPorHora && `${L.roboMaxPorHora}/hora`, L.chavesMax && `${L.chavesMax} chave(s) da IA`, L.retencaoMaxDias && `dados por até ${L.retencaoMaxDias} dias`].filter(Boolean).join(' · ') + '.') : null,
       ef.global.coletarSaude ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.acessoCfg?.saude === true, onchange: async (e) => { S.acessoCfg = { ...S.acessoCfg, saude: e.target.checked }; await save('acessoCfg'); if (e.target.checked) acessoEnviarSaude(true); renderPanel(); } }), 'Enviar o resumo técnico de saúde ao administrador')
         : h('small', { class: 'hint' }, 'O administrador não pediu nenhuma informação sua.'),
+      ef.global.coletarSaude && S.acessoCfg?.saude === true ? h('small', { class: 'hint' }, `Último resumo enviado: ${envioTxt(envioUlt.saude)}` + (ef.global.coletarPacote !== false ? ` · último pacote: ${envioTxt(envioUlt.pacote)}` : '')) : null,
       h('div', { class: 'rowf' }, h('button', { class: 'obtn', onclick: (e) => comEspera(e.currentTarget, 'Atualizando…', () => acessoConsultar(true)) }, 'Atualizar agora'), ef.global.coletarSaude ? h('button', { class: 'obtn', onclick: acessoVerEnvio }, 'Ver o que é enviado') : null, h('button', { class: 'obtn', onclick: acessoDesconectar }, 'Desconectar')));
   }
   // ===== Privacidade e retenção (v1.28) =====
@@ -4823,7 +4828,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       } catch (e) { logErr('pacote', e.message); partes = (await chrome.storage.local.get('pacotePendente')).pacotePendente?.partes || null; }
       if (!partes) { if (manual) toast('Não consegui montar o pacote agora.'); return; }
       const r = await acessoPost({ acao: 'pacote', codigo: S.acessoCfg.codigo, inst: acessoInst(), versao: acessoVersao(), partes });
-      if (r?.ok && !r.ignorado) { await chrome.storage.local.remove('pacotePendente'); if (manual) toast(`✔ Pacote enviado à planilha (${r.partes} parte(s)).`, 6000); }
+      if (r?.ok && !r.ignorado) { await chrome.storage.local.remove('pacotePendente'); envioMarcar('pacote', Date.now()); if (manual) toast(`✔ Pacote enviado à planilha (${r.partes} parte(s)).`, 6000); }
       else if (manual) toast(r?.ignorado ? 'O administrador desligou o envio do pacote (aba Global › coletarPacote).' : 'Não consegui enviar agora; ficou guardado e vai na próxima tentativa: ' + (r?.erro || 'sem resposta'), 9000);
     } finally { pac.busy = false; }
   }

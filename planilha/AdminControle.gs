@@ -36,7 +36,7 @@
  * Mudou só células da planilha? Vale na hora: nada a reimplantar.
  */
 
-var ADM_VERSAO = '1.52.8';   // v1.52.2: o MESMO número da extensão (o teste confere): cada atualização muda a versão, e a extensão mostra qual script está publicado
+var ADM_VERSAO = '1.52.9';   // v1.52.2: o MESMO número da extensão (o teste confere): cada atualização muda a versão, e a extensão mostra qual script está publicado
 var ADM_ABA = { usuarios: 'Usuarios', perfis: 'Perfis', excecoes: 'Excecoes', global: 'Global', saude: 'Saude', computadores: 'Computadores', legenda: 'Legenda', equipe: 'Equipe', pacotes: 'Pacotes', monitor: 'Monitor' };
 // v1.52.1: MONITOR — uma linha por computador, atualizada a cada resumo de saúde; o vigia marca quem sumiu e manda e-mail quando fica 🔴.
 var ADM_CAB_MONITOR = ['Situação', 'Pessoa', 'Computador', 'Último resumo', 'Versão', 'WhatsApp', 'Autoteste (ok / avisos / problemas)', 'Risco hoje', 'Msgs hoje', 'Pronto (s)', 'Atraso msgs (s)', 'Memória (MB)', 'Último pacote', 'Alertado', 'O WhatsApp diz', 'Motivos'];   // v1.52.2: textos grandes no fim
@@ -122,6 +122,7 @@ function admJson_(o) { return ContentService.createTextOutput(JSON.stringify(o))
 function admHash_(s) { var h = 5381, i; for (i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 function admNovoCodigo_() { return 'A' + Utilities.getUuid().replace(/-/g, '').slice(0, 15).toUpperCase(); }   // começa com letra: a planilha nunca o converte em número
 // texto que veio da extensão: nunca vira fórmula na planilha (=, +, -, @ no início)
+var ADM_FMT_HORA = 'dd/MM/yyyy HH:mm:ss';   // v1.52.9: data COM hora (o Google mostrava só o dia em algumas colunas)
 function admTxt_(v) { var t = String(v == null ? '' : v); return t ? "'" + t.replace(/^'+/, '') : ''; }   // v1.52.5: versão é TEXTO (o Google transformava 2.3000.1053538009 em 230.001.053.538.009)
 function admCel_(v) { var t = String(v == null ? '' : v); return /^[=+\-@]/.test(t) ? "'" + t : t; }
 function admCodificarConvite_(url, codigo) { return 'AZ1.' + Utilities.base64EncodeWebSafe(JSON.stringify({ u: url, c: codigo }), Utilities.Charset.UTF_8).replace(/=+$/, ''); }
@@ -243,8 +244,9 @@ function admGuardarPacote_(nome, b, agora) {
   if (sh.getLastRow() === 0) { sh.getRange(1, 1, 1, ADM_CAB_PACOTES.length).setValues([ADM_CAB_PACOTES]); sh.getRange(1, 1, 1, ADM_CAB_PACOTES.length).setFontWeight('bold'); sh.setFrozenRows(1); }
   vals = sh.getLastRow() > 1 ? sh.getRange(2, 2, sh.getLastRow() - 1, 2).getValues() : [];   // só Pessoa e Computador (o conteúdo é enorme)
   for (r = vals.length - 1; r >= 0; r--) { if (String(vals[r][0]) !== nome || String(vals[r][1]) !== inst) continue; var ini = r; while (ini > 0 && String(vals[ini - 1][0]) === nome && String(vals[ini - 1][1]) === inst) ini--; sh.deleteRows(ini + 2, r - ini + 1); r = ini; }   // fica só o último deste computador (apaga em blocos)
-  sh.getRange(sh.getLastRow() + 1, 1, partes.length, 6).setValues(partes.map(function (p, k) { return [agora, admCel_(nome), admCel_(inst), k + 1, partes.length, p]; }));   // uma gravação só (base64 nunca começa com = + - @)
-  try { var mo = admAba_(ADM_ABA.monitor), mv = mo ? mo.getDataRange().getValues() : []; for (r = 1; r < mv.length; r++) if (String(mv[r][1]) === nome && String(mv[r][2]) === inst) mo.getRange(r + 1, ADM_MO.PACOTE).setValue(agora); } catch (eP) { /* sem monitor ainda */ }
+  var ini0 = sh.getLastRow() + 1; sh.getRange(ini0, 1, partes.length, 6).setValues(partes.map(function (p, k) { return [agora, admCel_(nome), admCel_(inst), k + 1, partes.length, p]; }));
+  sh.getRange(ini0, 1, partes.length, 1).setNumberFormat(ADM_FMT_HORA);   // uma gravação só (base64 nunca começa com = + - @)
+  try { var mo = admAba_(ADM_ABA.monitor), mv = mo ? mo.getDataRange().getValues() : []; for (r = 1; r < mv.length; r++) if (String(mv[r][1]) === nome && String(mv[r][2]) === inst) mo.getRange(r + 1, ADM_MO.PACOTE).setValue(agora).setNumberFormat(ADM_FMT_HORA); } catch (eP) { /* sem monitor ainda */ }
   return { ok: true, partes: partes.length, caracteres: total };
 }
 // Situação de um computador a partir do resumo de saúde: 🔴 problema, 🟡 atenção, 🟢 tudo certo (com os motivos em português).
@@ -280,7 +282,8 @@ function admAtualizarMonitor_(nome, inst, d, agora, versaoMinima) {
     n(a.ok) + ' / ' + n(a.warn) + ' / ' + n(a.bad), admCel_(String(k.nivel || '').slice(0, 10)), n(k.mensagens), n(dp.prontoS), n(dp.atrasoS), n(dp.memMB),
     linha > 0 ? vals[linha][ADM_MO.PACOTE - 1] : '', linha > 0 ? vals[linha][ADM_MO.ALERTADO - 1] : '',
     admCel_('teto barrado: ' + sn(w.tetoBarrado) + ' · avisado: ' + sn(w.tetoAvisado) + ' · bloqueio p/ novos: ' + sn(w.bloqueioNovos)), admCel_(s.motivos.join('; ') || 'tudo certo')];
-  if (linha > 0) sh.getRange(linha + 1, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  if (linha > 0) sh.getRange(linha + 1, 1, 1, row.length).setValues([row]); else { sh.appendRow(row); linha = sh.getLastRow() - 1; }
+  [ADM_MO.ULT, ADM_MO.PACOTE, ADM_MO.ALERTADO].forEach(function (c) { sh.getRange(linha + 1, c).setNumberFormat(ADM_FMT_HORA); });
 }
 // Vigia do Monitor (roda junto com o vigia do robô): ⚪ para quem sumiu; e-mail UMA vez quando fica 🔴 e quando volta. Devolve { alertas, voltaram, semSinal }.
 function admVigiarMonitor_(agora, email) {
@@ -289,7 +292,7 @@ function admVigiarMonitor_(agora, email) {
   for (i = 0; i < vals.length; i++) {
     var l = vals[i], ult = l[M.ULT - 1] instanceof Date ? l[M.ULT - 1].getTime() : 0, linha = i + 2, alertado = String(l[M.ALERTADO - 1] || ''), quem = l[M.PESSOA - 1], pc = l[M.PC - 1], mot = l[M.MOTIVOS - 1];
     if (ult && agora.getTime() - ult > ADM_SEM_SINAL_MIN * 60000 && String(l[0]) !== '⚪') { sh.getRange(linha, M.SIT).setValue('⚪'); sh.getRange(linha, M.MOTIVOS).setValue(admCel_('sem resumo há mais de ' + Math.round(ADM_SEM_SINAL_MIN / 60) + ' h (WhatsApp ou computador fechado?) · antes: ' + mot)); out.semSinal++; continue; }
-    if (String(l[0]) === '🔴' && !alertado) { if (email) MailApp.sendEmail(email, 'AtendeZap: atenção no computador de ' + quem, 'Situação 🔴 de ' + quem + ' (' + pc + '):\n' + String(mot).split('; ').join('\n') + '\n\nVeja a aba Monitor da planilha.'); sh.getRange(linha, M.ALERTADO).setValue(agora); out.alertas++; }
+    if (String(l[0]) === '🔴' && !alertado) { if (email) MailApp.sendEmail(email, 'AtendeZap: atenção no computador de ' + quem, 'Situação 🔴 de ' + quem + ' (' + pc + '):\n' + String(mot).split('; ').join('\n') + '\n\nVeja a aba Monitor da planilha.'); sh.getRange(linha, M.ALERTADO).setValue(agora).setNumberFormat(ADM_FMT_HORA); out.alertas++; }
     else if (String(l[0]) === '🟢' && alertado) { if (email) MailApp.sendEmail(email, 'AtendeZap: ' + quem + ' voltou ao normal', 'O computador de ' + quem + ' (' + pc + ') voltou para 🟢.'); sh.getRange(linha, M.ALERTADO).setValue(''); out.voltaram++; }
   }
   return out;
@@ -654,6 +657,7 @@ var ADM_ORG = [   // [aba, cor da guia, larguras das colunas (px; vazio = não m
   ['Computadores', '#9334e6', null], ['Equipe', '#9334e6', null],
   ['Saude', '#9aa0a6', null], ['Pacotes', '#9aa0a6', [140, 120, 110, 50, 50, 300]], ['Legenda', '#fbbc04', null]
 ];
+var ADM_DATAS = { Monitor: [4, 13, 14], Pacotes: [1], Saude: [1], Usuarios: [6, 10, 11], Computadores: [5, 6] };   // colunas de data (1 = A)
 function admOrganizar() { admOrganizar_(); try { SpreadsheetApp.getUi().alert('Planilha organizada (script ' + ADM_VERSAO + '). Nenhum dado foi apagado.'); } catch (e) { /* sem tela */ } }
 function admOrganizar_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), i, j, sh, pos = 1, w, lr, lc;
@@ -665,6 +669,7 @@ function admOrganizar_() {
     if (ADM_ORG[i][0] !== 'Legenda') { sh.setFrozenRows(1); sh.getRange(1, 1, 1, lc).setFontWeight('bold'); }
     sh.getRange(1, 1, Math.max(lr, 2), lc).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);   // a linha não cresce com texto grande
     w = ADM_ORG[i][2]; if (w) for (j = 0; j < w.length && j < lc; j++) sh.setColumnWidth(j + 1, w[j]);
+    (ADM_DATAS[ADM_ORG[i][0]] || []).forEach(function (c) { if (c <= lc && lr > 1) sh.getRange(2, c, lr - 1, 1).setNumberFormat(ADM_FMT_HORA); });   // v1.52.9: data com hora
     if (lr > 1 && (ADM_ORG[i][0] === 'Pacotes' || ADM_ORG[i][0] === 'Saude')) sh.setRowHeightsForced(2, lr - 1, 21);
   }
   var todas = ss.getSheets();   // a aba vazia que o Google cria junto com a planilha
