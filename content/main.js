@@ -1986,7 +1986,8 @@
     if (risco.est === undefined) chrome.storage.local.get('riscoDia').then((d) => { if (risco.est === undefined) risco.est = d.riscoDia || null; fazer(); }).catch(fazer); else fazer();
   }
   const tetoLigado = () => mon.atual?.valores?.wa_individual_new_chat_msg_capping_enabled === true || limW.dados?.vigia?.tetoNovas === true || mon.teto?.leituras?.isUserCapped === true || mon.teto?.leituras?.isUserWarned === true || bloqueadoNovos();
-  const bloqueadoNovos = () => mon.teto?.timelock?.leituras?.isUserReachoutTimelocked === true;   // v1.52: bloqueio oficial para contatar pessoas novas
+  const bloqueadoNovos = () => mon.teto?.timelock?.leituras?.isUserReachoutTimelocked === true;
+  const sinalOficial = () => bloqueadoNovos() || mon.teto?.leituras?.isUserCapped === true || mon.teto?.leituras?.isUserWarned === true;   // v1.53.1: o PRÓPRIO WhatsApp diz que você está barrado/avisado/bloqueado   // v1.52: bloqueio oficial para contatar pessoas novas
   // v1.51: nomes em português das telas de restrição (o nome técnico vem do WhatsApp)
   const RESTR_NOME = [[/TempBan/, 'banimento temporário'], [/ReachoutTimelock/, 'bloqueio temporário para contatar pessoas novas'], [/NewChat.*Capped|NewChatMessageCapped/, 'limite de contatos novos atingido'], [/CappingWarning/, 'aviso do teto de contatos novos'],
     [/GroupAppeal/, 'recurso de grupo suspenso'], [/SuspendedOrTerminated|Terminated/, 'grupo suspenso ou encerrado'], [/SuspendedGroup/, 'grupo suspenso'], [/SuspendedCommunity/, 'comunidade suspensa'], [/Ban/, 'banimento']];
@@ -2077,7 +2078,7 @@
         Object.entries(mon.teto.leituras).map(([k, v]) => h('div', { class: 'kv' }, h('span', null, { isUserCapped: 'Barrado pelo teto', isUserWarned: 'Avisado do teto', getUsagePercentage: 'Uso do teto (%)', getCappingWarningLevel: 'Nível de aviso', getCappingStatus: 'Situação', getCappingStatusType: 'Tipo de situação', getCappingData: 'Dados do teto', isOTEEligible: 'Elegível a liberação extra', shouldShowNewChatsStartedSettingsEntry: 'Mostra "conversas iniciadas" nas configurações' }[k] || k), h('b', { class: (k === 'isUserCapped' || k === 'isUserWarned') && v === true ? 'dan' : null }, sn(v)))),
         mon.teto.timelock?.existe ? Object.entries(mon.teto.timelock.leituras).map(([k, v]) => h('div', { class: 'kv' }, h('span', null, { isUserReachoutTimelocked: 'Bloqueado para contatar pessoas novas', isUserReachoutTimelockedAndVisible: '…com aviso na tela', isUserReachoutTimelockedAndHidden: '…sem aviso na tela', getReachoutTimelockEnforcementType: 'Tipo de bloqueio', isCPVEnforcement: 'Bloqueio por verificação' }[k] || k), h('b', { class: v === true ? 'dan' : null }, sn(v)))) : null] : null,
       mon.restr?.length ? [h('p', { class: 'hint grp' }, 'Vigia das restrições'),
-        mon.restrNovas.length ? h('div', { class: 'errs' }, h('b', null, '⚠ O WhatsApp carregou agora a tela de:'), mon.restrNovas.map((i) => h('small', null, `${restrNome(i)} (${i})`))) : h('small', { class: 'iaok' }, '✔ Nenhuma tela de restrição foi aberta desde que o WhatsApp abriu.'),
+        mon.restrNovas.length ? h('div', { class: sinalOficial() ? 'errs' : 'col' }, h('small', { class: 'hint' }, 'O WhatsApp carregou na memória, depois de abrir, o código destas telas (isso sozinho é normal e NÃO é banimento; o que vale são os sinais oficiais acima: teto e bloqueio):'), mon.restrNovas.map((i) => h('small', null, `${restrNome(i)} (${i})`))) : h('small', { class: 'iaok' }, '✔ Nenhuma tela de restrição foi carregada desde que o WhatsApp abriu.'),
         h('small', { class: 'hint' }, `${mon.restr.length} telas de restrição existem no programa (banimento temporário, bloqueio para contatar pessoas novas, limite atingido, grupo suspenso…). O WhatsApp só carrega uma delas quando vai mostrar.`)] : null,
       sondaView(),
       h('small', { class: 'hint' }, 'Passar dos limites anti-spam põe o número da empresa em risco de banimento: o AtendeZap mostra, nunca muda.'));
@@ -4486,7 +4487,8 @@
     if (bloqueadoNovos()) return { ok: 'warn', d: 'o próprio WhatsApp diz que você está BLOQUEADO temporariamente para iniciar conversa com pessoas novas (Diagnóstico › Limites)' };
     if (mon.teto?.leituras?.isUserCapped === true) return { ok: 'warn', d: 'o próprio WhatsApp diz que você está BARRADO pelo teto de contatos novos (Diagnóstico › Limites)' };
     if (mon.teto?.leituras?.isUserWarned === true) return { ok: 'warn', d: 'o próprio WhatsApp diz que você foi AVISADO do teto de contatos novos (Diagnóstico › Limites)' };
-    if (mon.restrNovas?.length) return { ok: 'warn', d: `o WhatsApp carregou a tela de: ${mon.restrNovas.map(restrNome).join(', ')} (Diagnóstico › Limites)` };
+    // v1.53.1: o código de uma tela de restrição entrar na memória NÃO é sinal (o WhatsApp carrega sozinho, ex.: ao apagar status). Só avisa junto com um sinal oficial.
+    if (mon.restrNovas?.length && sinalOficial()) return { ok: 'warn', d: `o WhatsApp carregou a tela de: ${mon.restrNovas.map(restrNome).join(', ')} e o próprio WhatsApp diz que há limite (Diagnóstico › Limites)` };
     if (imp.length) return { ok: 'warn', d: `mudou desde que você viu: ${imp.slice(0, 3).map((x) => `${x.nome} ${fmtValor(x.antes)} → ${fmtValor(x.agora)}`).join('; ')}${imp.length > 3 ? '…' : ''} (Diagnóstico › Limites)` };
     return { ok: true, d: `${Object.keys(mon.atual.valores).length} limites acompanhados${outras ? ` · ${outras} ajuste(s) técnico(s) mudaram` : ''}${r.novos.length ? ` · ${r.novos.length} registro(s) novo(s) do WhatsApp` : ''}` };
   });

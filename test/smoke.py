@@ -1713,9 +1713,9 @@ async def main():
         t_ok = await page.evaluate(PBTXT + ".includes('Uso do teto (%)') && " + PBTXT + ".includes('Barrado pelo teto') && " + PBTXT + ".includes('Bloqueado para contatar pessoas novas') && " + PBTXT + ".includes('Nenhuma tela de restrição foi aberta')")
         await page.evaluate("() => { window.__mm['WAWebTempBanScreen.react'].factoryFinished = true; }")
         await page.locator('#az-panel .sec', has_text='Monitor de limitações').locator('.ib').first.click(); await page.wait_for_timeout(1500)
-        t_ban = await page.evaluate(PBTXT + ".includes('O WhatsApp carregou agora a tela de:') && " + PBTXT + ".includes('banimento temporário')")
+        t_ban = await page.evaluate(PBTXT + ".includes('NÃO é banimento') && " + PBTXT + ".includes('banimento temporário')")   # v1.53.1: informa, sem alarme
         await ir(page, 'Diagnóstico'); await page.wait_for_timeout(3500)
-        t_auto = await page.evaluate(PBTXT + ".includes('o WhatsApp carregou a tela de: banimento temporário')")
+        t_auto = not await page.evaluate(PBTXT + ".includes('o WhatsApp carregou a tela de: banimento temporário')")   # v1.53.1: sem sinal oficial, o autoteste NÃO avisa
         # v1.52.7: tela de restrição que entra na memória DURANTE uma leitura nossa (dependência do módulo do teto) não é alarme
         await ir(page, 'Limites'); await page.wait_for_timeout(1200)
         await page.evaluate("""() => { WPP.loader.moduleRequire.m['WAWebSuspendedGroupModal.react'] = 1; window.__mm['WAWebSuspendedGroupModal.react'] = { factoryFinished: false };
