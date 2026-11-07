@@ -187,7 +187,8 @@
     else if (ap && ap.externas) L.push(`Ponte: ${ap.externas} pedido(s) de leitura vieram de fora do painel (nada foi enviado nem alterado).`);
     const ac = data.acesso; // v1.34: acesso da equipe
     if (ac?.conectado) L.push(`Acesso da equipe: perfil ${ac.perfil || '—'}${ac.desativado ? ' · DESATIVADO pelo administrador' : ac.emergencia ? ' · robô PAUSADO pelo administrador' : ac.restrito ? ' · NÃO CONFIRMADO há dias (robô desligado)' : ` · confirmado há ${ac.idadeMin ?? '?'} min`}${ac.liberados?.length ? ' · liberados: ' + ac.liberados.join(', ') : ' · NADA liberado ainda'}.`);
-    if (data.partes?.desligadas?.length) L.push('Partes do painel DESLIGADAS: ' + data.partes.desligadas.join(', ') + ' (ligue em Configurações › Partes do painel).');   // v1.36.1: explica robô parado, fila sumida etc.
+    if (data.partes?.desligadas?.length) L.push('Partes do painel DESLIGADAS pela pessoa: ' + data.partes.desligadas.join(', ') + ' (ligue em Configurações › Partes do painel).');
+    if (data.partes?.bloqueadasPeloAdministrador?.length) L.push(`Bloqueadas pela planilha para este perfil: ${data.partes.bloqueadasPeloAdministrador.length} parte(s) (só o administrador libera, na aba Perfis).`);   // v1.53.7   // v1.36.1: explica robô parado, fila sumida etc.
     const lab = Object.entries(data.ponte?.lab?.overrides || {});
     if (lab.length) L.push(`Laboratório ligado: ${lab.map(([k]) => k).slice(0, 8).join(', ')}${lab.length > 8 ? '…' : ''}`);
     if (data.novidades) L.push(`Novidades do WhatsApp: ${AZU.invTexto(data.novidades)}`);

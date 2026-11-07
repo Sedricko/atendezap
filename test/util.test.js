@@ -885,7 +885,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.deepEqual(IAx.estadoRobo({ ...base, modo: 'desligado', parteLigada: false }), { ok: true, problemas: [] });                           // desligado por escolha: nada a avisar
   assert.equal(IAx.estadoRobo({ ...base, sincronizado: true, parteLigada: true }).ok, true);
   const dados = { atendezap: 'x', data: '2026-10-23T10:00:00', motivo: 'm', checks: [], partes: { desligadas: ['Atendente IA', 'Aguardando resposta'], bloqueadasPeloAdministrador: [] } };
-  assert.ok(AZU.resumoDiag(dados, null).includes('Partes do painel DESLIGADAS: Atendente IA, Aguardando resposta (ligue em Configurações › Partes do painel).'));
+  assert.ok(AZU.resumoDiag(dados, null).includes('Partes do painel DESLIGADAS pela pessoa: Atendente IA, Aguardando resposta (ligue em Configurações › Partes do painel).'));
   assert.ok(!AZU.resumoDiag({ ...dados, partes: { desligadas: [] } }, null).includes('DESLIGADAS'));
   console.log('aviso do robô com o motivo real ok');
 }

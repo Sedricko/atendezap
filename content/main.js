@@ -2546,11 +2546,13 @@
       h('div', { class: 'sec' }, h('div', { class: 'sh' }, tile('users'), h('b', { class: 'grow' }, 'Este cliente'), h('button', { class: 'ib', title: 'Consultar de novo', disabled: !ehInd, onclick: async () => { const r = await eqInfo(id, true); eqp.atual = r ? { ...r, id } : null; renderPanel(); } }, '↻')), dono),
       h('div', { class: 'sec' }, h('div', { class: 'sh' }, tile('users'), h('b', { class: 'grow' }, 'Passar cliente para um colega')),
         !colegas.length ? h('p', { class: 'hint' }, 'Nenhum colega na planilha ainda (aba Usuarios, Ativo = sim).') : [
+          h('small', { class: 'hint' }, `Colegas da equipe (${colegas.length}): ${colegas.map((c) => c.nome + (c.whatsapp ? '' : ' (sem WhatsApp na planilha)')).join(', ')}`),   // v1.53.7: sempre à vista
+          !podePassar ? h('small', { class: 'hint' }, !ehInd ? 'Para passar, abra a conversa do cliente (individual, com número).' : !inf ? 'Consultando de quem é o cliente…' : `Só ${inf.dono} pode passar este cliente.`) : null,
           h('select', { class: 'in', disabled: !podePassar, onchange: (e) => { eqp.para = e.target.value; renderPanel(); } }, h('option', { value: '' }, 'Escolha o colega…'), colegas.map((c) => h('option', { value: c.nome, selected: c.nome === eqp.para }, c.nome + (c.whatsapp ? '' : ' (sem WhatsApp na planilha)')))),
           h('input', { class: 'in', placeholder: 'Motivo (ex.: carga para SP, ele já negociou antes)', value: eqp.motivo, disabled: !podePassar, maxlength: 200, oninput: (e) => { eqp.motivo = e.target.value; } }),
           sel?.whatsapp ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: eqp.avisar, disabled: !podePassar, onchange: (e) => { eqp.avisar = e.target.checked; } }), `Avisar o cliente com o contato de ${sel.nome}`) : null,
           h('div', { class: 'rowf' }, h('button', { class: 'gbtn sm', disabled: !podePassar || !sel, onclick: (e) => comEspera(e.currentTarget, 'Passando…', eqPassar) }, 'Passar cliente')),
-          ehInd && inf?.dono && inf.dono !== eu ? h('small', { class: 'hint' }, `Só ${inf.dono} pode passar este cliente.`) : null]),
+          null]),
       h('small', { class: 'hint' }, 'O dono é quem responde primeiro. A planilha guarda só uma impressão digital do cliente (embaralhada com a senha da equipe, que fica no script, fora da planilha): nenhum telefone aparece nela. O motivo vai como você escrever: evite dados pessoais.')];
   }
   // ----- Limpar conversas antigas (v1.48 🧪) -----
@@ -4813,7 +4815,8 @@
       gruposSo: { ligado: ligado('gruposSo'), janelaModo: S.gruposSoCfg?.janela || 'escolher', aba: gs.cfg?.aba ?? null, busca: !!gs.cfg?.busca, reaplicacoes: gs.rea.n, ultimaJanela: gs.ultJanela || null },
       acesso: acessoResumo(),
       recuperar: recuperarResumo(),
-      partes: { desligadas: MODULOS.filter(([k]) => !ligado(k)).map(([, nome]) => nome), bloqueadasPeloAdministrador: AC.RECURSOS.filter((k) => acessoEf().conectado && AC.estado(acessoEf(), k) === 'bloqueado') },
+      partes: { desligadas: MODULOS.filter(([k]) => !ligado(k) && !acessoOculto(k)).map(([, nome]) => nome),   // v1.53.7: só o que a PESSOA desligou (o bloqueado pela planilha vai à parte)
+        bloqueadasPeloAdministrador: AC.RECURSOS.filter((k) => acessoEf().conectado && AC.estado(acessoEf(), k) === 'bloqueado') },
       selo: (() => { const hd = document.getElementById('az-head'); return hd ? { largura: Math.round(hd.getBoundingClientRect().width), botoes: hd.shadowRoot?.querySelectorAll('button').length ?? 0 } : null; })(),
       auditoriaPonte: audit ? { externas: audit.externas, recusadas: audit.recusadas, ultimas: (audit.ultimas || []).filter((x) => !x.ok).slice(-10) } : null,
       saude, checks: results.map(({ grupo, nome, ok, d, funcs, ms }) => ({ grupo, nome, ok, d, funcs, ms })),
