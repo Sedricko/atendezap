@@ -880,6 +880,7 @@
   let lastEdit = null;
   function renderPanel() {
     if (ui.sec !== 'diag') view.diagRes = null;   // voltou ao Diagnóstico: analisa de novo
+    if (stVer.i != null && (ui.sec !== 'lote' || lote.aba !== 'status' || !ui.open)) { stVer.i = null; panelRoot.querySelector('.stver')?.remove(); }   // saiu de Meus status: fecha o visualizador
     const fresh = view.editing && view.editing !== lastEdit;
     lastEdit = view.editing;
     if (fresh) loadPreviews(view.editing); // miniaturas das mídias salvas
@@ -1404,11 +1405,50 @@
     }, 6000);
   }
   const ST_IC = { image: '🖼️', video: '🎬', chat: '💬', ptt: '🎤', audio: '🎤' };
+  // v1.53.0: ver UM status grande (imagem inteira / vídeo) antes de apagar. Só os SEUS status; o arquivo fica só na memória da página.
+  const stVer = { i: null, url: null, id: null, carregando: false, erro: '' };
+  function stVerAbrir(i) {
+    if (stVer.url) URL.revokeObjectURL(stVer.url);
+    Object.assign(stVer, { i, url: null, id: null, carregando: false, erro: '' }); renderPanel();
+    const m = (lote.meus || [])[i]; if (!m || !['image', 'video'].includes(m.type)) return;
+    stVer.id = m.id; stVer.carregando = true; renderPanel();
+    callT(20000, 'exportarMidia', m.id, 30e6).then((r) => {
+      if (stVer.id !== m.id) return;
+      if (r?.ok) stVer.url = URL.createObjectURL(new Blob([r.buf], { type: r.mime || (m.type === 'video' ? 'video/mp4' : 'image/jpeg') })); else stVer.erro = r?.motivo || 'não veio o arquivo';
+    }).catch((e) => { if (stVer.id === m.id) stVer.erro = e.message; }).finally(() => { if (stVer.id === m.id) { stVer.carregando = false; renderPanel(); } });
+  }
+  document.addEventListener('keydown', (e) => {   // ← → passam, Esc fecha (só com o visualizador aberto e fora de campo de texto)
+    if (stVer.i == null || ui.sec !== 'lote' || lote.aba !== 'status' || e.target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+    const n = (lote.meus || []).length;
+    if (e.key === 'ArrowRight' && stVer.i < n - 1) { e.preventDefault(); stVerAbrir(stVer.i + 1); } else if (e.key === 'ArrowLeft' && stVer.i > 0) { e.preventDefault(); stVerAbrir(stVer.i - 1); } else if (e.key === 'Escape') { e.preventDefault(); stVerFechar(); }
+    else if (e.key === 'Delete' && !lote.apagando) { e.preventDefault(); panelRoot.querySelector('.stver .gbtn.dang')?.click(); }   // Delete = apagar este (pede confirmação)
+  }, true);
+  function stVerFechar() { if (stVer.url) URL.revokeObjectURL(stVer.url); Object.assign(stVer, { i: null, url: null, id: null, carregando: false, erro: '' }); panelRoot.querySelector('.stver')?.remove(); renderPanel(); }
+  function stVerView(lista, hora) {
+    const i = Math.max(0, Math.min(lista.length - 1, stVer.i)), m = lista[i]; if (!m) { stVer.i = null; return null; }
+    const conteudo = stVer.url && stVer.id === m.id ? (m.type === 'video' ? h('video', { src: stVer.url, controls: true, autoplay: true, class: 'stbig' }) : h('img', { src: stVer.url, class: 'stbig', draggable: false }))
+      : m.thumb ? h('img', { src: m.thumb, class: 'stbig borra', draggable: false }) : h('div', { class: 'sttxt stbig', style: m.bg ? `background:${m.bg}` : '' }, m.text || ST_IC[m.type] || '•');
+    let x0 = null;   // arrastar para o lado passa para o próximo/anterior (como no celular)
+    const midia = h('div', { class: 'stpalco', onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (dx < -50 && i < lista.length - 1) stVerAbrir(i + 1); else if (dx > 50 && i > 0) stVerAbrir(i - 1); } },
+      conteudo, i > 0 ? h('button', { class: 'stseta esq', title: 'Anterior (←)', onclick: () => stVerAbrir(i - 1) }, '‹') : null, i < lista.length - 1 ? h('button', { class: 'stseta dir', title: 'Próximo (→)', onclick: () => stVerAbrir(i + 1) }, '›') : null);
+    const marcado = lote.stSel.has(m.id);
+    return h('div', { class: 'stver', onclick: (e) => { if (e.target === e.currentTarget) stVerFechar(); } },   // clicar no fundo escuro fecha
+      h('div', { class: 'sttopo' }, h('b', { class: 'grow' }, `${i + 1} de ${lista.length} · ${hora(m.t)}`), h('button', { class: 'stx', title: 'Fechar (Esc)', onclick: stVerFechar }, '✕')),
+      midia,
+      stVer.carregando ? h('small', { class: 'hint' }, 'Buscando o arquivo inteiro…') : stVer.erro ? h('small', { class: 'hint' }, 'Mostrando a miniatura (' + stVer.erro + ').') : null,
+      m.type !== 'chat' && m.text ? h('p', { class: 'hint' }, m.text) : null,
+      m.voltou ? h('small', { class: 'dan' }, '↩ Você já apagou este e ele voltou sozinho.') : null,
+      h('div', { class: 'stbarra' },
+        h('button', { class: 'obtn', onclick: () => { marcado ? lote.stSel.delete(m.id) : lote.stSel.add(m.id); renderPanel(); } }, marcado ? '☑ Marcado (desmarcar)' : '☐ Marcar para apagar'),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'gbtn dang sm', disabled: !!lote.apagando, onclick: async () => { const antes = [...lote.stSel].filter((x) => x !== m.id); lote.stSel = new Set([m.id]); await apagarStatus(); lote.stSel = new Set(antes); if (!(lote.meus || []).length) stVerFechar(); else renderPanel(); } }, lote.apagando ? 'Apagando…' : 'Apagar este')));   // as outras marcações continuam
+  }
   function meusStatusView() {
     if (lote.meus === null) loadMeus();
     const lista = lote.meus || [];
     const a = lote.apagando;
     const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    panelRoot.querySelector('.stver')?.remove(); if (stVer.i != null && lista.length) { const ov = stVerView(lista, hora); if (ov) panelRoot.append(ov); }   // tela cheia por cima do WhatsApp
     return h('div', { class: 'sec' },
       h('div', { class: 'sh' }, h('b', null, 'Meus status (últimas 24h)'), h('span', { class: 'pill' + (lote.stSel.size ? ' on' : '') }, `${lote.stSel.size}/${lista.length}`)),
       h('div', { class: 'rowf' },
@@ -1423,7 +1463,7 @@
       lote.meus === null ? h('p', { class: 'hint' }, 'Carregando seus status…')
         : lista.length ? h('div', { class: 'stgrid' }, lista.map((m) => h('label', { class: 'stc' + (lote.stSel.has(m.id) ? ' on' : ''), title: `ack ${m.ack ?? '?'}${m.temMidia === false ? ' · sem arquivo' : ''}${m.voltou ? ' · voltou depois de apagado' : ''}` },
           h('input', { type: 'checkbox', checked: lote.stSel.has(m.id), onchange: (e) => { e.target.checked ? lote.stSel.add(m.id) : lote.stSel.delete(m.id); renderPanel(); } }),
-          m.thumb ? h('img', { src: m.thumb, onerror: (e) => { e.target.replaceWith(h('div', { class: 'sttxt' }, ST_IC[m.type] || '•')); } }) : h('div', { class: 'sttxt', style: m.bg ? `background:${m.bg}` : '' }, (m.text || ST_IC[m.type] || '•').slice(0, 80)),
+          m.thumb ? h('img', { src: m.thumb, title: 'Ver grande', onclick: (e) => { e.preventDefault(); stVerAbrir(lista.indexOf(m)); }, onerror: (e) => { e.target.replaceWith(h('div', { class: 'sttxt' }, ST_IC[m.type] || '•')); } }) : h('div', { class: 'sttxt', style: m.bg ? `background:${m.bg}` : '' }, (m.text || ST_IC[m.type] || '•').slice(0, 80)),
           h('small', null, `${ST_IC[m.type] || '•'} ${hora(m.t)}`, m.publicado ? null : h('em', { class: 'np', title: 'Este envio não chegou ao WhatsApp (seus contatos não veem). Apagar só tira da lista.' }, ' não publicado'),
             m.voltou ? h('em', { class: 'np', title: 'Você já apagou este status e ele VOLTOU sozinho (o WhatsApp recriou ou sincronizou). Tente apagar de novo; se insistir, baixe o relatório em Configurações › Diagnóstico.' }, ' ↩ voltou') : null,
             m.temMidia === false ? h('em', { class: 'np', title: 'O WhatsApp não tem o arquivo deste status (por isso a miniatura não aparece).' }, ' sem arquivo') : null))))

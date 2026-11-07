@@ -1831,6 +1831,12 @@ async def main():
         res['status_cards'] = await page.locator('#az-panel .stc').count()
         res['status_nao_publicado'] = await page.locator('#az-panel .stc .np', has_text='não publicado').count()
         res['status_sem_arquivo'] = await page.locator('#az-panel .stc .np', has_text='sem arquivo').count()
+        # v1.53.0: tocar na miniatura abre em TELA CHEIA (como o visualizador de fotos do Windows); → passa, Esc fecha
+        await page.locator('#az-panel .stc img').first.click(); await page.wait_for_timeout(900)
+        sv = "(() => { const r = document.querySelector('#az-panel').shadowRoot.querySelector('.stver'); if (!r) return null; const b = r.getBoundingClientRect(); return { txt: r.querySelector('.sttopo b').innerText, tela: b.width >= innerWidth - 2 && b.height >= innerHeight - 2, apagar: !!r.querySelector('.gbtn.dang') }; })()"
+        v1 = await page.evaluate(sv); await page.keyboard.press('ArrowRight'); await page.wait_for_timeout(600); v2 = await page.evaluate(sv)
+        await page.keyboard.press('Escape'); await page.wait_for_timeout(500); v3 = await page.evaluate(sv)
+        res['status_ver'] = {'abriu': bool(v1) and v1['txt'].startswith('1 de') and v1['tela'] and v1['apagar'], 'passou': bool(v2) and v2['txt'].startswith('2 de'), 'fechou': v3 is None}
         await page.locator('#az-panel .obtn', has_text='Marcar todos').click(); await page.wait_for_timeout(200)
         await page.screenshot(path=f'{OUT}/l-status.png')
         await dlg_next(page)
@@ -1927,6 +1933,7 @@ async def main():
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1
             'equipe': lambda v: v == {'sem_dono': True, 'passou': True, 'so_digital': True, 'avisou_cliente': True, 'dono_agora': True},   # v1.52
+            'status_ver': lambda v: v == {'abriu': True, 'passou': True, 'fechou': True},   # v1.53.0
             'teto_oficial': lambda v: v == {'leu': True, 'restricao': True, 'autoteste': True, 'nao_chamou_fetch': True, 'nossa_nao_alarma': True},   # v1.51
             'lab_explorar': lambda v: v == {'temas': True, 'resumo': True},   # v1.50
             'mapa_explorar': lambda v: v is True,   # v1.50

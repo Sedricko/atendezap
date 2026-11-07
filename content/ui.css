@@ -532,3 +532,21 @@ input[type="range"] { accent-color: var(--pri2, #25d366); width: 100%; }
 
 /* v1.50: semáforo do Risco de banimento */
 .sh .risco { font-weight: 700; } .sh .risco.warn { color: #f59e0b; } .sh .risco.iaok { color: var(--pri2); } .sh .risco.dan { color: var(--dan); }
+
+/* v1.53.0: ver um status em TELA CHEIA, como o visualizador de fotos do Windows (Meus status) */
+.stver { position: fixed; inset: 0; z-index: 2147483000; background: rgba(10, 12, 14, .94); display: flex; flex-direction: column; color: #fff; }
+.stver .sttopo { display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: 15px; }
+.stver .sttopo .grow { flex: 1; }
+.stver .stx { border: 0; background: transparent; color: #fff; font-size: 22px; cursor: pointer; width: 40px; height: 40px; border-radius: 50%; }
+.stver .stx:hover { background: rgba(255, 255, 255, .12); }
+.stver .stpalco { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; touch-action: pan-y; user-select: none; padding: 0 64px; }
+.stver .stbig { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.stver .stbig.borra { filter: blur(1.5px); }
+.stver .sttxt.stbig { min-width: 320px; min-height: 320px; display: grid; place-items: center; padding: 24px; color: #fff; font-size: 22px; white-space: pre-wrap; border-radius: 8px; background: #2a2f32; }
+.stver .stseta { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 72px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .10); color: #fff; font-size: 40px; cursor: pointer; }
+.stver .stseta:hover { background: rgba(255, 255, 255, .22); }
+.stver .stseta.esq { left: 10px; } .stver .stseta.dir { right: 10px; }
+.stver .stbarra { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: rgba(0, 0, 0, .35); }
+.stver .stbarra .grow { flex: 1; }
+.stver > .hint, .stver > small, .stver > p { text-align: center; color: #cfd3d6; margin: 4px 16px; }
+.stgrid .stc img { cursor: zoom-in; }
