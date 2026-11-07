@@ -1710,7 +1710,7 @@ async def main():
             : id === 'WAWebReachoutTimelockUtils' ? { isUserReachoutTimelocked: () => false, fetchReachoutTimelock: () => { window.__fetchChamado = true; } } : window.__lmOrig(id));
           window.__mm = { 'WAWebTempBanScreen.react': { factoryFinished: false } }; window.__dbgOrig = WPP.loader.__debug; WPP.loader.__debug = () => ({ modulesMap: window.__mm }); }""")
         await page.locator('#az-panel .sec', has_text='Monitor de limitações').locator('.ib').first.click(); await page.wait_for_timeout(1500)
-        t_ok = await page.evaluate(PBTXT + ".includes('Uso do teto (%)') && " + PBTXT + ".includes('Barrado pelo teto') && " + PBTXT + ".includes('Bloqueado para contatar pessoas novas') && " + PBTXT + ".includes('Nenhuma tela de restrição foi aberta')")
+        t_ok = await page.evaluate(PBTXT + ".includes('Uso do teto (%)') && " + PBTXT + ".includes('Barrado pelo teto') && " + PBTXT + ".includes('Bloqueado para contatar pessoas novas') && " + PBTXT + ".includes('Nenhuma tela de restrição foi carregada')")
         await page.evaluate("() => { window.__mm['WAWebTempBanScreen.react'].factoryFinished = true; }")
         await page.locator('#az-panel .sec', has_text='Monitor de limitações').locator('.ib').first.click(); await page.wait_for_timeout(1500)
         t_ban = await page.evaluate(PBTXT + ".includes('NÃO é banimento') && " + PBTXT + ".includes('banimento temporário')")   # v1.53.1: informa, sem alarme
@@ -1836,7 +1836,8 @@ async def main():
         sv = "(() => { const r = document.querySelector('#az-panel').shadowRoot.querySelector('.stver'); if (!r) return null; const b = r.getBoundingClientRect(); return { txt: r.querySelector('.sttopo b').innerText, tela: b.width >= innerWidth - 2 && b.height >= innerHeight - 2, apagar: !!r.querySelector('.gbtn.dang') }; })()"
         v1 = await page.evaluate(sv); await page.keyboard.press('ArrowRight'); await page.wait_for_timeout(600); v2 = await page.evaluate(sv)
         await page.keyboard.press('Escape'); await page.wait_for_timeout(500); v3 = await page.evaluate(sv)
-        res['status_ver'] = {'abriu': bool(v1) and v1['txt'].startswith('1 de') and v1['tela'] and v1['apagar'], 'passou': bool(v2) and v2['txt'].startswith('2 de'), 'fechou': v3 is None}
+        num = lambda v: int(v['txt'].split(' de ')[0]) if v else -1   # a 1ª miniatura com imagem pode não ser o 1º status (status de texto não tem imagem)
+        res['status_ver'] = {'abriu': bool(v1) and ' de ' in v1['txt'] and v1['tela'] and v1['apagar'], 'passou': bool(v2) and num(v2) == num(v1) + 1, 'fechou': v3 is None}
         await page.locator('#az-panel .obtn', has_text='Marcar todos').click(); await page.wait_for_timeout(200)
         await page.screenshot(path=f'{OUT}/l-status.png')
         await dlg_next(page)
