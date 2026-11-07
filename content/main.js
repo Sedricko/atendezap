@@ -812,7 +812,8 @@
       al.addEventListener('dblclick', () => { ui.listaW = 0; saveUi(); aplicarLista(); if (ui.sec === 'config') renderSeguro(); toast('A lista de conversas voltou ao tamanho do WhatsApp.'); });
       document.body.append(al);
     }
-    const r = col.getBoundingClientRect(); al.style.left = Math.round(r.right - 4) + 'px'; al.style.top = Math.round(r.top) + 'px'; al.style.height = Math.round(r.height) + 'px';
+    const r = col.getBoundingClientRect(), rs = document.getElementById('side')?.getBoundingClientRect() || r;   // a borda que você VÊ é a da lista (#side)
+    al.style.left = Math.round(Math.min(r.right, rs.right) - 4) + 'px'; al.style.top = Math.round(r.top) + 'px'; al.style.height = Math.round(r.height) + 'px';
   }
   addEventListener('resize', () => aplicarLista());
   function ensureHead() {
@@ -5006,6 +5007,11 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       cabecalho: q('header') ? desc(q('header'), 6) : null,
       rodape: q('footer') ? desc(q('footer'), 6) : null,
       colunas: document.getElementById('app') ? desc(document.getElementById('app'), 2) : null,
+      // v1.53.4: a cadeia de camadas em volta da lista de conversas (caixa, display, posição, largura pedida, irmãos) para acertar o ajuste de largura. Sem texto.
+      colunaLista: (() => { const side = document.getElementById('side'); if (!side) return null; const col = listaCol(), out = [];
+        for (let el = side, n = 0; el && el !== document.body && n < 9; el = el.parentElement, n++) { const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+          out.push({ t: el.tagName.toLowerCase(), id: el.id && el.id.length < 30 ? el.id : undefined, box: [r.left, r.top, r.width, r.height].map(Math.round), d: cs.display, pos: cs.position, w: el.style.width || undefined, flex: cs.flex, grid: cs.display === 'grid' ? cs.gridTemplateColumns.slice(0, 80) : undefined, borda: cs.borderRightWidth !== '0px' ? cs.borderRightWidth : undefined, nossa: el === col || undefined, irmaos: el.parentElement ? [...el.parentElement.children].map((x) => { const rx = x.getBoundingClientRect(); return [Math.round(rx.left), Math.round(rx.width), getComputedStyle(x).position]; }).slice(0, 6) : [] }); }
+        const al = document.getElementById('az-split'); return { cadeia: out, alca: al ? al.getBoundingClientRect().left : null, pedido: Number(ui.listaW) || 0 }; })(),
       nosAZ: ['az-panel', 'az-pop', 'az-head'].map((id) => { const e = document.getElementById(id); const r = e?.getBoundingClientRect(); return { id, existe: !!e, box: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null }; }),
       perf: U.perfLinhas(PERF, performance.now() - PERF_T0),
     };
