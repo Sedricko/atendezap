@@ -1717,8 +1717,10 @@
   // ----- Pedidos para entrar nos grupos (v1.12) -----
   // Procura os grupos em que você é admin com pedidos pendentes, mostra uma PRÉVIA e só então aprova (em lotes de 20, com pausa).
   // Conjuntos "sem duplicar" (aba ao lado): quem já está em outro grupo do conjunto, ou acabou de ser aprovado em um, não entra.
-  const grp = { fase: 'idle', pedidos: [], sel: new Set(), plano: null, resumo: null, recusar: false, erro: '', excedente: true, convites: [], convRes: null };
+  const grp = { fase: 'idle', pedidos: [], sel: new Set(), plano: null, resumo: null, recusar: false, erro: '', excedente: true, dupTodos: true, convites: [], convRes: null };
   const conjuntosIds = () => (S.unicos || []).map((c) => c.grupos).filter((g) => g?.length > 1);
+  // v1.54.6 (Johon): duplicado = já está em QUALQUER grupo em que você é admin (opção); os conjuntos dizem só PARA ONDE mandar.
+  chrome.storage.local.get('azDupTodos').then((d) => { if (typeof d.azDupTodos === 'boolean') grp.dupTodos = d.azDupTodos; }).catch(() => {});
   async function procurarPedidos(soAtual) {
     if (soAtual && !String(S.active?.id).endsWith('@g.us')) return toast('Abra um grupo primeiro.');
     grp.fase = 'procurando'; grp.erro = ''; grp.plano = null; grp.resumo = null; renderPanel();
@@ -1730,7 +1732,7 @@
   }
   async function previaPedidos() {
     grp.fase = 'montando'; grp.erro = ''; renderPanel();
-    try { grp.plano = await call('pedidosPlano', grp.pedidos.filter((p) => grp.sel.has(p.id)).map((p) => p.id), conjuntosIds(), { executar: false, excedente: grp.excedente, convidados: await convidadosRecentes() }); grp.fase = 'plano'; }
+    try { grp.plano = await call('pedidosPlano', grp.pedidos.filter((p) => grp.sel.has(p.id)).map((p) => p.id), conjuntosIds(), { executar: false, excedente: grp.excedente, dupTodos: grp.dupTodos, convidados: await convidadosRecentes() }); grp.fase = 'plano'; }
     catch (e) { grp.erro = 'Não consegui montar a prévia: ' + e.message; grp.fase = 'lista'; }
     renderPanel();
   }
@@ -1742,7 +1744,7 @@
       + (dup ? `\n${dup} duplicada(s) ${grp.recusar ? 'serão RECUSADAS' : 'ficam pendentes'}.` : '') + '?')) return;
     grp.fase = 'executando'; renderPanel();
     try {
-      grp.resumo = await call('pedidosPlano', grp.plano.map((g) => g.id), conjuntosIds(), { executar: true, recusar: grp.recusar, excedente: grp.excedente, convidados: await convidadosRecentes() });
+      grp.resumo = await call('pedidosPlano', grp.plano.map((g) => g.id), conjuntosIds(), { executar: true, recusar: grp.recusar, excedente: grp.excedente, dupTodos: grp.dupTodos, convidados: await convidadosRecentes() });
       grp.convites = grp.resumo.flatMap((g) => g.convites || []); grp.convRes = null; grp.fase = 'fim';
     } catch (e) { grp.erro = 'Erro ao aprovar: ' + e.message; grp.fase = 'plano'; }
     renderPanel();
@@ -1785,6 +1787,9 @@
     const chkExc = h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: grp.excedente, disabled: !nConj || ocupado,
       onchange: (e) => { grp.excedente = e.target.checked; if (f === 'plano') previaPedidos(); else renderPanel(); } }),
     nConj ? 'Se o grupo encher, adicionar o excedente direto em outro grupo do conjunto (o que tiver mais vagas)' : 'Para mandar o excedente a outro grupo, crie um conjunto na aba Conjuntos');
+    const chkDup = h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: grp.dupTodos, disabled: ocupado,
+      onchange: (e) => { grp.dupTodos = e.target.checked; chrome.storage.local.set({ azDupTodos: grp.dupTodos }).catch(() => {}); if (f === 'plano') previaPedidos(); else renderPanel(); } }),
+    'Duplicado = já está em qualquer grupo em que sou admin (desmarcado: só nos grupos do conjunto)');
     return [
       h('p', { class: 'hint' }, 'Aprove de uma vez os pedidos para entrar nos grupos em que você é admin. Só aprovo até caber (o WhatsApp recusa o que passa do limite) e você vê uma prévia antes.'
         + (nConj ? ` Há ${nConj} conjunto(s): quem já está em um grupo do conjunto não entra em outro.` : ' Dica: na aba "Conjuntos" você grava os grupos de mesmo conteúdo.')),
@@ -1793,19 +1798,19 @@
         h('button', { class: 'gbtn sm', disabled: !S.ready || ocupado, onclick: () => procurarPedidos(false) }, '🔎 Procurar em todos os meus grupos'),
         aberto ? h('button', { class: 'obtn', disabled: ocupado, onclick: () => procurarPedidos(true) }, 'Só o grupo aberto') : null),
       f === 'procurando' ? h('p', { class: 'hint' }, 'Procurando pedidos… com muitos grupos pode levar alguns segundos.') : null,
-      f === 'montando' ? h('p', { class: 'hint' }, 'Montando a prévia (conferindo vagas e quem já está nos grupos do conjunto)…') : null,
+      f === 'montando' ? h('p', { class: 'hint' }, `Montando a prévia (conferindo vagas e quem já está ${grp.dupTodos ? 'nos seus grupos' : 'nos grupos do conjunto'})…`) : null,
       f === 'executando' ? h('p', { class: 'hint' }, 'Aprovando e adicionando aos poucos… não feche o WhatsApp até terminar.') : null,
       f === 'enviandoConv' ? h('p', { class: 'hint' }, 'Enviando os convites, um a um, com pausa…') : null,
       f === 'lista' ? (grp.pedidos.length ? [
         h('div', { class: 'col' }, grp.pedidos.map((p) => h('label', { class: 'card pedg' },
           h('input', { type: 'checkbox', checked: grp.sel.has(p.id), onchange: (e) => { if (e.target.checked) grp.sel.add(p.id); else grp.sel.delete(p.id); renderPanel(); } }),
           h('span', { class: 'grow' }, p.name), h('span', { class: 'pill on' }, p.n)))),
-        chkExc,
+        chkExc, chkDup,
         h('div', { class: 'center' }, h('button', { class: 'gbtn', disabled: !grp.sel.size, onclick: previaPedidos }, `Ver prévia (${somaSel} pedidos)`)),
       ] : h('p', { class: 'empty' }, '🎉 Nenhum pedido pendente.')) : null,
       f === 'plano' ? [
         h('div', { class: 'col' }, grp.plano.map((g) => resumoG(g, false))),
-        chkExc,
+        chkExc, chkDup,
         totalDup ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: grp.recusar, onchange: (e) => { grp.recusar = e.target.checked; renderPanel(); } }), 'Recusar também os duplicados (desmarcado: ficam pendentes)') : null,
         h('div', { class: 'rowf' },
           h('button', { class: 'obtn', onclick: () => { grp.fase = 'lista'; renderPanel(); } }, '← Voltar'),

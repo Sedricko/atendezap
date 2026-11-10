@@ -534,6 +534,13 @@
         return { set, tel, rotulo: tel ? '+' + tel : 'contato …' + userDe(wid).slice(-4) };
       };
       const irmaos = (g) => [...new Set(conjuntos.filter((c) => c.includes(g)).flat().filter((x) => x !== g))];
+      // v1.54.6: onde procurar duplicado. dupTodos = todos os grupos em que você é admin (os conjuntos continuam só como DESTINO).
+      let meusGrupos = null;
+      if (opc.dupTodos) {
+        meusGrupos = [];
+        for (const c of await WPP.chat.list()) { const i = sid(c.id); if (!i || !i.endsWith('@g.us')) continue; try { if (await WPP.group.iAmAdmin(i)) meusGrupos.push(i); } catch { /* sem dados do grupo */ } }
+      }
+      const ondeDup = (g) => (meusGrupos ? meusGrupos.filter((x) => x !== g) : irmaos(g));
       const espera = (ms) => new Promise((r) => setTimeout(r, ms));
       const lotes = async (fn, widsList) => {
         let ok = 0, falhas = 0, erro = null;
@@ -583,13 +590,13 @@
         try { reqs = (await WPP.group.getMembershipRequests(g)) || []; } catch (e) { item.erro = 'ler pedidos: ' + (e?.message || String(e)); out.push(item); continue; }
         item.pedidos = reqs.length;
         const ok = [], dups = [];
-        const os = irmaos(g);
-        const meu = os.length ? await membros(g) : null;
+        const os = irmaos(g), od = ondeDup(g);
+        const meu = (os.length || od.length) ? await membros(g) : null;
         for (const r of reqs) {
           const wid = r?.id ?? r;
           const f = await formas(wid);
           let dup = null;
-          for (const o of os) { const m = await membros(o); if ([...f.set].some((u) => m.has(u))) { dup = o; break; } }
+          for (const o of od) { const m = await membros(o); if ([...f.set].some((u) => m.has(u))) { dup = o; break; } }
           if (dup) { item.duplicados.push({ quem: f.rotulo, ja: nomeDe[dup] || dup }); dups.push(wid); } else ok.push({ wid, f });
         }
         // v1.19: aprova só até caber (o WhatsApp recusa o que passa do limite) e distribui o excedente
