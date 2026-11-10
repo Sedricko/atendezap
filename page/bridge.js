@@ -546,6 +546,7 @@
         for (const p of d?.participants || []) { const k = 'userWid' in p ? String(p.userWid) : Object.keys(p)[0], v = 'userWid' in p ? p : p[k]; out[k] = { code: Number(v.code), invite_code: v.invite_code, invite_code_exp: Number(v.invite_code_exp) || null }; }
         return out;
       };
+      const pilha = (e) => String(e?.stack || '').split('\n').slice(1, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/\S*\/([^/\s)]+)\)?/g, '$1').replace(/\d{6,}/g, '#').slice(0, 70)).join(' < ') || 'sem pilha';
       const convCache = new Map();
       const codigoConvite = async (g) => { if (!convCache.has(g)) { let c = null; try { c = await WPP.group.getInviteCode(g); } catch { /* sem permissão */ } convCache.set(g, c || null); } return convCache.get(g); };
       const MAX_ADICOES = 40; // por execução: adicionar estranhos aos poucos (o resto continua pendente)
@@ -598,10 +599,12 @@
               let res, ultErro = null;
               // v1.54.1: o telefone também falhou pelo WPP.group.addParticipants (pacote 14:01). Primeiro chama o WhatsApp direto,
               // com telefone E código juntos (é o que ele monta por dentro); depois os caminhos da biblioteca.
-              res = await adicionarDireto(x.destino, x.f.tel, x.wid).catch((e) => { ultErro = e; return null; });
+              const pilhas = [];   // v1.54.2: sonda — em que ponto do WhatsApp cada caminho quebra (nomes de função; sem dados)
+              res = await adicionarDireto(x.destino, x.f.tel, x.wid).catch((e) => { ultErro = e; pilhas.push('direto: ' + pilha(e)); return null; });
               if (!res) for (const w of [x.f.tel ? x.f.tel + '@c.us' : null, x.wid].filter(Boolean)) {
-                try { res = await WPP.group.addParticipants(x.destino, [w]); ultErro = null; break; } catch (e) { ultErro = e; }
+                try { res = await WPP.group.addParticipants(x.destino, [w]); ultErro = null; break; } catch (e) { ultErro = e; pilhas.push((String(w).endsWith('@c.us') ? 'telefone: ' : 'código: ') + pilha(e)); }
               }
+              if (ultErro) ultErro.pilhas = pilhas;
               if (ultErro && !res) throw ultErro;
               const r = Object.values(res || {})[0] || {}, cod = Number(r.code);
               if (cod === 200) { item.adicionados++; limpar.push(x.wid); }
@@ -614,7 +617,7 @@
               const code = await codigoConvite(x.destino);
               if (code) { item.porConvite = (item.porConvite || 0) + 1; item.convites.push({ id: x.f.tel ? x.f.tel + '@c.us' : String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code, exp: null }); }
               else item.falhas++;
-              item.erro = 'adicionar em outro grupo: ' + (e?.message || String(e)) + ' · id: ' + ((x.wid?.id ?? x.wid)?.server || typeof x.wid) + (x.f.tel ? ' · com telefone' : ' · sem telefone conhecido') + (code ? ' · virou convite' : ' · sem código de convite do grupo');
+              item.erro = 'adicionar em outro grupo: ' + (e?.message || String(e)) + ' · id: ' + ((x.wid?.id ?? x.wid)?.server || typeof x.wid) + (x.f.tel ? ' · com telefone' : ' · sem telefone conhecido') + (code ? ' · virou convite' : ' · sem código de convite do grupo') + (e?.pilhas?.length ? ' · onde quebrou: ' + e.pilhas.join(' | ') : '');
             }
             await espera(1500);
           }

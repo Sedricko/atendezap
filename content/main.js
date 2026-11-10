@@ -84,7 +84,7 @@
   const logErr = (onde, msg) => {
     if (!vivo()) return;   // cópia antiga da página depois de atualizar a extensão: não entra em laço de erro
     const mask = globalThis.AZIA?.mascarar || String;   // v1.52.6: erro pode citar telefone/id: já entra mascarado (vai no relatório e no pacote)
-    LOG.unshift({ t: new Date().toLocaleTimeString('pt-BR'), ts: Date.now(), onde, msg: mask(String(msg)).slice(0, 700) });   // ts: para o erro sair sozinho depois de 24 h   // 700: a lista de tentativas de apagar status cabia só pela metade
+    LOG.unshift({ t: new Date().toLocaleTimeString('pt-BR'), ts: Date.now(), onde, msg: mask(String(msg)).slice(0, 1500) });   // ts: para o erro sair sozinho depois de 24 h   // 700: a lista de tentativas de apagar status cabia só pela metade
     logPodar(); LOG.length = Math.min(LOG.length, 60);   // v1.53.9: 60 (agora entram também avisos de tela, console e navegador)
     clearTimeout(logErr.t); logErr.t = setTimeout(() => chrome.storage.local.set({ logErros: LOG.slice(0, 60) }).catch(() => {}), 3000);   // v1.52.1: o erro não some ao recarregar (vai no próximo pacote)
     // 3 erros desde o último autoteste => roda o autodiagnóstico (o WhatsApp pode ter mudado)
