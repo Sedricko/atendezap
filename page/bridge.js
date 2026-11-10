@@ -533,6 +533,21 @@
         }
         return { ok, falhas, erro };
       };
+      // v1.54.1: adicionar chamando o WhatsApp direto (sendAddParticipants), com o telefone e o código @lid que ele espera.
+      const adicionarDireto = async (grupo, tel, lid) => {
+        const F = WPP.whatsapp.functions, W = WPP.whatsapp.WidFactory;
+        if (!F?.sendAddParticipants || !W?.createWid || !tel) throw new Error('sem caminho direto');
+        const gs = toWid(grupo), lidW = (lid?.id ?? lid), pn = W.createWid(tel + '@c.us');
+        const ch = WPP.chat.get(gs) || (await WPP.group.ensureGroup(gs)), gw = ch?.id || W.createWid(gs);
+        const item = ch?.groupMetadata?.isLidAddressingMode ? { phoneNumber: pn, lid: typeof lidW === 'string' ? W.createWid(lidW) : lidW } : { phoneNumber: pn };
+        const d = await F.sendAddParticipants(gw, [item]);
+        if (d?.status >= 400) throw new Error('o WhatsApp recusou (' + d.status + ')');
+        const out = {};
+        for (const p of d?.participants || []) { const k = 'userWid' in p ? String(p.userWid) : Object.keys(p)[0], v = 'userWid' in p ? p : p[k]; out[k] = { code: Number(v.code), invite_code: v.invite_code, invite_code_exp: Number(v.invite_code_exp) || null }; }
+        return out;
+      };
+      const convCache = new Map();
+      const codigoConvite = async (g) => { if (!convCache.has(g)) { let c = null; try { c = await WPP.group.getInviteCode(g); } catch { /* sem permissão */ } convCache.set(g, c || null); } return convCache.get(g); };
       const MAX_ADICOES = 40; // por execução: adicionar estranhos aos poucos (o resto continua pendente)
       let adicoesFeitas = 0;
       const out = [];
@@ -581,17 +596,26 @@
               // v1.54.0: o pedido vem com o código @lid; adicionar por ele dá "Data passed to getter must include an id property" (WhatsApp 2.3000.10539…).
               // Tenta primeiro pelo telefone (quando o WhatsApp sabe), depois pelo código — e anota qual caminho falhou.
               let res, ultErro = null;
-              for (const w of [x.f.tel ? x.f.tel + '@c.us' : null, x.wid].filter(Boolean)) {
+              // v1.54.1: o telefone também falhou pelo WPP.group.addParticipants (pacote 14:01). Primeiro chama o WhatsApp direto,
+              // com telefone E código juntos (é o que ele monta por dentro); depois os caminhos da biblioteca.
+              res = await adicionarDireto(x.destino, x.f.tel, x.wid).catch((e) => { ultErro = e; return null; });
+              if (!res) for (const w of [x.f.tel ? x.f.tel + '@c.us' : null, x.wid].filter(Boolean)) {
                 try { res = await WPP.group.addParticipants(x.destino, [w]); ultErro = null; break; } catch (e) { ultErro = e; }
               }
-              if (ultErro) throw ultErro;
+              if (ultErro && !res) throw ultErro;
               const r = Object.values(res || {})[0] || {}, cod = Number(r.code);
               if (cod === 200) { item.adicionados++; limpar.push(x.wid); }
               else if (cod === 409) { item.jaEra++; limpar.push(x.wid); }
               else if (cod === 403) { item.privacidade++; item.convites.push({ id: String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code: r.invite_code || null, exp: r.invite_code_exp || null }); }
               else if (cod === 421) item.aguardando++;
               else item.falhas++;
-            } catch (e) { item.falhas++; item.erro = 'adicionar em outro grupo: ' + (e?.message || String(e)) + ' · id: ' + ((x.wid?.id ?? x.wid)?.server || typeof x.wid) + (x.f.tel ? ' · tentou pelo telefone também' : ' · sem telefone conhecido'); }
+            } catch (e) {
+              // v1.54.1: não conseguiu adicionar: em vez de perder a pessoa, vira convite pronto do outro grupo (botão "Enviar convites").
+              const code = await codigoConvite(x.destino);
+              if (code) { item.porConvite = (item.porConvite || 0) + 1; item.convites.push({ id: x.f.tel ? x.f.tel + '@c.us' : String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code, exp: null }); }
+              else item.falhas++;
+              item.erro = 'adicionar em outro grupo: ' + (e?.message || String(e)) + ' · id: ' + ((x.wid?.id ?? x.wid)?.server || typeof x.wid) + (x.f.tel ? ' · com telefone' : ' · sem telefone conhecido') + (code ? ' · virou convite' : ' · sem código de convite do grupo');
+            }
             await espera(1500);
           }
           // quem já foi colocado em outro grupo sai da fila deste (senão voltaria a aparecer como pendente)

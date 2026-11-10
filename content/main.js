@@ -1762,7 +1762,7 @@
     const lista = (titulo, itens) => (itens?.length ? h('details', { class: 'tec' }, h('summary', null, titulo), itens.map((x) => h('small', null, x))) : null);
     const resumoG = (g, fim) => h('div', { class: 'card pedplano' }, h('div', { class: 'grow' }, h('b', null, g.name),
       h('small', null, fim
-        ? `✔ ${g.aprovados} aprovado(s)` + (g.adicionados ? ` · ➜ ${g.adicionados} adicionado(s) em outro grupo` : '') + (g.privacidade ? ` · 🔒 ${g.privacidade} por privacidade` : '') + (g.jaEra ? ` · ${g.jaEra} já eram membros` : '')
+        ? `✔ ${g.aprovados} aprovado(s)` + (g.adicionados ? ` · ➜ ${g.adicionados} adicionado(s) em outro grupo` : '') + (g.privacidade ? ` · 🔒 ${g.privacidade} por privacidade` : '') + (g.porConvite ? ` · ✉ ${g.porConvite} com convite pronto` : '') + (g.jaEra ? ` · ${g.jaEra} já eram membros` : '')
           + (g.aguardando ? ` · ${g.aguardando} aguardando aprovação` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s) ${g.recusados ? 'recusado(s)' : 'deixado(s) pendente(s)'}` : '')
           + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga (pendentes)` : '') + (g.falhas ? ` · ✖ ${g.falhas} falha(s)` : '')
         : `${g.pedidos} pedido(s) · ${g.vagas} vaga(s): ✔ ${g.aprovar.length} entram` + (g.redirecionar.length ? ` · ➜ ${g.redirecionar.length} para outro grupo` : '') + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s)` : '')),
