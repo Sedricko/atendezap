@@ -484,6 +484,15 @@
       let lim = 1024; try { const l = await WPP.group.getGroupSizeLimit(); if (l > 0) lim = l; } catch { /* usa 1024 */ }
       const userDe = (x) => { const w = x?.id ?? x; return String(w?.user || String(w?._serialized || w || '').split('@')[0]); };
       const cache = new Map(); // grupo -> Set de "usuários" (parte antes do @)
+      // v1.54.5: todas as formas conhecidas de um id (telefone e @lid), pelas funções do WhatsApp (estão no mapa: getPhoneNumber, getCurrentLid, getPnForLid)
+      const FN = WPP.whatsapp.functions || {};
+      const outrasFormas = (w, modelo) => {
+        const out = new Set([userDe(w)]);
+        const add = (x) => { if (x) out.add(userDe(x)); };
+        try { add(modelo?.phoneNumber); add(modelo?.lid); } catch { /* sem campos */ }
+        try { const lid = w?.isLid?.() ?? String(w?._serialized || w).endsWith('@lid'); if (lid) { add(FN.getPhoneNumber?.(w)); add(FN.getPnForLid?.(w)); } else add(FN.getCurrentLid?.(w)); } catch { /* sem mapeamento */ }
+        return out;
+      };
       const membros = async (g) => {
         if (!cache.has(g)) {
           let lista = [];
@@ -491,7 +500,11 @@
           if (!lista?.length) {
             try { const gr = await WPP.group.ensureGroup(g); const ps = gr.groupMetadata.participants; lista = ps.getModelsArray?.() || ps.models || []; } catch { lista = []; }
           }
-          cache.set(g, new Set((lista || []).map(userDe)));
+          // v1.54.5: cada membro pelas DUAS formas (telefone e código @lid). O pedido vem com @lid e o grupo pode listar pelo telefone
+          // (ou o contrário): sem as duas, quem já está num grupo do conjunto não era reconhecido como duplicado.
+          const set = new Set();
+          for (const p of lista || []) for (const u of outrasFormas(p?.id ?? p, p)) set.add(u);
+          cache.set(g, set);
         }
         return cache.get(g);
       };
@@ -509,7 +522,7 @@
       };
       // todas as formas de identificar a pessoa (telefone e lid), porque o grupo pode listar de um jeito e o pedido de outro
       const formas = async (wid) => {
-        const set = new Set([userDe(wid)]);
+        const set = outrasFormas(wid?.id ?? wid);
         let tel = null;
         try {
           const e = await WPP.contact.getPnLidEntry(wid);
