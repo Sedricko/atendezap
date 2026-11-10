@@ -546,6 +546,15 @@
         for (const p of d?.participants || []) { const k = 'userWid' in p ? String(p.userWid) : Object.keys(p)[0], v = 'userWid' in p ? p : p[k]; out[k] = { code: Number(v.code), invite_code: v.invite_code, invite_code_exp: Number(v.invite_code_exp) || null }; }
         return out;
       };
+      // v1.54.3: a wa-js carrega os dados do grupo (GroupMetadataStore.find) antes de LER pedidos, mas não antes de ADICIONAR.
+      // Pelo mapa, o erro vem das leituras da memória (WAWebGroupMetadataGetters): o grupo destino não aberto = dados vazios.
+      const carregados = new Set();
+      const carregarGrupo = async (g) => {
+        if (carregados.has(g)) return; carregados.add(g);
+        const W = WPP.whatsapp.WidFactory, wid = W?.createWid ? W.createWid(toWid(g)) : toWid(g);
+        try { await WPP.whatsapp.GroupMetadataStore.find(wid); } catch { /* segue: tenta mesmo assim */ }
+        try { await WPP.group.ensureGroup(toWid(g)); } catch { /* idem */ }
+      };
       const pilha = (e) => String(e?.stack || '').split('\n').slice(1, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/\S*\/([^/\s)]+)\)?/g, '$1').replace(/\d{6,}/g, '#').slice(0, 70)).join(' < ') || 'sem pilha';
       const convCache = new Map();
       const codigoConvite = async (g) => { if (!convCache.has(g)) { let c = null; try { c = await WPP.group.getInviteCode(g); } catch { /* sem permissão */ } convCache.set(g, c || null); } return convCache.get(g); };
@@ -600,6 +609,7 @@
               // v1.54.1: o telefone também falhou pelo WPP.group.addParticipants (pacote 14:01). Primeiro chama o WhatsApp direto,
               // com telefone E código juntos (é o que ele monta por dentro); depois os caminhos da biblioteca.
               const pilhas = [];   // v1.54.2: sonda — em que ponto do WhatsApp cada caminho quebra (nomes de função; sem dados)
+              await carregarGrupo(x.destino);   // v1.54.3: dados do grupo destino na memória antes de adicionar (senão "Data passed to getter…")
               res = await adicionarDireto(x.destino, x.f.tel, x.wid).catch((e) => { ultErro = e; pilhas.push('direto: ' + pilha(e)); return null; });
               if (!res) for (const w of [x.f.tel ? x.f.tel + '@c.us' : null, x.wid].filter(Boolean)) {
                 try { res = await WPP.group.addParticipants(x.destino, [w]); ultErro = null; break; } catch (e) { ultErro = e; pilhas.push((String(w).endsWith('@c.us') ? 'telefone: ' : 'código: ') + pilha(e)); }
