@@ -1730,7 +1730,7 @@
   }
   async function previaPedidos() {
     grp.fase = 'montando'; grp.erro = ''; renderPanel();
-    try { grp.plano = await call('pedidosPlano', grp.pedidos.filter((p) => grp.sel.has(p.id)).map((p) => p.id), conjuntosIds(), { executar: false, excedente: grp.excedente }); grp.fase = 'plano'; }
+    try { grp.plano = await call('pedidosPlano', grp.pedidos.filter((p) => grp.sel.has(p.id)).map((p) => p.id), conjuntosIds(), { executar: false, excedente: grp.excedente, convidados: await convidadosRecentes() }); grp.fase = 'plano'; }
     catch (e) { grp.erro = 'Não consegui montar a prévia: ' + e.message; grp.fase = 'lista'; }
     renderPanel();
   }
@@ -1742,17 +1742,27 @@
       + (dup ? `\n${dup} duplicada(s) ${grp.recusar ? 'serão RECUSADAS' : 'ficam pendentes'}.` : '') + '?')) return;
     grp.fase = 'executando'; renderPanel();
     try {
-      grp.resumo = await call('pedidosPlano', grp.plano.map((g) => g.id), conjuntosIds(), { executar: true, recusar: grp.recusar, excedente: grp.excedente });
+      grp.resumo = await call('pedidosPlano', grp.plano.map((g) => g.id), conjuntosIds(), { executar: true, recusar: grp.recusar, excedente: grp.excedente, convidados: await convidadosRecentes() });
       grp.convites = grp.resumo.flatMap((g) => g.convites || []); grp.convRes = null; grp.fase = 'fim';
     } catch (e) { grp.erro = 'Erro ao aprovar: ' + e.message; grp.fase = 'plano'; }
     renderPanel();
   }
   // convites exclusivos (cartão nativo) para quem a privacidade não deixou adicionar: poucos por vez e com pausa
+  // v1.54.4: quem recebeu convite exclusivo nos últimos 3 dias (só a parte do número/código antes do @; fica só neste navegador)
+  const CONV_DIAS = 3 * 864e5;
+  async function convidadosRecentes() { const d = (await chrome.storage.local.get('azConvidados')).azConvidados || {}; return Object.keys(d).filter((k) => Date.now() - d[k] < CONV_DIAS); }
+  async function lembrarConvidados(ids) {
+    if (!ids.length) return;
+    const d = (await chrome.storage.local.get('azConvidados')).azConvidados || {};
+    for (const k of Object.keys(d)) if (Date.now() - d[k] >= CONV_DIAS) delete d[k];
+    for (const i of ids) d[i] = Date.now();
+    await chrome.storage.local.set({ azConvidados: d });
+  }
   async function enviarConvitesPriv() {
     if (!grp.convites.length) return;
     if (!await confirmar(`Enviar o convite do grupo (cartão do WhatsApp) para ${Math.min(20, grp.convites.length)} pessoa(s) que a privacidade não deixou adicionar?\n\nVão 20 por vez, com pausa. Elas pediram para entrar num grupo do conjunto, mas mandar mensagem para quem não é contato em grande quantidade pode levar o WhatsApp a restringir o número.`)) return;
     grp.fase = 'enviandoConv'; renderPanel();
-    try { grp.convRes = await call('enviarConvites', grp.convites, ''); grp.convites = grp.convites.slice(20); }
+    try { grp.convRes = await call('enviarConvites', grp.convites, ''); grp.convites = grp.convites.slice(20); await lembrarConvidados(grp.convRes?.ids || []); }
     catch (e) { grp.convRes = { erro: e.message }; }
     grp.fase = 'fim'; renderPanel();
   }
@@ -1764,7 +1774,7 @@
       h('small', null, fim
         ? `✔ ${g.aprovados} aprovado(s)` + (g.adicionados ? ` · ➜ ${g.adicionados} adicionado(s) em outro grupo` : '') + (g.privacidade ? ` · 🔒 ${g.privacidade} por privacidade` : '') + (g.porConvite ? ` · ✉ ${g.porConvite} com convite pronto` : '') + (g.jaEra ? ` · ${g.jaEra} já eram membros` : '')
           + (g.aguardando ? ` · ${g.aguardando} aguardando aprovação` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s) ${g.recusados ? 'recusado(s)' : 'deixado(s) pendente(s)'}` : '')
-          + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga (pendentes)` : '') + (g.falhas ? ` · ✖ ${g.falhas} falha(s)` : '')
+          + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga (pendentes)` : '') + (g.jaConvidados ? ` · ✉ ${g.jaConvidados} já convidado(s), aguardando` : '') + (g.falhas ? ` · ✖ ${g.falhas} falha(s)` : '')
         : `${g.pedidos} pedido(s) · ${g.vagas} vaga(s): ✔ ${g.aprovar.length} entram` + (g.redirecionar.length ? ` · ➜ ${g.redirecionar.length} para outro grupo` : '') + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s)` : '')),
       g.erro ? h('small', { class: 'dan' }, g.erro) : null,
       fim ? null : lista('ver para onde vão', g.redirecionar.map((r) => `${r.quem} ➜ ${r.destNome}`)),

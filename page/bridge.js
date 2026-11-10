@@ -477,6 +477,8 @@
     // não é aprovado: fica pendente (ou é recusado, se recusar=true). Aprova em lotes de 20 com pausa entre eles.
     pedidosPlano: async (grupos, conjuntos = [], opc = {}) => {
       const { executar = false, recusar = false, excedente = false } = opc;
+      // v1.54.4: quem já recebeu convite (últimos 3 dias) não é adicionado de novo: cada tentativa gera convite novo e o anterior "expira".
+      const convidados = new Set((opc.convidados || []).map(String));
       const nomeDe = {};
       for (const c of await WPP.chat.list()) { const i = sid(c.id); if (i && i.endsWith('@g.us')) nomeDe[i] = info(c).name; }
       let lim = 1024; try { const l = await WPP.group.getGroupSizeLimit(); if (l > 0) lim = l; } catch { /* usa 1024 */ }
@@ -584,6 +586,7 @@
         for (const x of entram) { item.aprovar.push(x.f.rotulo); if (meu) for (const u of x.f.set) meu.add(u); }
         const redir = [];
         for (const x of sobra) {
+          if ([...x.f.set].some((u) => convidados.has(u))) { item.jaConvidados = (item.jaConvidados || 0) + 1; continue; }   // espera a pessoa tocar no convite
           let destino = null, melhor = 0;
           if (excedente) for (const o of os) { const livre = lim - await ocup(o); if (livre > melhor) { melhor = livre; destino = o; } }
           if (destino) {
@@ -642,16 +645,16 @@
     // convites exclusivos (cartão nativo do WhatsApp) para quem a privacidade não deixou adicionar. Poucos por vez e com pausa.
     enviarConvites: async (lista, legenda = '') => {
       const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-      let enviados = 0, falhas = 0; const erros = [];
+      let enviados = 0, falhas = 0; const erros = [], ids = [];
       for (const c of (lista || []).slice(0, 20)) {
         try {
           if (!c.code) throw new Error('sem código de convite');
           await WPP.chat.sendGroupInviteMessage(c.id, { groupId: c.destId, inviteCode: c.code, inviteCodeExpiration: c.exp || undefined, caption: legenda || '' });
-          enviados++;
+          enviados++; ids.push(String(c.id).split('@')[0]);   // v1.54.4: quem recebeu (o painel lembra por 3 dias)
         } catch (e) { falhas++; if (erros.length < 3) erros.push(e?.message || String(e)); }
         await espera(4000);
       }
-      return { enviados, falhas, erros, restantes: Math.max(0, (lista || []).length - 20) };
+      return { enviados, falhas, erros, ids, restantes: Math.max(0, (lista || []).length - 20) };
     },
     // ---- v1.19: conjuntos de grupos ----
     // grupos em que você é ADMIN (com membros e limite), para escolher e gravar nos conjuntos
