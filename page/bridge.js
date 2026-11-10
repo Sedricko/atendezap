@@ -516,7 +516,7 @@
         } catch { /* sem mapeamento */ }
         const w = wid?.id ?? wid;
         if (!tel && w?.server === 'c.us') tel = userDe(w);
-        return { set, rotulo: tel ? '+' + tel : 'contato …' + userDe(wid).slice(-4) };
+        return { set, tel, rotulo: tel ? '+' + tel : 'contato …' + userDe(wid).slice(-4) };
       };
       const irmaos = (g) => [...new Set(conjuntos.filter((c) => c.includes(g)).flat().filter((x) => x !== g))];
       const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -578,14 +578,20 @@
             if (adicoesFeitas >= MAX_ADICOES) { item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.semVaga.push(x.f.rotulo); continue; }   // passou do teto desta vez: conta só como pendente (antes aparecia nas duas listas)
             adicoesFeitas++;
             try {
-              const res = await WPP.group.addParticipants(x.destino, [x.wid]);
+              // v1.54.0: o pedido vem com o código @lid; adicionar por ele dá "Data passed to getter must include an id property" (WhatsApp 2.3000.10539…).
+              // Tenta primeiro pelo telefone (quando o WhatsApp sabe), depois pelo código — e anota qual caminho falhou.
+              let res, ultErro = null;
+              for (const w of [x.f.tel ? x.f.tel + '@c.us' : null, x.wid].filter(Boolean)) {
+                try { res = await WPP.group.addParticipants(x.destino, [w]); ultErro = null; break; } catch (e) { ultErro = e; }
+              }
+              if (ultErro) throw ultErro;
               const r = Object.values(res || {})[0] || {}, cod = Number(r.code);
               if (cod === 200) { item.adicionados++; limpar.push(x.wid); }
               else if (cod === 409) { item.jaEra++; limpar.push(x.wid); }
               else if (cod === 403) { item.privacidade++; item.convites.push({ id: String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code: r.invite_code || null, exp: r.invite_code_exp || null }); }
               else if (cod === 421) item.aguardando++;
               else item.falhas++;
-            } catch (e) { item.falhas++; item.erro = e?.message || String(e); }
+            } catch (e) { item.falhas++; item.erro = 'adicionar em outro grupo: ' + (e?.message || String(e)) + ' · id: ' + ((x.wid?.id ?? x.wid)?.server || typeof x.wid) + (x.f.tel ? ' · tentou pelo telefone também' : ' · sem telefone conhecido'); }
             await espera(1500);
           }
           // quem já foi colocado em outro grupo sai da fila deste (senão voltaria a aparecer como pendente)
