@@ -41,6 +41,8 @@
     lote.sel = new Map(S.loteDest || []);
     esconderLinhas(); // já na abertura: o CSS esconde a faixa "Arquivadas" com o valor guardado, antes de o WhatsApp desenhar a lista
   }
+  // v1.53.9: erros do service worker (background: planilhas, IA, atualizações) chegam pelo storage e entram no registro como "navegador"
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.logBg?.newValue) for (const e of ch.logBg.newValue.slice(0, 5)) if (e.ts > (logErr.bgVisto || 0)) { logErr.bgVisto = e.ts; logErr('navegador', e.msg); } });
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local') return;
     let hit = false;
@@ -83,20 +85,26 @@
     if (!vivo()) return;   // cópia antiga da página depois de atualizar a extensão: não entra em laço de erro
     const mask = globalThis.AZIA?.mascarar || String;   // v1.52.6: erro pode citar telefone/id: já entra mascarado (vai no relatório e no pacote)
     LOG.unshift({ t: new Date().toLocaleTimeString('pt-BR'), ts: Date.now(), onde, msg: mask(String(msg)).slice(0, 700) });   // ts: para o erro sair sozinho depois de 24 h   // 700: a lista de tentativas de apagar status cabia só pela metade
-    logPodar(); LOG.length = Math.min(LOG.length, 30);
-    clearTimeout(logErr.t); logErr.t = setTimeout(() => chrome.storage.local.set({ logErros: LOG.slice(0, 30) }).catch(() => {}), 3000);   // v1.52.1: o erro não some ao recarregar (vai no próximo pacote)
+    logPodar(); LOG.length = Math.min(LOG.length, 60);   // v1.53.9: 60 (agora entram também avisos de tela, console e navegador)
+    clearTimeout(logErr.t); logErr.t = setTimeout(() => chrome.storage.local.set({ logErros: LOG.slice(0, 60) }).catch(() => {}), 3000);   // v1.52.1: o erro não some ao recarregar (vai no próximo pacote)
     // 3 erros desde o último autoteste => roda o autodiagnóstico (o WhatsApp pode ter mudado)
-    try { if (onde !== 'autoDiag' && ++AUTO.errosDesde >= 3) { AUTO.errosDesde = 0; setTimeout(() => autoDiag('erros seguidos'), 2000); } } catch { /* erro antes de o AUTO existir */ }
+    try { if (onde !== 'autoDiag' && !/^(whatsapp-web|aviso na tela|navegador)/.test(onde) && ++AUTO.errosDesde >= 3) { AUTO.errosDesde = 0; setTimeout(() => autoDiag('erros seguidos'), 2000); } } catch { /* erro antes de o AUTO existir */ }
   };
   window.addEventListener('error', (e) => logErr('script', e.message));
   window.addEventListener('unhandledrejection', (e) => { const m = e.reason?.message || e.reason; if (!/context invalidated/i.test(String(m))) logErr('promessa', m); });
   const AZ_TK = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join(''); // chave do painel (a ponte recusa pedidos que enviam/bloqueiam/removem sem ela)
   const PONTE = {};   // v1.47: por método da ponte: quantas chamadas, quantos erros e quanto tempo levaram (vai para o pacote de diagnóstico)
-  const ponteReg = (m, ms, erro) => { const x = (PONTE[m] ||= { n: 0, erros: 0, ms: 0, max: 0 }); x.n++; if (erro) x.erros++; x.ms += ms; if (ms > x.max) x.max = ms; };
+  // v1.53.9 (Johon: "ver o problema como um todo"): registro de ATIVIDADE — cada ação que a extensão pede ao WhatsApp (só o nome da função,
+  // a hora, o tempo e se deu certo; nada de mensagem, contato ou número). As 400 mais novas vão no pacote (atividade.json).
+  const ATIV = [];
+  const ponteReg = (m, ms, erro) => {
+    const x = (PONTE[m] ||= { n: 0, erros: 0, ms: 0, max: 0 }); x.n++; if (erro) x.erros++; x.ms += ms; if (ms > x.max) x.max = ms;
+    ATIV.unshift({ t: new Date().toLocaleTimeString('pt-BR'), f: m, ms: Math.round(ms), ok: !erro }); if (ATIV.length > 400) ATIV.length = 400;
+  };
   // v1.52.1: enquanto o pacote não sai, os dados ACUMULAM: erros e tempos da ponte do dia sobrevivem à recarga da aba
   chrome.storage.local.get(['logErros', 'ponteDia']).then((d) => {
-    const DIA = 864e5; for (const e of d.logErros || []) if (LOG.length < 30 && e.ts && Date.now() - e.ts < DIA) LOG.push(e);   // v1.53.8: erro com mais de 24 h (ou sem data, das versões antigas) sai sozinho
-    if ((d.logErros || []).length !== LOG.length) chrome.storage.local.set({ logErros: LOG.slice(0, 30) }).catch(() => {});
+    const DIA = 864e5; for (const e of d.logErros || []) if (LOG.length < 60 && e.ts && Date.now() - e.ts < DIA) LOG.push(e);   // v1.53.8: erro com mais de 24 h (ou sem data, das versões antigas) sai sozinho
+    if ((d.logErros || []).length !== LOG.length) chrome.storage.local.set({ logErros: LOG.slice(0, 60) }).catch(() => {});
     if (d.ponteDia?.dia === new Date().toDateString()) for (const [m, x] of Object.entries(d.ponteDia.dados || {})) { const y = (PONTE[m] ||= { n: 0, erros: 0, ms: 0, max: 0 }); y.n += x.n || 0; y.erros += x.erros || 0; y.ms += x.ms || 0; y.max = Math.max(y.max, x.max || 0); }
   }).catch(() => {});
   let ponteDiaAtual = new Date().toDateString();
@@ -104,6 +112,17 @@
     chrome.storage.local.set({ ponteDia: { dia, dados: PONTE } }).catch(() => {}); };
   setInterval(pontePersistir, 5 * 60000); document.addEventListener('visibilitychange', () => { if (document.hidden) pontePersistir(); });
   const RISCO_MET = new Set(['sendText', 'sendFile', 'sendContact', 'sendEspecial', 'sendStatus', 'startChat']);   // v1.50: envios contados no Risco de banimento
+  // v1.53.9 (Johon: "capture tudo"): a função respondeu, mas com erro dentro do resultado (ex.: Pedidos para entrar: "✖ 8 falha(s)" com
+  // a mensagem só na tela). Procura `erro`/`erros` no resultado e nos itens da lista (1 nível) e anota no registro, com o nome do item.
+  function errosDoResultado(metodo, r) {
+    const vistos = new Set(), anota = (txt, quem) => { const m = String(txt || '').trim(); if (!m || vistos.has(m) || vistos.size >= 5) return; vistos.add(m); logErr(metodo, (quem ? quem + ': ' : '') + m); };
+    const olha = (o, quem) => {
+      if (!o || typeof o !== 'object') return;
+      if (typeof o.erro === 'string') anota(o.erro, quem);
+      if (Array.isArray(o.erros)) o.erros.slice(0, 5).forEach((x) => anota(typeof x === 'string' ? x : x?.erro || x?.msg, quem));
+    };
+    try { olha(r); if (Array.isArray(r)) r.slice(0, 50).forEach((x) => olha(x, x?.name || x?.nome)); else if (r && typeof r === 'object') Object.values(r).forEach((v) => Array.isArray(v) && v.slice(0, 50).forEach((x) => olha(x, x?.name || x?.nome))); } catch { /* resultado estranho: não atrapalha a função */ }
+  }
   const call = (method, ...args) => new Promise((res, rej) => {
     if (RISCO_MET.has(method)) riscoReg(method, args[0]);
     else if (method === 'sendActive') riscoReg('sendText', S.active?.id);   // v1.52.6: assinatura e convites também são mensagens enviadas (o Risco não contava)
@@ -121,9 +140,10 @@
       const p = pending.get(d.id);
       if (!p) return;
       pending.delete(d.id); ponteReg(p.method, performance.now() - (p.t0 || performance.now()), !!d.error);
-      if (d.error) { logErr(p.method, d.error); p.rej(new Error(d.error)); } else p.res(d.result);
+      if (d.error) { logErr(p.method, d.error); p.rej(new Error(d.error)); } else { errosDoResultado(p.method, d.result); p.res(d.result); }
     } else if (d.kind === 'evt') {
       if (d.type === 'ready') setReady();
+      if (d.type === 'console') logErr(d.origem === 'extensao' ? 'console (extensão)' : 'whatsapp-web', d.msg);   // v1.53.9: erros do console da página (1ª vez de cada)
       if (d.type === 'new_message') { ABERTURA.msgUlt = Date.now(); if (d.t && Date.now() / 1000 - d.t < 120) ABERTURA.atrasos = [...ABERTURA.atrasos.slice(-49), Math.max(0, Date.now() - d.t * 1000)]; atendNovaMsg(d); }
       if (d.type === 'msg_apagada') recuperarRecebeu(d);
       if (d.type === 'ligacao') ligacaoRecebeu(d);
@@ -415,6 +435,7 @@
   // ---------- Painel lateral (host principal) ----------
   const [panelHost, panelRoot] = mkHost('az-panel');
   function toast(msg, ms = 3500, acao) { // acao = { rotulo, fn }: botão dentro do aviso (ex.: "Ver")
+    if (/erro|falh|não consegui|não deu|não foi possível|não respondeu/i.test(String(msg))) logErr('aviso na tela', msg);   // v1.53.9: o que a pessoa viu de problema também vai para o registro
     const t = h('div', { class: 'toast' }, msg, acao ? h('button', { class: 'tact', onclick: () => { t.remove(); acao.fn(); } }, acao.rotulo) : null);
     panelRoot.append(t);
     setTimeout(() => t.remove(), ms);
@@ -4901,7 +4922,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
     const atual = { whatsapp: mapa.whatsapp, t: Date.now(), flags, modulos }, base = (await chrome.storage.local.get('mapaBase')).mapaBase;
     const mudancas = base ? AZDIAG.diffMapas(base, atual) : { primeiraLeitura: true, para: mapa.whatsapp || null };
     if (modulos.length && !AUTO.semBase) await chrome.storage.local.set({ mapaBase: atual }).catch(() => {});
-    return { ambiente: await ambienteDiag(), ponte: AZDIAG.resumirPonte(PONTE), ia: AZIAREG.resumo(iaReg.itens), erros: LOG.slice(0, 30).map((e) => ({ ...e, msg: IA.mascarar(e.msg) })), mudancas };
+    return { ambiente: await ambienteDiag(), ponte: AZDIAG.resumirPonte(PONTE), ia: AZIAREG.resumo(iaReg.itens), erros: LOG.slice(0, 60).map((e) => ({ ...e, msg: IA.mascarar(e.msg) })), mudancas };
   }
   async function gerarMapa(pronto, retornar) {
     if (retornar !== true) toast('Gerando o mapa do WhatsApp…');
@@ -4959,9 +4980,9 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
   async function montarPacoteEnt(pronto0) {   // a mesma análise vai para o relatório e para o mapa (antes rodava duas vezes)
     {
       const pronto = pronto0 || (await runChecks('pacote')), { data } = pronto, m = chrome.runtime.getManifest(), mapaTxt = await gerarMapa(pronto, true), estr = await estruturaTela().catch((e) => JSON.stringify({ erro: e.message })), mp = JSON.parse(mapaTxt), agora = new Date(), J = (o) => JSON.stringify(o, null, 1);
-      const arquivos = [['relatorio.html', 'saúde de cada função e o resumo técnico (abra no navegador)'], ['mapa.json', 'chaves e módulos do WhatsApp, o que mudou desde a última leitura e as sondas'], ['estrutura.json', 'foto da estrutura da tela (sem mensagens nem contatos)'], ['ambiente.json', 'navegador, tela, permissões e o que ocupa o armazenamento'], ['erros.json', 'últimos erros do painel'], ['ponte.json', 'quais chamadas ao WhatsApp mais demoram ou falham'], ['ia.json', 'quantos envios à IA, tempo e erros (sem o texto enviado)']];
+      const arquivos = [['relatorio.html', 'saúde de cada função e o resumo técnico (abra no navegador)'], ['mapa.json', 'chaves e módulos do WhatsApp, o que mudou desde a última leitura e as sondas'], ['estrutura.json', 'foto da estrutura da tela (sem mensagens nem contatos)'], ['ambiente.json', 'navegador, tela, permissões e o que ocupa o armazenamento'], ['erros.json', 'últimos erros do painel'], ['ponte.json', 'quais chamadas ao WhatsApp mais demoram ou falham'], ['ia.json', 'quantos envios à IA, tempo e erros (sem o texto enviado)'], ['atividade.json', 'as últimas 400 ações da extensão no WhatsApp: função, hora, tempo e se deu certo (sem conteúdo)']];
       const ent = [{ nome: 'LEIAME.txt', dados: AZDIAG.textoPacote({ versao: m.version, whatsapp: mp.mapa?.whatsapp || '?', quando: agora.toLocaleString('pt-BR'), arquivos }) }, { nome: 'relatorio.html', dados: reportHtml(data) }, { nome: 'mapa.json', dados: mapaTxt }, { nome: 'estrutura.json', dados: estr },
-        { nome: 'ambiente.json', dados: J(mp.ambiente) }, { nome: 'erros.json', dados: J(mp.erros) }, { nome: 'ponte.json', dados: J(mp.ponte) }, { nome: 'ia.json', dados: J(mp.ia) }].map((x) => ({ ...x, data: agora }));
+        { nome: 'ambiente.json', dados: J(mp.ambiente) }, { nome: 'erros.json', dados: J(mp.erros) }, { nome: 'ponte.json', dados: J(mp.ponte) }, { nome: 'ia.json', dados: J(mp.ia) }, { nome: 'atividade.json', dados: J(ATIV) }].map((x) => ({ ...x, data: agora }));
       return ent;
     }
   }

@@ -19,7 +19,10 @@
     const msg = limpa(args);
     const igual = reg.ultimos.find((u) => u.origem === origem && u.msg === msg);
     if (igual) igual.n++;
-    else { reg.ultimos.unshift({ origem, msg, n: 1, t: new Date().toTimeString().slice(0, 8) }); reg.ultimos.length = Math.min(reg.ultimos.length, 15); }
+    else {
+      reg.ultimos.unshift({ origem, msg, n: 1, t: new Date().toTimeString().slice(0, 8) }); reg.ultimos.length = Math.min(reg.ultimos.length, 15);
+      try { window.postMessage({ __az: 1, kind: 'evt', type: 'console', origem, msg }, location.origin); } catch (e) { /* sem painel ainda */ }   // v1.53.9: 1ª vez de cada erro vai para o registro
+    }
   };
   // só quem chamou DIRETO decide (linha depois de 'Error' e do embrulho): o WhatsApp passa por funções que a
   // wa-js embrulha, então nosso código aparece mais fundo na pilha de erros que são do WhatsApp

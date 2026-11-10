@@ -1,3 +1,7 @@
+// v1.53.9: erro do service worker vai para o registro do painel (chave logBg; o painel anota como "navegador")
+const bgErro = (m) => { try { chrome.storage.local.get('logBg').then((d) => chrome.storage.local.set({ logBg: [{ ts: Date.now(), msg: String(m).replace(/\d{6,}/g, '#').slice(0, 300) }, ...(d.logBg || [])].slice(0, 20) })).catch(() => {}); } catch (e) { /* sem storage */ } };
+self.addEventListener('error', (e) => bgErro(e.message || e));
+self.addEventListener('unhandledrejection', (e) => bgErro(e.reason?.message || e.reason));
 importScripts('lib/iaerro.js', 'lib/acesso.js'); // classificação dos erros do Gemini (pura, também testada em Node)
 // Clique no ícone: foca a aba do WhatsApp Web ou abre uma nova.
 chrome.action.onClicked.addListener(async () => {

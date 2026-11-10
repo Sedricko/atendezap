@@ -540,7 +540,7 @@
         const item = { id: g, name: nomeDe[g] || g, pedidos: 0, aprovar: [], duplicados: [], aprovados: 0, recusados: 0, falhas: 0,
           vagas: 0, redirecionar: [], semVaga: [], adicionados: 0, jaEra: 0, privacidade: 0, aguardando: 0, limpos: 0, convites: [] };
         let reqs = [];
-        try { reqs = (await WPP.group.getMembershipRequests(g)) || []; } catch (e) { item.erro = e?.message || String(e); out.push(item); continue; }
+        try { reqs = (await WPP.group.getMembershipRequests(g)) || []; } catch (e) { item.erro = 'ler pedidos: ' + (e?.message || String(e)); out.push(item); continue; }
         item.pedidos = reqs.length;
         const ok = [], dups = [];
         const os = irmaos(g);
@@ -567,7 +567,11 @@
             const md = await membros(destino); for (const u of x.f.set) md.add(u);
           } else item.semVaga.push(x.f.rotulo);
         }
-        if (executar && entram.length) { const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid)); item.aprovados = r.ok; item.falhas += r.falhas; if (r.erro) item.erro = r.erro; }
+        if (executar && entram.length) {
+          const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid)); item.aprovados = r.ok; item.falhas += r.falhas;
+          // v1.53.9: sonda — a etapa e o formato do pedido (sem números), para achar a causa do "Data passed to getter…"
+          if (r.erro) { const p0 = reqs[0], w0 = entram[0]?.wid; item.erro = 'aprovar: ' + r.erro + ' · pedido: ' + (p0 && typeof p0 === 'object' ? Object.keys(p0).slice(0, 8).join(',') : typeof p0) + ' · id: ' + (w0 && typeof w0 === 'object' ? 'objeto ' + (w0.server || '?') : typeof w0); }
+        }
         if (executar && redir.length) {
           const limpar = [];
           for (const x of redir) {
@@ -587,7 +591,7 @@
           // quem já foi colocado em outro grupo sai da fila deste (senão voltaria a aparecer como pendente)
           if (limpar.length) { const r = await lotes((l) => WPP.group.reject(g, l), limpar); item.limpos = r.ok; }
         }
-        if (executar && recusar && dups.length) { const r = await lotes((l) => WPP.group.reject(g, l), dups); item.recusados = r.ok; item.falhas += r.falhas; if (r.erro) item.erro = r.erro; }
+        if (executar && recusar && dups.length) { const r = await lotes((l) => WPP.group.reject(g, l), dups); item.recusados = r.ok; item.falhas += r.falhas; if (r.erro) item.erro = 'recusar: ' + r.erro; }
         out.push(item);
       }
       return out;
