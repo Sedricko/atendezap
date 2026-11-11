@@ -275,7 +275,7 @@ async def main():
         pii_det = {n: sorted({c[max(0, m.start() - 25):m.end() + 12].replace('\n', ' ') for m in PII_RX.finditer(c)})[:4] for n, c in conteudo_z.items()}; pii_det = {n: v for n, v in pii_det.items() if v}; pii = list(pii_det)
         res['dg_pii'] = pii_det
         pj = {n: json.loads(c) for n, c in conteudo_z.items() if n.endswith('.json')}
-        res['dg_pacote'] = {'arquivos': nomes_z, 'abre': zip_pac.testzip() is None, 'json_ok': sorted(pj) == ['ambiente.json', 'erros.json', 'estrutura.json', 'ia.json', 'mapa.json', 'ponte.json'], 'sem_dado_pessoal': pii == [], 'leiame': 'NÃO leva mensagens, nomes de contatos, telefones' in conteudo_z['LEIAME.txt'] and 'mapa.json:' in conteudo_z['LEIAME.txt'],
+        res['dg_pacote'] = {'arquivos': nomes_z, 'abre': zip_pac.testzip() is None, 'json_ok': sorted(pj) == ['ambiente.json', 'atividade.json', 'erros.json', 'estrutura.json', 'ia.json', 'mapa.json', 'ponte.json'], 'sem_dado_pessoal': pii == [], 'leiame': 'NÃO leva mensagens, nomes de contatos, telefones' in conteudo_z['LEIAME.txt'] and 'mapa.json:' in conteudo_z['LEIAME.txt'],
                             'ponte': len(pj['ponte.json']) > 0 and all(set(e) == {'metodo', 'n', 'erros', 'mediaMs', 'maxMs'} for e in pj['ponte.json']), 'mudancas': 'contagem' in pj['mapa.json']['mudancas'] and pj['mapa.json']['mudancas']['de'] == pj['mapa.json']['mudancas']['para'], 'ia': set(pj['ia.json']) == {'envios', 'comErro', 'porRotulo'}, 'relatorio': '<html' in conteudo_z['relatorio.html'].lower()}
         # v1.15: foto da estrutura da tela (sem conteúdo)
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(150)  # v1.18: botões raros ficam em "Mais opções"
@@ -2033,7 +2033,7 @@ async def main():
             'va_auto': lambda v: v == {'rodou': True, 'guardou': True, 'numero_na_aba': True, 'numero_no_icone': True},
             'bk_seguro': lambda v: v == {'nasce_desmarcado': True, 'sem_banco_por_padrao': True, 'banco_quando_marca': True, 'sem_identificacao': True, 'configs_novas': True, 'texto': True},
             'dg_mapa_extras': lambda v: v == {'chaves': True, 'primeira_leitura': True, 'sem_view_once': True, 'ambiente': True},
-            'dg_pacote': lambda v: v == {'arquivos': ['LEIAME.txt', 'ambiente.json', 'erros.json', 'estrutura.json', 'ia.json', 'mapa.json', 'ponte.json', 'relatorio.html'], 'abre': True, 'json_ok': True, 'sem_dado_pessoal': True, 'leiame': True, 'ponte': True, 'mudancas': True, 'ia': True, 'relatorio': True},
+            'dg_pacote': lambda v: v == {'arquivos': ['LEIAME.txt', 'ambiente.json', 'atividade.json', 'erros.json', 'estrutura.json', 'ia.json', 'mapa.json', 'ponte.json', 'relatorio.html'], 'abre': True, 'json_ok': True, 'sem_dado_pessoal': True, 'leiame': True, 'ponte': True, 'mudancas': True, 'ia': True, 'relatorio': True},
             'rsu_resumo': lambda v: v == {'ordem': ['🔴 Carlos Frete', '🟡 Seu Joaquim', '⚪ Dona Rita'], 'acao': True, 'sem_link': True, 'abrir': 3, 'entrada': True, 'aceite_guardado': True, 'aviso_ia': True},
             'av_avaliacao': lambda v: v == {'resumo': True, 'memoria': True, 'diferente': True, 'sem_resposta': True, 'sem_memoria': True, 'tempo': True, 'planilha': True},
             'tm_memoria': lambda v: v == {'placar': True, 'ok': True, 'falhou': True, 'nada_enviado': True},
