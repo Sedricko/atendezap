@@ -970,6 +970,7 @@
     const velho = panelRoot.querySelector('.pb');
     const chave = ui.sec + (view.editing ? ':ed' : '') + (ui.sec === 'diag' ? ':diag' : '') + (ui.sec === 'lote' ? ':' + lote.aba : '');
     const rolagem = velho && velho.dataset.chave === chave ? velho.scrollTop : 0;
+    view.rolagemPb = rolagem;   // v1.54.7: o Diagnóstico desenha depois (async); ele devolve a rolagem quando termina
     panelRoot.querySelector('.panel')?.remove();
     panelRoot.querySelector('.handle')?.remove();
     if (!ui.open) {
@@ -5535,6 +5536,8 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
             h('div', { class: 'grow' }, h('b', null, `${new Date(x.data).toLocaleString('pt-BR')} · ${x.motivo}`),
               h('small', null, `WhatsApp ${x.whatsapp || '?'} · ✔ ${x.ok} ⚠ ${x.warn} ✖ ${x.bad}${x.skip ? ' ○ ' + x.skip : ''}${x.afetadas?.length ? ' · afetadas: ' + x.afetadas.join(', ') : ''}`))))),
         h('p', { class: 'hint' }, 'O relatório não contém mensagens nem contatos. Envie ao Claude quando algo estiver com ✖.')).childNodes);
+      // v1.54.7 (Johon): fechar/abrir um grupo voltava a lista para o início (na hora do desenho a tela ainda era só "Analisando…")
+      const pb = out.closest('.pb'); if (pb && view.rolagemPb && !pb.scrollTop) pb.scrollTop = view.rolagemPb;
     })();
     return [h('div', { class: 'eh' }, h('b', null, 'Diagnóstico')), out];
   }

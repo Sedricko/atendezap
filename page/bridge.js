@@ -96,12 +96,13 @@
     if (r) out.push({ nome: r.onde, fn: (msg) => r.fn(mine, msg) });
     // função do próprio WhatsApp (aparece no mapa como "removeStatusMessage"): tentamos com os argumentos mais prováveis
     const Cmd = WPP.whatsapp?.Cmd;
-    if (typeof Cmd?.sendRevokeMsgs === 'function') {
-      let chatStatus = null;
-      try { chatStatus = WPP.whatsapp.ChatStore?.get?.('status@broadcast') || (await WPP.chat.find('status@broadcast').catch(() => null)); } catch {}
-      if (chatStatus) out.push({ nome: 'Cmd.sendRevokeMsgs(chat status@broadcast)', fn: (msg) => Cmd.sendRevokeMsgs(chatStatus, { type: 'message', list: [msg] }, { clearMedia: true }) });
-      if (mine) out.push({ nome: 'Cmd.sendRevokeMsgs(meu StatusV3)', fn: (msg) => Cmd.sendRevokeMsgs(mine, { type: 'message', list: [msg] }, { clearMedia: true }) });
-    }
+    let chatStatus = null;
+    try { chatStatus = WPP.whatsapp.ChatStore?.get?.('status@broadcast') || (await WPP.chat.find('status@broadcast').catch(() => null)); } catch {}
+    // v1.54.7: no WhatsApp 2.3000.1054… o revogar de qualquer mensagem mora em WAWebRevokeMsgAction.sendRevoke (pacote de 11/11: os outros caminhos "chamam" e o status fica)
+    const rma = loadMod('WAWebRevokeMsgAction');
+    if (chatStatus && typeof rma?.sendRevoke === 'function') out.push({ nome: 'WAWebRevokeMsgAction.sendRevoke', fn: (msg) => rma.sendRevoke(chatStatus, msg, { clearMedia: true }) });
+    // (o caminho "Cmd.sendRevokeMsgs(meu StatusV3)" saiu na v1.54.7: falhava sempre com "reading 'sendRevokeMsgs'")
+    if (chatStatus && typeof Cmd?.sendRevokeMsgs === 'function') out.push({ nome: 'Cmd.sendRevokeMsgs(chat status@broadcast)', fn: (msg) => Cmd.sendRevokeMsgs(chatStatus, { type: 'message', list: [msg] }, { clearMedia: true }) });
     for (const x of extrasApagar()) out.push({ nome: `${x.id}.${x.k}`, fn: (msg) => x.fn(msg) });
     // caminho oficial da wa-js para "apagar para todos" (busca a mensagem e a conversa por conta própria)
     out.push({ nome: 'WPP.chat.deleteMessage', fn: (msg) => WPP.chat.deleteMessage('status@broadcast', msg.id._serialized, true, true) });
@@ -379,6 +380,13 @@
         if (await sumiuMesmo()) {
           try { localStorage.setItem(VIA, mt.nome); } catch { /* sem storage */ }
           marcarApagado(id);
+          // v1.54.7: o pacote de 11/11 tinha 8 status que VOLTARAM minutos depois. Confere de novo em 1 min; se voltou, esse caminho perde a vez e o registro avisa.
+          setTimeout(() => {
+            if (sumiu()) return;
+            naoPersistiu.add(mt.nome);
+            try { if (localStorage.getItem(VIA) === mt.nome) localStorage.removeItem(VIA); } catch { /* sem storage */ }
+            post({ kind: 'evt', type: 'console', origem: 'extensao', msg: `status voltou 1 min depois de apagado por ${mt.nome}; da próxima vez tento outro caminho primeiro` });
+          }, 60000);
           return mt.nome;
         }
         if (sumiu()) erros.push(`${mt.nome}: sumiu mas voltou sozinho`), naoPersistiu.add(mt.nome);
@@ -1305,7 +1313,7 @@
         sondaApagarPrazo: (() => {
           const o = {};
           for (const nome of ['WAWebRevokeMsgConstants', 'WAWebRevokeMsgAction', 'WAWebMsgActionCapability']) {
-            try { const mod = loadMod(nome); if (!mod) { o[nome] = null; continue; } const ex = {}; for (const k of Object.keys(mod).slice(0, 40)) { const v = mod[k]; ex[k] = typeof v === 'function' ? 'fn' : typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' ? v.slice(0, 40) : typeof v; } o[nome] = ex; } catch (e) { o[nome] = 'erro: ' + String(e?.message || e).slice(0, 60); }
+            try { const mod = loadMod(nome); if (!mod) { o[nome] = null; continue; } const ex = {}; for (const k of Object.keys(mod).slice(0, 40)) { const v = mod[k]; ex[k] = typeof v === 'function' ? 'fn/' + v.length + ' ' + (String(v).match(/^[^(]*\([^)]{0,60}\)/) || [''])[0].slice(0, 80) : typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' ? v.slice(0, 40) : typeof v; } o[nome] = ex; } catch (e) { o[nome] = 'erro: ' + String(e?.message || e).slice(0, 60); }
           }
           return o;
         })(),
