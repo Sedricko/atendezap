@@ -71,6 +71,7 @@
   };
   const marcarApagado = (id) => { try { const o = lerTomb(); o[id] = { t: Date.now(), n: (o[id]?.n || 0) + 1 }; localStorage.setItem(TOMB, JSON.stringify(o)); } catch { /* sem storage */ } };
   const esperaVolta = () => (typeof window.__azEsperaVolta === 'number' ? window.__azEsperaVolta : 3000); // gancho de teste; padrão 3 s
+  const PAUSA_ADD = 'az-pausa-adicionar';   // v1.54.8: até quando não adicionar ninguém em grupo (o WhatsApp respondeu rate-overlimit)
   const naoPersistiu = new Set(); // caminhos que "apagaram" mas o status voltou sozinho: ficam por último
   // Outras funções de revogar/apagar que os módulos de status do WhatsApp exportam (descobertas em tempo de execução)
   const MODS_STATUS = ['WAWebSendStatusMsgAction', 'WAWebStatusPostingUtils', 'WAWebStatusCollection', 'WAWebResendStatusMsg', 'WAWebPostSendStatusFailure'];
@@ -631,6 +632,8 @@
         if (executar && redir.length) {
           const limpar = [];
           for (const x of redir) {
+            // v1.54.8: o WhatsApp respondeu "rate-overlimit" (adicionando rápido demais): espera 30 min sem adicionar ninguém (insistir arrisca a conta)
+            if (Date.now() < (+ls.get(PAUSA_ADD) || 0)) { item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.semVaga.push(x.f.rotulo); item.erro = `O WhatsApp pediu para ir mais devagar ao adicionar: volto a adicionar às ${new Date(+ls.get(PAUSA_ADD)).toTimeString().slice(0, 5)}. Até lá ficam pendentes.`; continue; }
             if (adicoesFeitas >= MAX_ADICOES) { item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.semVaga.push(x.f.rotulo); continue; }   // passou do teto desta vez: conta só como pendente (antes aparecia nas duas listas)
             adicoesFeitas++;
             try {
@@ -642,6 +645,7 @@
               const pilhas = [];   // v1.54.2: sonda — em que ponto do WhatsApp cada caminho quebra (nomes de função; sem dados)
               await carregarGrupo(x.destino);   // v1.54.3: dados do grupo destino na memória antes de adicionar (senão "Data passed to getter…")
               res = await adicionarDireto(x.destino, x.f.tel, x.wid).catch((e) => { ultErro = e; pilhas.push('direto: ' + pilha(e)); return null; });
+              if (!res && /rate-overlimit/i.test(ultErro?.message)) throw ultErro;   // limite do WhatsApp: os outros caminhos só repetiriam o pedido
               if (!res) for (const w of [x.f.tel ? x.f.tel + '@c.us' : null, x.wid].filter(Boolean)) {
                 try { res = await WPP.group.addParticipants(x.destino, [w]); ultErro = null; break; } catch (e) { ultErro = e; pilhas.push((String(w).endsWith('@c.us') ? 'telefone: ' : 'código: ') + pilha(e)); }
               }
@@ -654,6 +658,7 @@
               else if (cod === 421) item.aguardando++;
               else item.falhas++;
             } catch (e) {
+              if (/rate-overlimit/i.test(e?.message)) { ls.set(PAUSA_ADD, String(Date.now() + 30 * 60000)); item.semVaga.push(x.f.rotulo); item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.erro = 'O WhatsApp pediu para ir mais devagar ao adicionar (rate-overlimit): paro de adicionar por 30 min. Os pedidos ficam pendentes.'; continue; }
               // v1.54.1: não conseguiu adicionar: em vez de perder a pessoa, vira convite pronto do outro grupo (botão "Enviar convites").
               const code = await codigoConvite(x.destino);
               if (code) { item.porConvite = (item.porConvite || 0) + 1; item.convites.push({ id: x.f.tel ? x.f.tel + '@c.us' : String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code, exp: null }); }
@@ -1313,7 +1318,7 @@
         sondaApagarPrazo: (() => {
           const o = {};
           for (const nome of ['WAWebRevokeMsgConstants', 'WAWebRevokeMsgAction', 'WAWebMsgActionCapability']) {
-            try { const mod = loadMod(nome); if (!mod) { o[nome] = null; continue; } const ex = {}; for (const k of Object.keys(mod).slice(0, 40)) { const v = mod[k]; ex[k] = typeof v === 'function' ? 'fn/' + v.length + ' ' + (String(v).match(/^[^(]*\([^)]{0,60}\)/) || [''])[0].slice(0, 80) : typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' ? v.slice(0, 40) : typeof v; } o[nome] = ex; } catch (e) { o[nome] = 'erro: ' + String(e?.message || e).slice(0, 60); }
+            try { const mod = loadMod(nome); if (!mod) { o[nome] = null; continue; } const ex = {}; for (const k of Object.keys(mod).slice(0, 40)) { const v = mod[k]; ex[k] = typeof v === 'function' ? 'fn/' + v.length + ' ' + String(v).replace(/\s+/g, ' ').slice(0, nome === 'WAWebRevokeMsgAction' ? 600 : 80) : typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' ? v.slice(0, 40) : typeof v; } o[nome] = ex; } catch (e) { o[nome] = 'erro: ' + String(e?.message || e).slice(0, 60); }
           }
           return o;
         })(),
