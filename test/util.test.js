@@ -1276,6 +1276,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   const partes = await G.compactarPartes(txt, 1000);
   assert.ok(partes.length >= 1 && partes.every((p) => p.length <= 1000 && /^[A-Za-z0-9+/=]+$/.test(p)));
   assert.equal(zlib.gunzipSync(Buffer.from(partes.join(''), 'base64')).toString('utf8'), txt);   // juntando as partes, volta exatamente igual
+  assert.equal(await G.descompactar(partes), txt);   // v1.55.0: e a extensão lê de volta
   console.log('pacote compactado ok');
 })().catch((e) => { console.error(e); process.exit(1); });
 // v1.52.5: todo arquivo da extensão precisa compilar (um comentário no meio de uma linha já quebrou o painel inteiro)

@@ -36,13 +36,14 @@
  * Mudou só células da planilha? Vale na hora: nada a reimplantar.
  */
 
-var ADM_VERSAO = '1.53.2';   // v1.53.5: muda SÓ quando este script muda (aí recebe o número da extensão daquela entrega). A extensão avisa se for mais velho que AC.SCRIPT_MIN.admin
-var ADM_ABA = { usuarios: 'Usuarios', perfis: 'Perfis', excecoes: 'Excecoes', global: 'Global', saude: 'Saude', computadores: 'Computadores', legenda: 'Legenda', equipe: 'Equipe', pacotes: 'Pacotes', monitor: 'Monitor' };
+var ADM_VERSAO = '1.55.0';   // v1.53.5: muda SÓ quando este script muda (aí recebe o número da extensão daquela entrega). A extensão avisa se for mais velho que AC.SCRIPT_MIN.admin
+var ADM_ABA = { usuarios: 'Usuarios', perfis: 'Perfis', excecoes: 'Excecoes', global: 'Global', saude: 'Saude', computadores: 'Computadores', legenda: 'Legenda', equipe: 'Equipe', pacotes: 'Pacotes', monitor: 'Monitor', dados: 'Dados' };
 // v1.52.1: MONITOR — uma linha por computador, atualizada a cada resumo de saúde; o vigia marca quem sumiu e manda e-mail quando fica 🔴.
 var ADM_CAB_MONITOR = ['Situação', 'Pessoa', 'Computador', 'Último resumo', 'Versão', 'WhatsApp', 'Autoteste (ok / avisos / problemas)', 'Risco hoje', 'Msgs hoje', 'Pronto (s)', 'Atraso msgs (s)', 'Memória (MB)', 'Último pacote', 'Alertado', 'O WhatsApp diz', 'Motivos'];   // v1.52.2: textos grandes no fim
 var ADM_MO = { SIT: 1, PESSOA: 2, PC: 3, ULT: 4, PACOTE: 13, ALERTADO: 14, MOTIVOS: 16 };   // colunas do Monitor (1 = A)
 var ADM_SEM_SINAL_MIN = 120;   // sem resumo há mais que isso = ⚪ sem sinal
 // v1.52.1: o pacote de diagnóstico completo, compactado (gzip + base64) e em partes de até 45 mil caracteres. Fica só o ÚLTIMO de cada computador.
+var ADM_CAB_DADOS = ['Data', 'Pessoa', 'Computador', 'Parte', 'Total', 'Versão', 'Conteúdo (cópia das configurações do usuário, compactada; quem lê é a extensão)'];   // v1.55.0
 var ADM_CAB_PACOTES = ['Data', 'Pessoa', 'Computador', 'Parte', 'Total', 'Conteúdo (pacote compactado; quem lê é o Claude)'];
 // v1.52: Central da equipe. A aba Equipe NUNCA guarda telefone: só a "impressão digital" do cliente (SHA-256 com a senha da equipe, que fica nas propriedades do script, fora da planilha).
 var ADM_CAB_EQUIPE = ['Cliente (impressão digital, sem telefone)', 'Dono', 'Desde', 'Passado por', 'Motivo', 'Quando passou'];
@@ -248,6 +249,35 @@ function admGuardarPacote_(nome, b, agora) {
   sh.getRange(ini0, 1, partes.length, 1).setNumberFormat(ADM_FMT_HORA);   // uma gravação só (base64 nunca começa com = + - @)
   try { var mo = admAba_(ADM_ABA.monitor), mv = mo ? mo.getDataRange().getValues() : []; for (r = 1; r < mv.length; r++) if (String(mv[r][1]) === nome && String(mv[r][2]) === inst) mo.getRange(r + 1, ADM_MO.PACOTE).setValue(agora).setNumberFormat(ADM_FMT_HORA); } catch (eP) { /* sem monitor ainda */ }
   return { ok: true, partes: partes.length, caracteres: total };
+}
+// v1.55.0 (Johon): cópia das configurações de cada usuário, por computador, para voltar tudo ao logar em outro lugar.
+// dadosSalvar: guarda (o novo substitui o do mesmo usuário + computador) · dadosLista: as cópias do usuário (data e computador) · dadosLer: o conteúdo de uma.
+// Só o próprio usuário (pelo convite) lê as cópias dele. Nunca vêm a chave da IA nem o convite (a extensão tira antes de enviar).
+function admDados_(acao, nome, b, agora) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(ADM_ABA.dados), limpo = function (v) { return String(v || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); }, r, i;
+  var vals = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues() : [];   // sem o conteúdo (é enorme)
+  if (acao === 'dadosLista') {
+    var copias = {};
+    for (r = 0; r < vals.length; r++) if (String(vals[r][1]) === nome) copias[String(vals[r][2])] = { inst: String(vals[r][2]), data: vals[r][0] instanceof Date ? vals[r][0].getTime() : 0, partes: Number(vals[r][4]) || 0, versao: String(vals[r][5] || '').replace(/^'/, '') };
+    return { ok: true, copias: Object.keys(copias).map(function (k) { return copias[k]; }).sort(function (x, y) { return y.data - x.data; }) };
+  }
+  if (acao === 'dadosLer') {
+    var de = limpo(b.de), linhas = [];
+    for (r = 0; r < vals.length; r++) if (String(vals[r][1]) === nome && String(vals[r][2]) === de) linhas.push(r);
+    if (!linhas.length) return { ok: false, erro: 'cópia não encontrada' };
+    var cont = sh.getRange(linhas[0] + 2, 7, linhas[linhas.length - 1] - linhas[0] + 1, 1).getValues();
+    return { ok: true, inst: de, data: vals[linhas[0]][0] instanceof Date ? vals[linhas[0]][0].getTime() : 0, partes: linhas.map(function (l) { return String(cont[l - linhas[0]][0]); }) };
+  }
+  var partes = b.partes, inst = limpo(b.inst);
+  if (!inst || !Array.isArray(partes) || !partes.length || partes.length > 80) return { ok: false, erro: 'cópia inválida' };
+  for (i = 0; i < partes.length; i++) if (typeof partes[i] !== 'string' || partes[i].length > 45000 || !/^[A-Za-z0-9+\/=]+$/.test(partes[i])) return { ok: false, erro: 'cópia inválida' };
+  if (!sh) sh = ss.insertSheet(ADM_ABA.dados);
+  if (sh.getLastRow() === 0) { sh.getRange(1, 1, 1, ADM_CAB_DADOS.length).setValues([ADM_CAB_DADOS]); sh.getRange(1, 1, 1, ADM_CAB_DADOS.length).setFontWeight('bold'); sh.setFrozenRows(1); }
+  for (r = vals.length - 1; r >= 0; r--) { if (String(vals[r][1]) !== nome || String(vals[r][2]) !== inst) continue; var ini = r; while (ini > 0 && String(vals[ini - 1][1]) === nome && String(vals[ini - 1][2]) === inst) ini--; sh.deleteRows(ini + 2, r - ini + 1); r = ini; }
+  var ini0 = sh.getLastRow() + 1, ver = admTxt_(String(b.versao || '').slice(0, 40));
+  sh.getRange(ini0, 1, partes.length, 7).setValues(partes.map(function (p, k) { return [agora, admCel_(nome), admCel_(inst), k + 1, partes.length, ver, p]; }));
+  sh.getRange(ini0, 1, partes.length, 1).setNumberFormat(ADM_FMT_HORA);
+  return { ok: true, partes: partes.length, data: agora.getTime() };
 }
 // Situação de um computador a partir do resumo de saúde: 🔴 problema, 🟡 atenção, 🟢 tudo certo (com os motivos em português).
 function admSituacao_(d, versaoMinima) {
@@ -615,6 +645,7 @@ function doPost(e) {
       if (cfg.global.coletarSaude !== 'sim' || cfg.global.coletarPacote !== 'sim') return admJson_({ ok: true, ignorado: true });
       return admJson_(admGuardarPacote_(nome, b, agora));
     }
+    if (/^dados(Salvar|Lista|Ler)$/.test(acao)) return admJson_(admDados_(acao, nome, b, agora));   // v1.55.0
     if (/^equipe(Ver|Marcar|Passar)$/.test(acao)) {   // v1.52
       if (!cfg.recursos.equipeCentral || cfg.recursos.equipeCentral === 'bloqueado') return admJson_({ ok: false, erro: 'Central da equipe bloqueada para o seu perfil' });
       return admJson_(admEquipe_(acao, nome, b, admColegas_(vals), agora));

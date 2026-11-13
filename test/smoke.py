@@ -553,6 +553,9 @@ async def main():
                   return resp({ ok: true, info: E[b.cliente] || {} }); }
                 if (b.acao === 'saude') return resp({ ok: true });
                 if (b.acao === 'pacote') { self.__pacote = b.partes; return resp({ ok: true, partes: (b.partes || []).length }); }   // v1.52.1
+                if (b.acao === 'dadosSalvar') { self.__dados = b.partes; return resp({ ok: true, partes: b.partes.length, data: Date.now() }); }   // v1.55.0
+                if (b.acao === 'dadosLista') return resp({ ok: true, copias: self.__dados ? [{ inst: b.inst, data: Date.now(), partes: self.__dados.length, versao: '1.55.0' }, { inst: 'pc-antigo', data: Date.now() - 864e5, partes: self.__dados.length, versao: '1.54.0' }] : [] });
+                if (b.acao === 'dadosLer') return resp(self.__dados ? { ok: true, inst: b.de, data: Date.now(), partes: self.__dados } : { ok: false, erro: 'cópia não encontrada' });
                 return resp({ ok: false, erro: 'ação desconhecida' });
               }
               if (init && init.method === 'POST') { const b = JSON.parse(init.body); self.__sheetLog.push({ aba: b.aba, token: b.token, linhas: b.linhas, inst: b.inst, dias: b.dias });
@@ -1259,6 +1262,20 @@ async def main():
         except Exception as e:
             pk = {'erro': str(e)}
         res['pacote_planilha'] = {'partes': bool(partes) and all(len(p) <= 45000 for p in partes), 'formato': pk.get('formato'), 'arquivos': sorted((pk.get('arquivos') or {}).keys())}
+        # v1.55.0: cópia das configurações na planilha — guarda, lista (computador e data) e abre a escolhida na tela de Restaurar
+        await ir(page, 'Backup'); await page.wait_for_timeout(800)
+        await page.locator('#az-panel .gbtn', has_text='Guardar agora').click(); await page.wait_for_timeout(4000)
+        dpartes = await sw.evaluate("self.__dados || null")
+        try: dk = json.loads(gzip.decompress(base64.b64decode(''.join(dpartes))).decode('utf-8')) if dpartes else {}
+        except Exception as e: dk = {'erro': str(e)}
+        await page.locator('#az-panel .gbtn', has_text='Ver cópias guardadas').click(); await page.wait_for_timeout(2500)
+        cards = await page.locator('#az-panel .card.pedplano').all_inner_texts()
+        await page.locator('#az-panel .card.pedplano', has_text='pc-antigo').locator('button').click(); await page.wait_for_timeout(3000)
+        origem = await page.locator('#az-panel .kv', has_text='Origem').inner_text()
+        dd = dk.get('dados') or {}
+        res['copia_planilha'] = {'app': dk.get('app'), 'tem_respostas': 'respostasRapidas' in dd, 'sem_segredo': not any(k in dd for k in ['iaCfg', 'acessoCfg', 'instId', 'acessoEstado', 'nuvemCopia']),
+                                 'lista': len(cards), 'este': any('(este)' in c for c in cards), 'data': all('Salvo em' in c for c in cards), 'origem': 'pc-antigo' in origem}
+        await page.locator('#az-panel .gbtn.out', has_text='Cancelar').click(); await page.wait_for_timeout(500)
         await sw.evaluate("chrome.storage.local.set({ acessoExigir: false, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, modulos: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [] }); self.__admin = {}"); await page.wait_for_timeout(1200)
         # v1.36: LIMITE DE COMPUTADORES por convite — o servidor recusa o excedente; a extensão explica e nada trava por engano
         await sw.evaluate("chrome.storage.local.set({ instId: '', acessoExigir: true, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, modulos: {}, atendCfg: %s, atendEst: {}, atendLog: [], atendSug: [] }); self.__adminLog = []" % json.dumps(cfgA)); await page.wait_for_timeout(1500)
@@ -1949,6 +1966,7 @@ async def main():
             'rb_sugestao': lambda v: v[0] == 0 and len(v[1]) == 1 and v[1][0][0] == 'responder',
             'rb_sug_manual_tudo': lambda v: v == 2,
             'equipe_sem_conversa': lambda v: v['pede_conversa'] and v['sem_erro'] and v['colegas_visiveis'],   # v1.52.5
+            'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1
             'equipe': lambda v: v == {'sem_dono': True, 'passou': True, 'so_digital': True, 'avisou_cliente': True, 'dono_agora': True},   # v1.52

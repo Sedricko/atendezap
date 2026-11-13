@@ -327,6 +327,15 @@ for (const v of ['sim', 'Sim', 'on', 'liberado', 'não', 'NAO', 'off', 'negado',
   assert.equal(env(['=IMAGE(1)']).erro, 'pacote inválido'); assert.equal(env([]).erro, 'pacote inválido'); assert.equal(env(['x'.repeat(45001)]).erro, 'pacote inválido');
   const linhaG = sp.abas.Global.findIndex((l) => l[0] === 'coletarPacote'); assert.ok(linhaG > 0); sp.abas.Global[linhaG][1] = 'nao';
   assert.deepEqual(env(['H4sIDDDD']), { ok: true, ignorado: true }); }
+// v1.55.0: cópia das configurações por usuário e computador — guarda, lista (data e computador), lê; um usuário não vê a do outro
+{ const sd2 = nova(); sd2.abas.Usuarios.push(['Ana', 'ANADADOS123456789A', 'Administrador', 'sim', '', '', '', '', '', '', '', 2], ['Bia', 'BIADADOS123456789A', 'Administrador', 'sim']);
+  sd2.post({ acao: 'config', codigo: 'ANADADOS123456789A' }); sd2.post({ acao: 'config', codigo: 'ANADADOS123456789A', inst: 'outro-pc' }); sd2.post({ acao: 'config', codigo: 'BIADADOS123456789A' });
+  const sv = (partes, inst = 'inst-abc', codigo = 'ANADADOS123456789A') => sd2.post({ acao: 'dadosSalvar', codigo, inst, versao: '1.55.0', partes });
+  assert.equal(sv(['H4sIAAAA', 'QUJD']).partes, 2); assert.equal(sv(['H4sIBBBB']).partes, 1); assert.equal(sv(['H4sICCCC', 'REVG'], 'outro-pc').ok, true); assert.equal(sv(['H4sIZZZZ'], 'inst-abc', 'BIADADOS123456789A').ok, true);
+  const li = sd2.post({ acao: 'dadosLista', codigo: 'ANADADOS123456789A' }); assert.deepEqual(li.copias.map((c) => [c.inst, c.partes, c.versao]).sort(), [['inst-abc', 1, '1.55.0'], ['outro-pc', 2, '1.55.0']]); assert.ok(li.copias.every((c) => c.data > 0));
+  assert.deepEqual(sd2.post({ acao: 'dadosLer', codigo: 'ANADADOS123456789A', de: 'outro-pc' }).partes, ['H4sICCCC', 'REVG']); assert.deepEqual(sd2.post({ acao: 'dadosLer', codigo: 'ANADADOS123456789A', de: 'inst-abc' }).partes, ['H4sIBBBB']);
+  assert.deepEqual(sd2.post({ acao: 'dadosLer', codigo: 'BIADADOS123456789A', de: 'inst-abc' }).partes, ['H4sIZZZZ']); assert.equal(sd2.post({ acao: 'dadosLer', codigo: 'BIADADOS123456789A', de: 'outro-pc' }).erro, 'cópia não encontrada');
+  assert.equal(sv(['=IMAGE(1)']).erro, 'cópia inválida'); assert.equal(sv([]).erro, 'cópia inválida'); }
 // v1.52.1: MONITOR — situação por computador (🔴/🟡/🟢 com motivos), uma linha por computador, ⚪ sem sinal, e-mail UMA vez no 🔴 e na volta
 { const sm = nova(); sm.abas.Usuarios.push(['Ana', 'ANAMONITOR1234567A', 'Administrador', 'sim']); sm.post({ acao: 'config', codigo: 'ANAMONITOR1234567A' });
   const sit = (d, vm = '') => sm.run(`admSituacao_(${JSON.stringify(d)}, ${JSON.stringify(vm)})`);
@@ -391,7 +400,7 @@ for (const v of ['sim', 'Sim', 'on', 'liberado', 'não', 'NAO', 'off', 'negado',
   assert.ok(f('Pacotes', 1) && f('Monitor', 4) && f('Monitor', 13)); }
 // v1.53.5: TRAVA — o script mudou? então a versão TEM de subir (e o .gs vai para o Johon). Sem mudança, a versão fica e o .gs não precisa ser enviado.
 { const corpo = FONTE.replace(/^var ADM_VERSAO = '[^']*';.*$/m, ''), hs = crypto.createHash('sha256').update(corpo).digest('hex').slice(0, 16), vs = carrega().run('ADM_VERSAO');
-  const REGISTRO = { '1.53.2': '64b5188f5e2f06f0' };   // versão → impressão do script publicado com ela (ao mudar o script: nova versão + nova linha aqui)
+  const REGISTRO = { '1.53.2': '64b5188f5e2f06f0', '1.55.0': 'f8cd5f920a3e8607' };   // versão → impressão do script publicado com ela (ao mudar o script: nova versão + nova linha aqui)
   assert.ok(REGISTRO[vs], `AdminControle.gs ${vs} sem registro: suba ADM_VERSAO para a versão da extensão e registre a impressão ${hs}`);
   assert.equal(hs, REGISTRO[vs], `o AdminControle.gs MUDOU mas a versão continua ${vs}: suba ADM_VERSAO para a versão da extensão, registre ${hs} e mande o .gs ao Johon`); }
 console.log('script da planilha administrativa: todos os casos ok (preparar, convites, perfis, exceções, acesso negado, validade, saúde, limpeza, vigia, coexistência e aviso de planilha com outro uso)');

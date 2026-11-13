@@ -23,12 +23,13 @@
   const KEYS = {
     respostasRapidas: 'replies', categorias: 'cats', assinatura: 'sig',
     pinChat: 'pins', backupAutomatico: 'backup', loteDestinos: 'loteDest', conversasOcultas: 'ocultas', modulos: 'mods', listaCargasUrl: 'cargasUrl', vagasCfg: 'vagasCfg', iaCfg: 'iaCfg', iaUso: 'iaUso', atendCfg: 'atendCfg', atendEst: 'atendEst', atendLog: 'atendLog', atendSug: 'atendSug', memFatos: 'memFatos', memSug: 'memSug', memDemanda: 'memDemanda', memPerfis: 'memPerfis', memFila: 'memFila', memPend: 'memPend', atendVida: 'atendVida', memTempos: 'memTempos', iaChaveEstado: 'iaChaveEstado', gruposSoCfg: 'gruposSoCfg', acessoCfg: 'acessoCfg', acessoEstado: 'acessoEstado', acessoAplicado: 'acessoAplicado', acessoExigir: 'acessoExigir', recuperarCfg: 'recuperarCfg', recuperarVisto: 'recuperarVisto', conhecCfg: 'conhecCfg', conhecBanco: 'conhecBanco', conhecVistos: 'conhecVistos', conhecEstado: 'conhecEstado', atendEnv: 'atendEnv', ligCfg: 'ligCfg', ligEstado: 'ligEstado', resumoAceitou: 'resumoAceitou', avCfg: 'avCfg', avUltimo: 'avUltimo', comecarOculto: 'comecarOculto', modoLeve: 'modoLeve', instId: 'instId', arqFora: 'arqFora',
-    pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
+    nuvemCopia: 'nuvem', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
   };
   const SIG_DEFAULT = { ativo: false, nome: '', estilo: 'negrito', posicao: 'linha' };
   const S = {
     replies: [], cats: [], sig: { ...SIG_DEFAULT }, pins: [], loteDest: [], ocultas: [], mods: {}, cargasUrl: '', pinAbas: {}, unicos: [], vagasCfg: { ate: 0 }, iaCfg: { chave: '', modelo: '', limiteDia: 100 }, iaUso: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [], memFatos: [], memSug: [], memDemanda: [], memPerfis: {}, memFila: [], memPend: {}, atendVida: {}, memTempos: [], iaChaveEstado: {}, gruposSoCfg: { janela: 'escolher' }, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, acessoExigir: globalThis.AZACESSO.EXIGIR_CONVITE, recuperarCfg: globalThis.AZREC.cfgPadrao(), recuperarVisto: 0, conhecCfg: { ligado: false, aceitou: false, intervaloMin: 60, auto: true, aprovacao: 'manual', minVezes: 3 }, conhecBanco: [], conhecVistos: [], conhecEstado: {}, atendEnv: [], ligCfg: globalThis.AZLIG.cfgPadrao(), ligEstado: { ult: {}, enviadas: 0, motivo: '' }, resumoAceitou: false, avCfg: { auto: false }, avUltimo: null, comecarOculto: false, modoLeve: false, instId: '', arqFora: null,
     backup: { ativo: true, recorrencia: 'diario', hora: '10:30', ultimo: null },
+    nuvem: { ativo: true, hash: '', t: 0, semMidia: false, ofertou: false },   // v1.55.0: cópia das configurações na planilha do administrador
     ready: false, active: null, labels: [],
   };
   // Salvar nunca falha em silêncio: erro de gravação (disco cheio, extensão recarregada) vai para o registro de erros e avisa uma vez.
@@ -178,6 +179,7 @@
     acessoCiclo(); setInterval(acessoCiclo, 30000);
     quandoSossegar(() => autoDiag('WhatsApp aberto'));
     quandoSossegar(() => setTimeout(() => pacoteParaPlanilha(false), 5 * 60000)); setInterval(() => quandoSossegar(() => pacoteParaPlanilha(false)), 60 * 60000);   // v1.52.1
+    quandoSossegar(() => setTimeout(async () => { await nuvemOferecer(); nuvemSalvar(false); }, 2 * 60000)); setInterval(() => quandoSossegar(() => nuvemSalvar(false)), 60 * 60000);   // v1.55.0
     let periodicos = 0; setInterval(() => { if (S.modoLeve && periodicos++ % 2) return; autoDiag(S.modoLeve ? 'periódico (1 h, modo leve)' : 'periódico (30 min)'); }, 30 * 60000);   // v1.52.1: no Modo leve, de hora em hora (nada deixa de ser gravado)
   }
   let lastPins = [];
@@ -2969,6 +2971,85 @@
     const { backupAutomatico: cfg } = await chrome.storage.local.get('backupAutomatico');
     if (U.backupDue(cfg || S.backup)) { await doBackup(); toast('💾 Backup automático salvo na pasta Downloads.'); }
   }
+  // ----- v1.55.0 (Johon): cópia na planilha do administrador, por usuário e computador -----
+  // Vai tudo o que o Backup leva (configurações, o que está ligado/desligado, assinatura, respostas rápidas, fixadas…). Nunca a chave da IA nem o convite.
+  // Só envia quando algo mudou. Se com as mídias passar do que a planilha aguenta (80 partes), vai sem as mídias e avisa.
+  const nuvem = { busy: false, lista: null, erro: '', lendo: '' };
+  const nuvemPode = () => { const ef = acessoEf(); return acessoConectado() && ef.valido && !ef.desativado; };
+  const nuvemHash = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return x + ':' + s.length; };
+  // O que muda sozinho o tempo todo (contadores, registros, horários) não conta como "mudou": senão enviaria de hora em hora à toa.
+  const NUVEM_VOLATIL = /^(backupAutomatico|atendLog|atendEst|atendVida|atendEnv|memTempos|memFila|memDemanda|ligEstado|conhecEstado|conhecVistos|recuperarVisto|avUltimo|diagEstado|iaChaveEstado|azConvidados)$/;
+  async function nuvemDados(semMidia) {
+    const dados = await chrome.storage.local.get(null);
+    for (const k of U.BACKUP_NUNCA) delete dados[k];
+    for (const k of U.BACKUP_GROUPS.find(([g]) => g === 'conhecimento')[2]) delete dados[k];
+    if (semMidia) for (const k of Object.keys(dados)) if (k.startsWith('midia_')) delete dados[k];
+    return dados;
+  }
+  async function nuvemSalvar(manual) {
+    if (!nuvemPode()) { if (manual) toast('Para guardar na planilha, conecte primeiro com o convite em Configurações › Acesso da equipe.', 7000); return; }
+    if ((!manual && S.nuvem.ativo === false) || nuvem.busy) return;
+    nuvem.busy = true;
+    try {
+      const dados = await nuvemDados(false), hash = nuvemHash(JSON.stringify(Object.keys(dados).filter((k) => !NUVEM_VOLATIL.test(k)).sort().map((k) => [k, dados[k]])));
+      if (!manual && S.nuvem.hash === hash) return;
+      const pacote = (d, semMidia) => AZDIAG.compactarPartes(JSON.stringify({ app: 'AtendeZap', versao: acessoVersao(), criadoEm: new Date().toISOString(), semMidia, dados: d }));
+      let semMidia = false, partes = await pacote(dados, false);
+      if (partes.length > 80) { semMidia = true; partes = await pacote(await nuvemDados(true), true); }
+      if (partes.length > 80) { logErr('cópia na planilha', `grande demais mesmo sem as mídias (${partes.length} partes)`); if (manual) toast('A cópia ficou grande demais para a planilha, mesmo sem as mídias. Use o backup em arquivo.', 8000); return; }
+      const r = await acessoPost({ acao: 'dadosSalvar', codigo: S.acessoCfg.codigo, inst: acessoInst(), versao: acessoVersao(), partes });
+      if (r?.ok) { S.nuvem = { ...S.nuvem, hash, t: Date.now(), semMidia }; await save('nuvemCopia'); nuvem.lista = null; if (manual) toast(`✔ Cópia guardada na planilha${semMidia ? ' (sem as mídias das respostas: eram grandes demais)' : ''}.`, 6000); }
+      else { if (r?.erro !== 'ação desconhecida') logErr('cópia na planilha', r?.erro || 'sem resposta'); if (manual) toast(r?.erro === 'ação desconhecida' ? 'O script da planilha do administrador é antigo: peça para atualizar o AdminControle.gs (1.55.0).' : 'Não consegui guardar agora: ' + (r?.erro || 'sem resposta'), 8000); }
+    } catch (e) { logErr('cópia na planilha', e.message); if (manual) toast('Não consegui guardar: ' + e.message, 7000); }
+    finally { nuvem.busy = false; if (manual) renderPanel(); }
+  }
+  async function nuvemListar() {
+    nuvem.erro = ''; nuvem.lendo = 'lista'; renderPanel();
+    const r = await acessoPost({ acao: 'dadosLista', codigo: S.acessoCfg.codigo, inst: acessoInst(), versao: acessoVersao() });
+    nuvem.lendo = '';
+    if (r?.ok) nuvem.lista = r.copias || []; else nuvem.erro = r?.erro === 'ação desconhecida' ? 'O script da planilha do administrador é antigo: peça para atualizar o AdminControle.gs (1.55.0).' : 'Não consegui ler a planilha: ' + (r?.erro || 'sem resposta');
+    renderPanel(); return nuvem.lista;
+  }
+  // Baixa a cópia escolhida e entrega à tela de Restaurar (a mesma do arquivo: você escolhe o que volta e se mescla ou substitui).
+  async function nuvemAbrir(c) {
+    nuvem.lendo = c.inst; nuvem.erro = ''; renderPanel();
+    try {
+      const r = await acessoPost({ acao: 'dadosLer', codigo: S.acessoCfg.codigo, inst: acessoInst(), versao: acessoVersao(), de: c.inst });
+      if (!r?.ok) throw new Error(r?.erro || 'sem resposta');
+      const obj = JSON.parse(await AZDIAG.descompactar(r.partes));
+      if (obj?.app !== 'AtendeZap' || typeof obj.dados !== 'object') throw new Error('a cópia não é do AtendeZap');
+      const tem = U.BACKUP_GROUPS.filter(([g]) => U.backupKeys(obj.dados, [g]).length).map(([g]) => g);
+      view.restore = { obj, nome: `planilha · computador ${c.inst}${obj.semMidia ? ' (sem as mídias)' : ''}`, tem, sel: new Set(tem), modo: 'mesclar' };
+    } catch (e) { nuvem.erro = 'Não consegui abrir essa cópia: ' + e.message; }
+    nuvem.lendo = ''; renderPanel();
+  }
+  // Computador novo (sem respostas rápidas) com cópia guardada: avisa UMA vez e abre o Backup com a lista.
+  async function nuvemOferecer() {
+    if (!nuvemPode() || S.nuvem.ofertou || S.replies.length) return;
+    const l = await nuvemListar(); if (!l) return;
+    S.nuvem = { ...S.nuvem, ofertou: true }; await save('nuvemCopia');
+    if (l.length) { openPanel('backup'); toast(`Achei ${l.length} cópia(s) das suas configurações na planilha. Escolha qual restaurar em "Cópia na planilha".`, 10000); }
+  }
+  function nuvemCard() {
+    const eu = S.instId, l = nuvem.lista;
+    return h('div', { class: 'sec' },
+      h('div', { class: 'sh' }, h('b', null, 'Cópia na planilha'),
+        h('label', { class: 'tog' }, h('input', { type: 'checkbox', checked: S.nuvem.ativo !== false, onchange: (e) => { S.nuvem = { ...S.nuvem, ativo: e.target.checked }; save('nuvemCopia'); renderPanel(); } }), h('i'))),
+      h('p', { class: 'hint' }, 'Guarda as suas configurações, o que está ligado e desligado, a assinatura, as respostas rápidas e o resto do backup na planilha do administrador, para voltar tudo quando você entrar em outro computador. Vai sozinha quando algo muda (confere de hora em hora). O administrador consegue ver esse conteúdo. A chave da IA e o seu convite nunca vão.'),
+      !nuvemPode() ? h('p', { class: 'hint' }, 'Para usar, conecte com o convite em Configurações › Acesso da equipe.') : [
+        h('div', { class: 'kv' }, h('span', null, 'Este computador'), h('b', null, eu || '—')),
+        h('div', { class: 'kv' }, h('span', null, 'Última cópia enviada'), h('b', null, S.nuvem.t ? fmt(S.nuvem.t) + (S.nuvem.semMidia ? ' (sem as mídias)' : '') : '—')),
+        h('div', { class: 'center' },
+          h('button', { class: 'gbtn sm', onclick: (e) => comEspera(e.currentTarget, 'Guardando…', () => nuvemSalvar(true)) }, 'Guardar agora'),
+          h('button', { class: 'gbtn out sm', disabled: !!nuvem.lendo, onclick: nuvemListar }, nuvem.lendo === 'lista' ? 'Lendo…' : 'Ver cópias guardadas')),
+        nuvem.erro ? h('p', { class: 'hint dan' }, nuvem.erro) : null,
+        !l ? null : !l.length ? h('p', { class: 'hint' }, 'Ainda não há nenhuma cópia sua na planilha.')
+          : l.map((c) => h('div', { class: 'card pedplano' }, h('div', { class: 'grow' },
+            h('b', null, `Computador ${c.inst}${c.inst === eu ? ' (este)' : ''}`),
+            h('small', null, `Salvo em ${fmt(c.data)}${c.versao ? ` · AtendeZap ${c.versao}` : ''}`)),
+            h('button', { class: 'obtn', disabled: !!nuvem.lendo, onclick: () => nuvemAbrir(c) }, nuvem.lendo === c.inst ? 'Abrindo…' : 'Restaurar esta'))),
+      ]);
+  }
   function readBackup(file) {
     if (!file) return;
     const fr = new FileReader();
@@ -3130,10 +3211,11 @@
           if (!view.bkSel.size) return toast('Marque pelo menos um item.');
           await doBackup([...view.bkSel]); toast('Backup salvo na pasta Downloads.'); renderPanel();
         } }, 'Exportar backup'))),
+      nuvemCard(),
       h('div', { class: 'sec' },
         h('div', { class: 'sh' }, h('b', null, 'Restaurar backup')),
         r ? [
-          h('div', { class: 'kv' }, h('span', null, 'Arquivo'), h('b', null, r.nome)),
+          h('div', { class: 'kv' }, h('span', null, 'Origem'), h('b', null, r.nome)),
           h('div', { class: 'kv' }, h('span', null, 'Criado em'), h('b', null, fmt(r.obj.criadoEm))),
           checks(U.BACKUP_GROUPS.filter(([g]) => r.tem.includes(g)), r.sel),
           h('div', { class: 'seg' },
@@ -3973,6 +4055,7 @@
     await save('acessoCfg'); await save('acessoEstado'); await save('acessoAplicado'); acesso.falhas = 0; acesso.saudeT = 0;
     await acessoAplicarPadroes(); atendSincronizar(); renderHead(); renderPanel();
     toast(`Conectado: ${S.acessoEstado.config.nome || 'sua conta'} · perfil ${S.acessoEstado.config.perfil || '—'}.`, 6000);
+    setTimeout(nuvemOferecer, 3000);   // v1.55.0: computador novo com cópia na planilha: oferece restaurar
     acessoPerguntarSaude();
   }
   async function acessoDesconectar() {
