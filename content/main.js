@@ -2665,7 +2665,7 @@
   function recuperarView() {
     if (!rec.carregado) recuperarCarregar();
     if (rec.lista && recNaoVistas() > 0) { S.recuperarVisto = Date.now(); save('recuperarVisto'); }   // abriu a aba: tudo o que há aqui passa a "visto"
-    for (const u of rec.urls) URL.revokeObjectURL(u); rec.urls = [];
+    { const velhas = rec.urls; rec.urls = []; setTimeout(() => velhas.forEach((u) => URL.revokeObjectURL(u)), 5000); }   // v1.55.3: soltar na hora dava "arquivo não encontrado" no console quando a lista redesenhava com um áudio ainda carregando
     const c = recCfg(), act = S.active?.id, lista = (rec.lista || []).filter((r) => !rec.solo || r.chatId === act), fmt2 = (ms) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     const cartao = (r) => {
       const midia = r.midia, img = midia?.mime.startsWith('image/') ? `data:${midia.mime};base64,${midia.b64}` : r.thumb ? `data:image/jpeg;base64,${r.thumb}` : '';
