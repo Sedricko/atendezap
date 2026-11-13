@@ -167,7 +167,7 @@ async def main():
           assinatura: {ativo:true, nome:'Will', estilo:'tachado', posicao:'linha'} })""")
         page = await ctx.new_page()
         page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e.stack)[:600]))
-        page.on('console', lambda m: m.type == 'error' and 'teste 5585' not in m.text and errors.append('console: ' + m.text))
+        page.on('console', lambda m: m.type == 'error' and 'teste 5585' not in m.text and errors.append('console: ' + m.text + ' @' + str((m.location or {}).get('url', ''))[:160]))   # com o endereço: sem ele não dá para saber qual etapa falhou
         await page.goto('https://web.whatsapp.com/')
         await page.wait_for_timeout(1200)
         await page.evaluate(STUB)
