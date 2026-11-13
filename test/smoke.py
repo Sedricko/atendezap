@@ -1332,7 +1332,9 @@ async def main():
         ponte_antes = await page.evaluate("window.__azRecuperar"); liga_visivel = await marca('Guardar uma cópia').count()
         await dlg_next(page); await marca('Guardar uma cópia').check(); await page.wait_for_timeout(1000)
         res['rcp_desligado'] = {'ponte': ponte_antes, 'opcao_visivel': liga_visivel == 1, 'ligou': await page.evaluate("window.__azRecuperar"), 'nada_guardado_antes': await page.evaluate(PBTXT + ".includes('Nada apagado ainda')")}
-        # texto: guarda e AVISA na hora
+        # v1.55.2: o aviso na tela nasce DESLIGADO — guarda sem avisar; ligando a opção, avisa na hora
+        await REV('false_T1'); await page.wait_for_timeout(900); res['rcp_sem_aviso'] = {'guardou': len(await page.evaluate(LISTA_RC)) == 1, 'aviso': 'apagou uma mensagem' in await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map((t) => t.innerText).join(' | ')")}
+        await marca('Mostrar um aviso na tela').check(); await page.wait_for_timeout(700)
         await REV('false_T1'); await page.wait_for_timeout(900); l1 = await page.evaluate(LISTA_RC); toasts = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map((t) => t.innerText).join(' | ')")
         res['rcp_texto'] = {'n': len(l1), 'contato': 'Ana Maria' in l1[0], 'texto': 'Preço 3800 para BH' in l1[0], 'aviso': 'apagou uma mensagem' in toasts and 'Preço 3800' in toasts}
         # o "botão de recuperar": o aviso traz um botão Ver; o ícone Privacidade mostra quantas apagadas você ainda não viu; abrir a aba zera
@@ -2077,6 +2079,7 @@ async def main():
             'rcp_texto': lambda v: v == {'n': 1, 'contato': True, 'texto': True, 'aviso': True},
             'rcp_foto': lambda v: v == {'n': 2, 'miniatura': True, 'legenda': True}, 'rcp_indisponivel': lambda v: v == {'n': 3, 'aviso': True},
             'rcp_grupos': lambda v: v == {'entrou': True, 'depois_de_desligar': True, 'ponte_grupos': False},
+            'rcp_sem_aviso': lambda v: v == {'guardou': True, 'aviso': False},   # v1.55.2
             'rcp_lid': lambda v: v == {'achou': True, 'sonda': 1},   # v1.55.1
             'rcp_audio': lambda v: v == {'ponte_midia': True, 'tocavel': True}, 'rcp_esquecer': lambda v: v == {'uma': True, 'tudo': True, 'desligou_ponte': True},
             'ap_lista': lambda v: v == {'n': 3, 'ordem': ['Bom dia, tudo b', 'Foto do canhoto', 'Preço 4200 para'], 'fora_do_prazo': [False, False, True], 'sem_cliente_nem_apagadas': True},

@@ -2511,7 +2511,7 @@
     const r = AZREC.montarRegistro(d.snap, d.ev, c, Date.now()); if (!r) return;
     try { await recPut(r); } catch (e) { logErr('recuperar', e.message || String(e)); return; }
     rec.novas++; rec.carregado = false; rec.lista = [r, ...(rec.lista || []).filter((x) => x.id !== r.id)];
-    toast(`${r.deNome || r.chatNome || 'Alguém'} apagou uma mensagem${r.indisponivel ? ' (conteúdo indisponível)' : ': “' + (r.texto || r.rotulo || '').slice(0, 60) + '”'}. Toque em Ver.`, 12000, { rotulo: 'Ver', fn: () => { rec.solo = false; openPanel('recuperar'); } });
+    if (c.avisar) toast(`${r.deNome || r.chatNome || 'Alguém'} apagou uma mensagem${r.indisponivel ? ' (conteúdo indisponível)' : ': “' + (r.texto || r.rotulo || '').slice(0, 60) + '”'}. Toque em Ver.`, 12000, { rotulo: 'Ver', fn: () => { rec.solo = false; openPanel('recuperar'); } });
     if (ui.sec === 'recuperar') recuperarCarregar(); else if (ui.open) renderPanel();   // aba aberta: recarrega; senão só atualiza a contagem do ícone
   }
   async function recuperarRecebeuMidia(d) { // a foto/áudio inteiro chegou depois do texto
@@ -2691,6 +2691,7 @@
         h('p', { class: 'hint' }, 'Só as apagadas são guardadas (nada é arquivado antes), só neste computador, e só com o WhatsApp Web aberto: apagadas com a página fechada não dá para pegar. Não vai para a IA, nem para a planilha, nem para o administrador.'),
         c.ligado ? [
           h('label', { class: 'lb' }, 'Guardar por', h('select', { class: 'in', onchange: (e) => { recuperarCfgSalvar({ dias: +e.target.value }); recuperarPurgar(); } }, [[1, '1 dia'], [3, '3 dias'], [7, '7 dias'], [15, '15 dias'], [30, '30 dias']].map(([v, t]) => h('option', { value: v, selected: c.dias === v }, t)))),
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.avisar, onchange: (e) => recuperarCfgSalvar({ avisar: e.target.checked }) }), 'Mostrar um aviso na tela quando alguém apagar (desligado: só o número no ícone)'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.grupos, onchange: (e) => recuperarCfgSalvar({ grupos: e.target.checked }) }), 'Incluir grupos'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.midia, onchange: (e) => recuperarCfgSalvar({ midia: e.target.checked }) }), `Tentar guardar também fotos e áudios (até ${c.maxMB} MB cada)`),
           h('p', { class: 'hint' }, 'Fotos e áudios só são guardados se o WhatsApp ainda tiver o arquivo no instante em que a mensagem é apagada; senão fica só a miniatura e o texto. Visualização única nunca é guardada.'),

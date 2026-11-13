@@ -957,8 +957,8 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   let p = R.purgar(lista, 7, T0); assert.deepEqual(p.manter.map((x) => x.id), ['a', 'c']); assert.deepEqual(p.removidos, ['b', 'd']); assert.deepEqual(R.purgar(lista, 1, T0).manter.map((x) => x.id), ['a']); assert.deepEqual(R.purgar(lista, 999, T0).removidos, ['d']); assert.deepEqual(R.purgar(null, 7, T0), { manter: [], removidos: [] });   // 999 vira 30
   // configuração: valores travados em faixa
   assert.deepEqual(R.normalizarCfg(null), R.cfgPadrao()); assert.equal(R.cfgPadrao().ligado, false);                                                          // NASCE DESLIGADA
-  assert.deepEqual(R.normalizarCfg({ ligado: 'sim', dias: 99, grupos: 0, midia: 1, maxMB: 50 }), { ligado: false, aceitou: false, dias: 30, grupos: true, midia: false, maxMB: 8 });   // só `true` de verdade liga; o resto é seguro
-  assert.deepEqual(R.normalizarCfg({ ligado: true, aceitou: true, dias: 0, grupos: false, midia: true, maxMB: 2 }), { ligado: true, aceitou: true, dias: 1, grupos: false, midia: true, maxMB: 2 });
+  assert.deepEqual(R.normalizarCfg({ ligado: 'sim', dias: 99, grupos: 0, midia: 1, maxMB: 50 }), { ligado: false, aceitou: false, dias: 30, grupos: true, midia: false, maxMB: 8, avisar: false });   // só `true` de verdade liga; o resto é seguro
+  assert.deepEqual(R.normalizarCfg({ ligado: true, aceitou: true, dias: 0, grupos: false, midia: true, maxMB: 2 }), { ligado: true, aceitou: true, dias: 1, grupos: false, midia: true, maxMB: 2, avisar: false });   // v1.55.2: aviso na tela só com avisar === true
   // relatório: só números
   assert.deepEqual(R.resumo([{ midia: { mime: 'a/b' }, grupo: true }, { indisponivel: true }, {}]), { n: 3, comMidia: 1, grupos: 1, semConteudo: 1 }); assert.deepEqual(R.resumo(null), { n: 0, comMidia: 0, grupos: 0, semConteudo: 0 });
   assert.ok(!JSON.stringify(R.resumo([{ texto: 'segredo', chatNome: 'Ana', midia: { b64: 'AAAA' } }])).includes('segredo'));
