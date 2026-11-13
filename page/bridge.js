@@ -101,7 +101,7 @@
     try { chatStatus = WPP.whatsapp.ChatStore?.get?.('status@broadcast') || (await WPP.chat.find('status@broadcast').catch(() => null)); } catch {}
     // v1.54.7: no WhatsApp 2.3000.1054… o revogar de qualquer mensagem mora em WAWebRevokeMsgAction.sendRevoke (pacote de 11/11: os outros caminhos "chamam" e o status fica)
     const rma = loadMod('WAWebRevokeMsgAction');
-    if (chatStatus && typeof rma?.sendRevoke === 'function') out.push({ nome: 'WAWebRevokeMsgAction.sendRevoke', fn: (msg) => rma.sendRevoke(chatStatus, msg, { clearMedia: true }) });
+    if (chatStatus && typeof rma?.sendRevoke === 'function') out.push({ nome: 'WAWebRevokeMsgAction.sendRevoke', fn: (msg) => rma.sendRevoke({ type: 'message', data: msg }, 'Sender', true) });   // v1.55.3: pelo código do WhatsApp (pacote de 13/11): sendRevoke(registro {type, data}, tipo, clearMedia, viewMode). O tipo 'Sender' NÃO foi confirmado
     // (o caminho "Cmd.sendRevokeMsgs(meu StatusV3)" saiu na v1.54.7: falhava sempre com "reading 'sendRevokeMsgs'")
     if (chatStatus && typeof Cmd?.sendRevokeMsgs === 'function') out.push({ nome: 'Cmd.sendRevokeMsgs(chat status@broadcast)', fn: (msg) => Cmd.sendRevokeMsgs(chatStatus, { type: 'message', list: [msg] }, { clearMedia: true }) });
     for (const x of extrasApagar()) out.push({ nome: `${x.id}.${x.k}`, fn: (msg) => x.fn(msg) });
