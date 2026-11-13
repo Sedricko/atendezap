@@ -1311,6 +1311,7 @@
         totalModulos: ids.length, contagemPorPalavra, modulos: ids,
         wppFuncoes: wpp, whatsappExports: whatsapp, whatsappFunctions: functions,
         apagarStatusVia: viaSalva() || findRevoke()?.onde || null,
+        recuperarSonda: window.__azRecStat || null,   // v1.55.1: apagadas achadas direto / pelo código / não achadas (só contagens)
         apagarStatusCandidatos: revokeCandidatos(), apagarStatusBusca: buscaRevokeStatus().slice(0, 12).map((x) => `${x.id}.${x.k}`),   // v1.52.7
         // v1.52.9: a busca por "revok + status" não achou nada no WhatsApp 2.3000.10535…: lista as funções que os módulos de REVOGAR exportam (só nomes) para achar a nova
         revokeExports: (() => { const o = {}; for (const id of moduleIds().filter((i) => /^WAWeb/.test(i) && /Revoke|Delete/.test(i) && !/Newsletter|Wam|Enum|Parse|Format|Render|Metric|Proto|Smax|\.react$|Coex|Orphan|Addon|Mex|Graphql/i.test(i)).slice(0, 60)) { const m = loadMod(id); if (m && typeof m === 'object') o[id.replace(/^WAWeb/, '')] = Object.keys(m).filter((k) => typeof m[k] === 'function').slice(0, 20); } return o; })(),
@@ -1455,6 +1456,18 @@
         if (ev.id?.fromMe) return;                                              // fui eu que apaguei
         const refId = sid(ev.refId) || (typeof ev.refId === 'string' ? ev.refId : '');
         let m = null; try { m = refId ? WPP.whatsapp.MsgStore.get(refId) : null; } catch { m = null; }
+        // v1.55.1 (Johon: "nem o que foi apagado dentro da conversa"): o aviso de apagar pode trazer a conversa pelo TELEFONE e a mensagem estar guardada
+        // pelo código @lid (ou o contrário): pelo endereço completo não acha. Procura então só pelo código da mensagem; status: na lista de status carregados.
+        const cod = ev.refId?.id || String(refId).split('_').filter((p) => !/@/.test(p) && p !== 'true' && p !== 'false')[0] || '';
+        const st = (window.__azRecStat ||= { direto: 0, peloCodigo: 0, status: 0, naoAchou: 0, naoAchouStatus: 0 });
+        if (m) st.direto++;
+        else if (cod) {
+          try { m = WPP.whatsapp.MsgStore.getModelsArray().find((x) => x?.id?.id === cod && !x.id.fromMe) || null; } catch { m = null; }
+          if (m) st.peloCodigo++;
+          else { try { for (const s of WPP.whatsapp.StatusV3Store?.getModelsArray?.() || []) { m = (s.msgs?.getModelsArray?.() || []).find((x) => x?.id?.id === cod) || null; if (m) break; } } catch { m = null; }
+            if (m) st.status++; }
+        }
+        if (!m) /status@broadcast/.test(String(refId) + String(sid(ev.from) || '')) ? st.naoAchouStatus++ : st.naoAchou++;
         const chatId = sid(m?.id?.remote) || sid(ev.from) || '';
         let chatNome = ''; try { const c = chatId ? WPP.whatsapp.ChatStore.get(chatId) : null; chatNome = c ? info(c).name : ''; } catch { chatNome = ''; }
         const grupo = /@g\.us$/.test(chatId), tipo = m?.type || '';

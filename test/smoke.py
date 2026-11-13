@@ -72,7 +72,7 @@ window.WPP = { isReady: true, isFullReady: true, loader: { isFullReady: true }, 
     approve: async (g, ids) => { L('approve', g, ids.map((w) => w._serialized)); return ids.map(() => ({})); },
     reject: async (g, ids) => { L('reject', g, ids.map((w) => w._serialized)); return ids.map(() => ({})); } },
   labels: { getAllLabels: async () => [], addOrRemoveLabels: async () => {} },
-  whatsapp: { MsgStore: { get: (id) => (window.__origs || {})[id] }, ChatStore: { get: (id) => chat(id), sort(){ L('sort'); }, trigger(ev){ L('sort', ev); } }, StatusV3Store: { getMyStatus: () => stMine },
+  whatsapp: { MsgStore: { get: (id) => (window.__origs || {})[id], getModelsArray: () => Object.values(window.__origs || {}) }, ChatStore: { get: (id) => chat(id), sort(){ L('sort'); }, trigger(ev){ L('sort', ev); } }, StatusV3Store: { getMyStatus: () => stMine },
     functions: {} } };
 // como no WhatsApp real: o módulo de apagar status mudou de nome (wa-js não acha; a ponte procura por nome parecido)
 // igual ao WhatsApp 2.3000.1050579926: módulo renomeado + isca (parser de status recebido, NÃO deve ser usado)
@@ -1359,6 +1359,10 @@ async def main():
         await REV('false_P1'); await page.wait_for_timeout(2200)
         audios = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.pb .col .card audio')].length")
         res['rcp_audio'] = {'ponte_midia': ponte_midia['midia'], 'tocavel': audios == 1}
+        # v1.55.1: o aviso vem com a conversa pelo TELEFONE e a mensagem está guardada pelo código @lid: acha pelo código da mensagem
+        await page.evaluate("""() => { const k = 'false_123456789012345@lid_L1'; window.__origs[k] = { id: { fromMe: false, id: 'L1', _serialized: k, remote: { _serialized: '5511999990001@c.us' } }, type: 'chat', body: 'Frete 5200 pelo lid', t: Math.floor(Date.now() / 1000) - 60 }; }""")
+        await REV('false_5511999990001@c.us_L1'); await page.wait_for_timeout(900); l6 = await page.evaluate(LISTA_RC)
+        res['rcp_lid'] = {'achou': any('Frete 5200 pelo lid' in c for c in l6), 'sonda': (await page.evaluate("window.__azRecStat")).get('peloCodigo')}
         # esquecer uma, esquecer tudo; e desligar zera a ponte
         antes = len(await page.evaluate(LISTA_RC)); await page.locator('#az-panel .pb .col .card .obtn', has_text='Esquecer').first.click(); await page.wait_for_timeout(700); depois = len(await page.evaluate(LISTA_RC))
         await dlg_next(page); await page.locator('#az-panel .obtn', has_text='Esquecer tudo').click(); await page.wait_for_timeout(900)
@@ -2073,6 +2077,7 @@ async def main():
             'rcp_texto': lambda v: v == {'n': 1, 'contato': True, 'texto': True, 'aviso': True},
             'rcp_foto': lambda v: v == {'n': 2, 'miniatura': True, 'legenda': True}, 'rcp_indisponivel': lambda v: v == {'n': 3, 'aviso': True},
             'rcp_grupos': lambda v: v == {'entrou': True, 'depois_de_desligar': True, 'ponte_grupos': False},
+            'rcp_lid': lambda v: v == {'achou': True, 'sonda': 1},   # v1.55.1
             'rcp_audio': lambda v: v == {'ponte_midia': True, 'tocavel': True}, 'rcp_esquecer': lambda v: v == {'uma': True, 'tudo': True, 'desligou_ponte': True},
             'ap_lista': lambda v: v == {'n': 3, 'ordem': ['Bom dia, tudo b', 'Foto do canhoto', 'Preço 4200 para'], 'fora_do_prazo': [False, False, True], 'sem_cliente_nem_apagadas': True},
             'ap_apagou': lambda v: v == {'resultado': True, 'ids': ['true_A', 'true_B'], 'paraTodos': True, 'restam': ['Foto do canhoto']},
