@@ -1320,7 +1320,7 @@
   // ----- Enviar para vários (lote) -----
   // Arquivos ficam só na memória (não vão para o storage nem para o backup).
   const STATUS = { id: 'status@broadcast', name: 'Meu status', isStatus: true, isGroup: false };
-  const lote = { aba: 'enviar', meus: null, stSel: new Set(), apagando: null, corStatus: '#00a884', files: [], texto: '', sel: new Map(), filtro: 'marcados', q: '', chats: null, intArq: 2, intChat: 5, run: null };
+  const lote = { aba: 'enviar', meus: null, verApagados: false, stSel: new Set(), apagando: null, corStatus: '#00a884', files: [], texto: '', sel: new Map(), filtro: 'marcados', q: '', chats: null, intArq: 2, intChat: 5, run: null };
   // Destinos marcados ficam salvos (chave loteDestinos) para os próximos envios.
   const saveSel = () => { S.loteDest = [...lote.sel]; save('loteDestinos'); };
   const fmtBytes = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB');
@@ -1538,7 +1538,11 @@
   }
   function meusStatusView() {
     if (lote.meus === null) loadMeus();
-    const lista = lote.meus || [];
+    // v1.55.4 (Johon, 14/11: "os status estão sendo apagados do celular; por que a extensão ainda mostra?"): o WhatsApp Web guarda na lista dele
+    // status que já saíram do celular. Os que você apagou há mais de 2 min (já passou a conferência e a 2ª tentativa) ficam fora da lista;
+    // dá para ver com "Mostrar". Os que voltam logo depois de apagar continuam aparecendo com ↩, como antes.
+    const todos = lote.meus || [], velho = (x) => x.voltou && x.apagadoEm && Date.now() - x.apagadoEm > 120000;
+    const fantasmas = todos.filter(velho), lista = lote.verApagados ? todos : todos.filter((x) => !velho(x));
     const a = lote.apagando;
     const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     panelRoot.querySelector('.stver')?.remove(); if (stVer.i != null && lista.length) { const ov = stVerView(lista, hora); if (ov) panelRoot.append(ov); }   // tela cheia por cima do WhatsApp
@@ -1553,6 +1557,8 @@
         ? [h('div', { class: 'prog' }, h('i', { style: `width:${Math.round((a.done / a.total) * 100)}%` })),
           h('p', { class: 'hint' }, `${a.auto ? 'Segunda tentativa: apagando' : 'Apagando'} ${a.done}/${a.total}…${a.erros ? ` · ${a.erros} falharam` : ''}`)]
         : h('button', { class: 'gbtn dang', onclick: apagarStatus, disabled: !lote.stSel.size }, `Apagar selecionados (${lote.stSel.size})`)),
+      fantasmas.length ? h('p', { class: 'hint' }, `${fantasmas.length} status que você já apagou ainda estão na lista do WhatsApp Web deste computador (no celular já saíram). `,
+        h('button', { class: 'lnk', onclick: () => { lote.verApagados = !lote.verApagados; renderPanel(); } }, lote.verApagados ? 'Ocultar' : 'Mostrar')) : null,
       lote.meus === null ? h('p', { class: 'hint' }, 'Carregando seus status…')
         : lista.length ? h('div', { class: 'stgrid' }, lista.map((m) => h('label', { class: 'stc' + (lote.stSel.has(m.id) ? ' on' : ''), title: `ack ${m.ack ?? '?'}${m.temMidia === false ? ' · sem arquivo' : ''}${m.voltou ? ' · voltou depois de apagado' : ''}` },
           h('input', { type: 'checkbox', checked: lote.stSel.has(m.id), onchange: (e) => { e.target.checked ? lote.stSel.add(m.id) : lote.stSel.delete(m.id); renderPanel(); } }),

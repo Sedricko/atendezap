@@ -344,7 +344,7 @@
           thumb: (tipo === 'image' || tipo === 'video') && typeof f.body === 'string' && f.body.length > 20 && f.body.length < 400000 ? 'data:image/jpeg;base64,' + f.body : null,
           bg: typeof f.backgroundColor === 'number' ? '#' + (f.backgroundColor >>> 0).toString(16).padStart(8, '0').slice(2) : null,
           temMidia: tipo === 'chat' ? null : !!(f.directPath || f.mediaKey || f.filehash), // sem isso a miniatura/arquivo não existe mais
-          voltou: !!tomb[id], tentativas: tomb[id]?.n || 0,
+          voltou: !!tomb[id], tentativas: tomb[id]?.n || 0, apagadoEm: tomb[id]?.t || 0,
         });
       }
       return out.sort((a, b) => b.t - a.t);
