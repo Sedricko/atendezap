@@ -23,7 +23,7 @@
   const KEYS = {
     respostasRapidas: 'replies', categorias: 'cats', assinatura: 'sig',
     pinChat: 'pins', backupAutomatico: 'backup', loteDestinos: 'loteDest', conversasOcultas: 'ocultas', modulos: 'mods', listaCargasUrl: 'cargasUrl', vagasCfg: 'vagasCfg', iaCfg: 'iaCfg', iaUso: 'iaUso', atendCfg: 'atendCfg', atendEst: 'atendEst', atendLog: 'atendLog', atendSug: 'atendSug', memFatos: 'memFatos', memSug: 'memSug', memDemanda: 'memDemanda', memPerfis: 'memPerfis', memFila: 'memFila', memPend: 'memPend', atendVida: 'atendVida', memTempos: 'memTempos', iaChaveEstado: 'iaChaveEstado', gruposSoCfg: 'gruposSoCfg', acessoCfg: 'acessoCfg', acessoEstado: 'acessoEstado', acessoAplicado: 'acessoAplicado', acessoExigir: 'acessoExigir', recuperarCfg: 'recuperarCfg', recuperarVisto: 'recuperarVisto', conhecCfg: 'conhecCfg', conhecBanco: 'conhecBanco', conhecVistos: 'conhecVistos', conhecEstado: 'conhecEstado', atendEnv: 'atendEnv', ligCfg: 'ligCfg', ligEstado: 'ligEstado', resumoAceitou: 'resumoAceitou', avCfg: 'avCfg', avUltimo: 'avUltimo', comecarOculto: 'comecarOculto', modoLeve: 'modoLeve', instId: 'instId', arqFora: 'arqFora',
-    nuvemCopia: 'nuvem', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
+    sondaServidor: 'sondaServidor', nuvemCopia: 'nuvem', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
   };
   const SIG_DEFAULT = { ativo: false, nome: '', estilo: 'negrito', posicao: 'linha' };
   const S = {
@@ -98,9 +98,10 @@
   // v1.53.9 (Johon: "ver o problema como um todo"): registro de ATIVIDADE — cada ação que a extensão pede ao WhatsApp (só o nome da função,
   // a hora, o tempo e se deu certo; nada de mensagem, contato ou número). As 400 mais novas vão no pacote (atividade.json).
   const ATIV = [];
-  const ponteReg = (m, ms, erro) => {
+  // v1.56.0: mais a FORMA do que foi pedido e do que voltou (ex.: "texto(18), lista(3)" → "{ok=sim, n}"), calculada pela ponte; nunca o conteúdo.
+  const ponteReg = (m, ms, erro, pede, volta) => {
     const x = (PONTE[m] ||= { n: 0, erros: 0, ms: 0, max: 0 }); x.n++; if (erro) x.erros++; x.ms += ms; if (ms > x.max) x.max = ms;
-    ATIV.unshift({ t: new Date().toLocaleTimeString('pt-BR'), f: m, ms: Math.round(ms), ok: !erro }); if (ATIV.length > 400) ATIV.length = 400;
+    ATIV.unshift({ t: new Date().toLocaleTimeString('pt-BR'), f: m, ms: Math.round(ms), ok: !erro, pede: pede || '', volta: erro ? 'erro' : volta || '' }); if (ATIV.length > 400) ATIV.length = 400;
   };
   // v1.52.1: enquanto o pacote não sai, os dados ACUMULAM: erros e tempos da ponte do dia sobrevivem à recarga da aba
   chrome.storage.local.get(['logErros', 'ponteDia']).then((d) => {
@@ -140,7 +141,7 @@
     if (d.kind === 'res') {
       const p = pending.get(d.id);
       if (!p) return;
-      pending.delete(d.id); ponteReg(p.method, performance.now() - (p.t0 || performance.now()), !!d.error);
+      pending.delete(d.id); ponteReg(p.method, performance.now() - (p.t0 || performance.now()), !!d.error, d.fp, d.fv);
       if (d.error) { logErr(p.method, d.error); p.rej(new Error(d.error)); } else { errosDoResultado(p.method, d.result); p.res(d.result); }
     } else if (d.kind === 'evt') {
       if (d.type === 'ready') setReady();
@@ -5587,6 +5588,11 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
           h('button', { class: 'gbtn sm', title: 'A IA lê o resumo técnico e explica em português o que está errado e o que fazer', disabled: ia.diag?.carregando, onclick: () => iaDiagnostico(res) }, '✨ Explicar com IA')),
         acessoOculto('diagAvancado') ? null : h('details', { class: 'tec maisdiag', open: !!view.diagMais, ontoggle: (e) => { view.diagMais = e.target.open; } },
           h('summary', null, 'Avançado: arquivos para suporte (enviar ao Claude)'),
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.sondaServidor === true, onchange: async (e) => {
+            S.sondaServidor = e.target.checked; await save('sondaServidor');
+            try { const r = await call('sondaServidor', S.sondaServidor); toast(S.sondaServidor ? (r.ligada ? `Sonda do servidor ligada (${r.ganchos.length} pontos de escuta). Use o WhatsApp normalmente e depois gere o pacote.` : 'Não achei as funções de comunicação nesta versão do WhatsApp: o pacote vai mostrar o que existe.') : 'Sonda do servidor desligada.', 8000); }
+            catch (err) { toast('Não consegui mudar a sonda: ' + err.message); }
+            renderPanel(); } }), 'Sonda do servidor: anotar o que o WhatsApp Web pede ao servidor e o que volta (só a forma: nomes e tipos, sem mensagens, contatos ou números)'),
           h('div', { class: 'center' },
             h('button', { class: 'gbtn sm', title: 'UM arquivo .zip com relatório, mapa do WhatsApp (e o que mudou), estrutura da tela, ambiente, erros, chamadas e envios à IA. Sem mensagens, contatos, convite nem chave: é o que enviar ao Claude', onclick: () => pacoteDiagnostico(res) }, 'Gerar pacote de diagnóstico (.zip)'),
             h('button', { class: 'gbtn out sm', title: 'Manda AGORA o pacote completo para a planilha do administrador (aba Pacotes). Também vai sozinho de hora em hora.', onclick: (e) => comEspera(e.currentTarget, 'Enviando…', () => pacoteParaPlanilha(true)) }, 'Enviar pacote para a planilha'),

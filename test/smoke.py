@@ -268,6 +268,19 @@ async def main():
         # v1.47: DIAGNÓSTICO AMPLIADO — o mapa traz ambiente, ponte, IA, erros e o que mudou; o pacote .zip reúne tudo e NÃO leva dado pessoal
         res['dg_mapa_extras'] = {'chaves': all(k in mp for k in ['ambiente', 'ponte', 'ia', 'erros', 'mudancas']), 'primeira_leitura': mp['mudancas'].get('primeiraLeitura') is True or 'contagem' in mp['mudancas'], 'sem_view_once': 'entregaViewOnce' not in mp['mapa'] and 'sondaViewOnce' not in mp['mapa'],   # v1.52.6: sondas de visualização única removidas (regra)
                                  'ambiente': 'storage' in mp['ambiente']['permissoes'] and mp['ambiente']['minChrome'] == '111' and mp['ambiente']['armazenamento']['chaves'] > 0 and mp['ambiente']['armazenamento']['totalBytes'] > 0 and len(mp['ambiente']['armazenamento']['maiores']) > 0}
+        # v1.56.0: SONDA DO SERVIDOR — liga pela opção, anota a FORMA do pedido e da resposta (sem conteúdo) e não muda o que a função devolve
+        await page.evaluate("""() => { const lm = WPP.loader.loadModule;
+          const comms = { sendIq: async () => ({ tag: 'iq', attrs: { type: 'result', id: '987654321' } }), castStanza: () => undefined, nome: 'x' };
+          window.__fakeCom = { WAComms: { comms: () => comms }, WAWebCommsHandleLoggedInStanza: { handleStanza: () => true } };
+          WPP.loader.loadModule = (id) => window.__fakeCom[id] || lm(id); }""")
+        await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(200)
+        await page.locator('#az-panel label.chk', has_text='Sonda do servidor').locator('input').check(); await page.wait_for_timeout(1200)
+        srv_toast = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map((t) => t.innerText).join(' | ')")
+        srv_ret = await page.evaluate("""async () => { const c = window.__fakeCom.WAComms.comms();
+          const r = await c.sendIq({ tag: 'iq', attrs: { xmlns: 'status', type: 'set', to: '5511999990000@s.whatsapp.net', id: '123456789' }, content: [{ tag: 'revoke', attrs: {} }, { tag: 'revoke', attrs: {} }] });
+          const h = window.__fakeCom.WAWebCommsHandleLoggedInStanza.handleStanza({ tag: 'message', attrs: { from: '5511888880000@s.whatsapp.net', type: 'text' }, content: [{ tag: 'enc', attrs: { type: 'msg' }, content: new Uint8Array(40) }] });
+          return [r.attrs.type, h, typeof c.nome]; }""")
+        await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(200)
         async with page.expect_download() as dlz:
             await page.locator('#az-panel .gbtn', has_text='Gerar pacote de diagnóstico').click()
         zip_pac = __import__('zipfile').ZipFile(await (await dlz.value).path()); nomes_z = sorted(zip_pac.namelist()); conteudo_z = {n: zip_pac.read(n).decode('utf-8') for n in nomes_z}
@@ -277,6 +290,15 @@ async def main():
         pj = {n: json.loads(c) for n, c in conteudo_z.items() if n.endswith('.json')}
         res['dg_pacote'] = {'arquivos': nomes_z, 'abre': zip_pac.testzip() is None, 'json_ok': sorted(pj) == ['ambiente.json', 'atividade.json', 'erros.json', 'estrutura.json', 'ia.json', 'mapa.json', 'ponte.json'], 'sem_dado_pessoal': pii == [], 'leiame': 'NÃO leva mensagens, nomes de contatos, telefones' in conteudo_z['LEIAME.txt'] and 'mapa.json:' in conteudo_z['LEIAME.txt'],
                             'ponte': len(pj['ponte.json']) > 0 and all(set(e) == {'metodo', 'n', 'erros', 'mediaMs', 'maxMs'} for e in pj['ponte.json']), 'mudancas': 'contagem' in pj['mapa.json']['mudancas'] and pj['mapa.json']['mudancas']['de'] == pj['mapa.json']['mudancas']['para'], 'ia': set(pj['ia.json']) == {'envios', 'comErro', 'porRotulo'}, 'relatorio': '<html' in conteudo_z['relatorio.html'].lower()}
+        sv = pj['mapa.json']['mapa'].get('servidor') or {}; svtxt = json.dumps(sv, ensure_ascii=False)
+        res['sonda_servidor'] = {'ligou': 'Sonda do servidor ligada' in srv_toast and sv.get('ligada') is True, 'ganchos': sorted(sv.get('ganchos') or []), 'nao_muda_o_retorno': srv_ret == ['result', True, 'string'],
+                                 'pedido': any(u.get('d') == '→' and u.get('pede') == 'iq[xmlns=status, type=set, outros: to id] > 2× revoke' and u.get('volta') == 'iq[type=result, outros: id]' for u in sv.get('ultimos') or []),
+                                 'chegada': any(u.get('d') == '←' and u.get('pede') == 'message[type=text, outros: from] > enc[type=msg] > bytes(40)' for u in sv.get('ultimos') or []),
+                                 'sem_numero': '5511' not in svtxt and '987654' not in svtxt, 'comunicacao': 'WAComms.comms()' in (pj['mapa.json']['mapa'].get('comunicacao') or {}),
+                                 'atividade_com_forma': any(x.get('pede') or x.get('volta') for x in pj['atividade.json'])}
+        await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(150)
+        await page.locator('#az-panel label.chk', has_text='Sonda do servidor').locator('input').uncheck(); await page.wait_for_timeout(800)
+        res['sonda_servidor']['desligou'] = await page.evaluate("!window.__fakeCom.WAComms.comms().sendIq.__azOrig")
         # v1.15: foto da estrutura da tela (sem conteúdo)
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(150)  # v1.18: botões raros ficam em "Mais opções"
         async with page.expect_download() as dle:
@@ -1982,6 +2004,7 @@ async def main():
             'rb_sug_manual_tudo': lambda v: v == 2,
             'equipe_sem_conversa': lambda v: v['pede_conversa'] and v['sem_erro'] and v['colegas_visiveis'],   # v1.52.5
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
+            'sonda_servidor': lambda v: v == {'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'desligou': True},   # v1.56.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1

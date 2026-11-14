@@ -243,7 +243,7 @@
   const SENSIVEIS = new Set(['sendText', 'sendFile', 'sendContact', 'sendStatus', 'removeStatus', 'block', 'enviarConvite', 'enviarConvites', 'pedidosPlano', 'padronizar', 'sendEspecial', 'removerDuplicados',
     'apagarParaTodos', 'minhasMsgs', 'recuperarAtivo', 'exportarLer', 'exportarMidia', 'contatoAparelho', 'conversasParaTreino', 'naoLidas', 'ligacaoAtivo', 'ligacaoContexto',
     'sendActive', 'historicoChat', 'baixarAudio', 'aguardando', 'votosEnquete', 'limpezaListar', 'limpezaApagar', 'limpezaGrupoVelhas', 'limpezaGrupoApagar',
-    'labSet', 'labReset', 'atendAtivo', 'ocultar', 'archive', 'markUnread', 'label', 'startChat', 'conviteGrupo', 'duplicadosConjunto', 'rascunho', 'setInputText', 'tetoOficial', 'setTheme', 'recarregar', 'listChats']);   // v1.42/v1.47.3/v1.52.6: o que envia, apaga, muda a conversa (sincroniza com o celular), lê conversa/mídia ou entrega dado só obedece ao painel
+    'sondaServidor', 'labSet', 'labReset', 'atendAtivo', 'ocultar', 'archive', 'markUnread', 'label', 'startChat', 'conviteGrupo', 'duplicadosConjunto', 'rascunho', 'setInputText', 'tetoOficial', 'setTheme', 'recarregar', 'listChats']);   // v1.42/v1.47.3/v1.52.6: o que envia, apaga, muda a conversa (sincroniza com o celular), lê conversa/mídia ou entrega dado só obedece ao painel
   let tkOk = null, externas = 0, recusadas = 0; const auditoria = [], pinSemChat = new Map();
   // v1.52.7: as telas de restrição (banimento, teto, timelock…) e quais já estão na memória. As sondas do AtendeZap (mapa, referências, sonda,
   // explorador, teto) carregam módulos e, junto, as dependências deles — inclusive o código dessas telas. O que entrou durante uma leitura nossa
@@ -252,7 +252,97 @@
   const restrLidas = () => { let mm = null; try { mm = WPP.loader.__debug?.().modulesMap || null; } catch { /* sem registro */ } return moduleIds().filter((i) => RX_RESTR.test(i)).map((i) => ({ id: i.replace(/^WAWeb/, ''), carregada: !!mm?.[i]?.factoryFinished })); };
   const restrNossas = new Set(), SONDAS = new Set(['mapa', 'referencias', 'sondaLimites', 'explorar', 'tetoOficial', 'removeStatus', 'monitorLer', 'labList']);
   const ehVisuUnica = async (id) => { try { const m = await WPP.chat.getMessageById(id); return !!(m && (m.isViewOnce === true || m.viewOnce === true)); } catch { return false; } };
+  // ===== v1.56.0 — SONDA DO SERVIDOR (Johon: "como vamos mapear e resolver sem conhecer o servidor, suas solicitações e respostas?") =====
+  // O tráfego com o servidor é cifrado na rede, mas DENTRO da página o WhatsApp monta e lê os pedidos já abertos (nós com tag, atributos e filhos).
+  // Com a sonda ligada (opção em Diagnóstico › Avançado; desligada por padrão), embrulhamos as funções de comunicação do próprio WhatsApp e anotamos,
+  // para cada pedido e cada chegada: a FORMA (tag, tipo, nomes dos atributos, tags dos filhos), o tempo e a forma da resposta. NUNCA o conteúdo:
+  // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
+  // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
+  const SRV = 'az-sonda-servidor';
+  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], orig: [] };
+  const MODS_COM = ['WAComms', 'WADeprecatedSendIq', 'WAWebDeprecatedSendIqMainThread', 'WAWebCommsHandleLoggedInStanza', 'WAWebCommsHandleStanzaUtils', 'WAWebCommsHandleMessagingStanza', 'WAWebCommsProcessAck', 'WAParseIqResponse'];
+  const ATR_VALOR = new Set(['xmlns', 'type', 'category', 'code', 'class', 'text', 'edit', 'mediatype', 'reason', 'error', 'action', 'context']);
+  const limpo = (v) => String(v).replace(/\d{6,}/g, '#').slice(0, 30);
+  // A forma de um valor qualquer, sem o conteúdo: texto(12), lista(3), {chaves}, sim/não…
+  const forma = (v, d = 0) => {
+    if (v == null) return 'nada';
+    if (typeof v === 'boolean') return v ? 'sim' : 'não';
+    if (typeof v === 'number') return 'número';
+    if (typeof v === 'string') return `texto(${v.length})`;
+    if (typeof v === 'function') return 'função';
+    if (v instanceof Uint8Array || v instanceof ArrayBuffer) return `bytes(${v.byteLength})`;
+    if (Array.isArray(v)) return `lista(${v.length})` + (v.length && d < 1 ? ' de ' + forma(v[0], d + 1) : '');
+    try { const ks = Object.keys(v); return '{' + ks.slice(0, 8).map((k) => (d < 1 && typeof v[k] === 'boolean' ? `${limpo(k)}=${v[k] ? 'sim' : 'não'}` : limpo(k))).join(', ') + (ks.length > 8 ? ', …' : '') + '}'; } catch { return 'objeto'; }
+  };
+  // A forma de um nó do protocolo: tag[xmlns=…, type=…; outros: nomes] > filhos
+  const noh = (n, d = 0) => {
+    if (!n || typeof n !== 'object' || typeof n.tag !== 'string') return null;
+    const at = n.attrs && typeof n.attrs === 'object' ? Object.keys(n.attrs) : [];
+    const com = at.filter((k) => ATR_VALOR.has(k)).map((k) => `${k}=${limpo(n.attrs[k])}`), sem = at.filter((k) => !ATR_VALOR.has(k)).map(limpo);
+    let s = limpo(n.tag) + (at.length ? '[' + com.concat(sem.length ? ['outros: ' + sem.slice(0, 6).join(' ')] : []).join(', ') + ']' : '');
+    if (Array.isArray(n.content) && d < 2) {
+      const cont = new Map(); for (const c of n.content.slice(0, 40)) { const f = noh(c, d + 1) || forma(c, 1); cont.set(f, (cont.get(f) || 0) + 1); }
+      s += ' > ' + [...cont].slice(0, 5).map(([f, q]) => (q > 1 ? `${q}× ` : '') + f).join(' + ');
+    } else if (n.content != null && !Array.isArray(n.content)) s += ' > ' + forma(n.content, 1);
+    return s;
+  };
+  const srvAnota = (dir, via, sig) => {
+    const k = `${dir} ${via}: ${sig}`.slice(0, 260);
+    if (k in srv.contagem || Object.keys(srv.contagem).length < 400) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
+    const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 300) };
+    srv.ultimos.unshift(item); if (srv.ultimos.length > 300) srv.ultimos.length = 300;
+    return item;
+  };
+  const srvEmbrulha = (obj, k, rotulo, dir) => {
+    let orig; try { orig = obj[k]; } catch { return; }
+    if (typeof orig !== 'function' || orig.__azOrig || /^class\s/.test(Function.prototype.toString.call(orig))) return;
+    const w = function (...a) {
+      if (new.target) return Reflect.construct(orig, a, new.target);
+      let item = null, t0 = 0;
+      try { item = srvAnota(dir, rotulo, a.map((x) => noh(x)).find(Boolean) || '(' + a.map((x) => forma(x)).join(', ') + ')'); t0 = performance.now(); } catch { item = null; }
+      const r = orig.apply(this, a);
+      try {
+        if (item && r && typeof r.then === 'function') r.then((v) => { try { item.ms = Math.round(performance.now() - t0); item.volta = (noh(v) || forma(v)).slice(0, 300); } catch { /* só anotação */ } },
+          (e) => { try { item.ms = Math.round(performance.now() - t0); item.volta = 'erro: ' + limpo(e?.message || e); } catch { /* só anotação */ } });
+        else if (item && r !== undefined) item.volta = (noh(r) || forma(r)).slice(0, 300);
+      } catch { /* só anotação */ }
+      return r;
+    };
+    try {
+      for (const p of Object.keys(orig)) w[p] = orig[p]; w.prototype = orig.prototype; w.__azOrig = orig;
+      const dono = Object.prototype.hasOwnProperty.call(obj, k); obj[k] = w;
+      if (obj[k] === w) { srv.orig.push([obj, k, orig, dono]); srv.ganchos.push(rotulo); } else srv.falhas.push(rotulo + ' (não aceita troca)');
+    } catch (e) { srv.falhas.push(rotulo + ': ' + limpo(e?.message || e)); }
+  };
+  const RX_COM = /send|cast|iq|stanza|handle|ack|query|ping/i;
+  const srvInstala = () => {
+    if (srv.ligada || !ls.get(SRV)) return srv.ligada;
+    srv.ganchos = []; srv.falhas = [];
+    for (const id of MODS_COM) {
+      const m = loadMod(id); if (!m || typeof m !== 'object') { srv.falhas.push(id + ' (módulo não existe nesta versão)'); continue; }
+      const entrada = /Handle|ProcessAck|Parse/.test(id) ? '←' : '→';
+      for (const k of Object.keys(m)) if (RX_COM.test(k)) srvEmbrulha(m, k, `${id.replace(/^WA(Web)?/, '')}.${k}`, entrada);
+      if (typeof m.comms === 'function') {   // o objeto de comunicação (um só): os métodos ficam nele ou no protótipo
+        let c = null; try { c = m.comms(); } catch { c = null; }
+        if (c && typeof c === 'object') { const nomes = new Set([...Object.keys(c), ...Object.getOwnPropertyNames(Object.getPrototypeOf(c) || {})]); for (const k of nomes) if (k !== 'constructor' && RX_COM.test(k)) srvEmbrulha(c, k, `comms.${k}`, '→'); }
+        else srv.falhas.push('comms() ainda não disponível');
+      }
+    }
+    srv.ligada = srv.ganchos.length > 0;
+    return srv.ligada;
+  };
+  const srvTira = () => { for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
+  const srvEstado = () => ({ pedida: !!ls.get(SRV), ligada: srv.ligada, ganchos: srv.ganchos, falhas: srv.falhas.slice(0, 20),
+    contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos });
+  // Para o mapa (sem ligar nada): o que os módulos de comunicação exportam nesta versão — nome, nº de argumentos e o começo do código.
+  const comunicacao = () => { const o = {}; for (const id of MODS_COM) { const m = loadMod(id); if (!m || typeof m !== 'object') { o[id] = null; continue; }
+    o[id] = Object.fromEntries(Object.keys(m).slice(0, 30).map((k) => [k, typeof m[k] === 'function' ? 'fn/' + m[k].length + ' ' + String(m[k].__azOrig || m[k]).replace(/\s+/g, ' ').slice(0, 220) : typeof m[k]]));
+    if (typeof m.comms === 'function') { try { const c = m.comms(); o[id + '.comms()'] = c ? [...new Set([...Object.keys(c), ...Object.getOwnPropertyNames(Object.getPrototypeOf(c) || {})])].filter((k) => typeof c[k] === 'function').slice(0, 60) : null; } catch (e) { o[id + '.comms()'] = 'erro: ' + limpo(e?.message || e); } } }
+    return o; };
+
   const api = {
+    // Liga/desliga a sonda do servidor (fica guardado neste navegador; ligada, entra sozinha a cada abertura do WhatsApp)
+    sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.del(SRV); srvTira(); } return srvEstado(); },
     ready: () => isReady(),
     auditoria: () => ({ externas, recusadas, ultimas: auditoria.slice(-30) }),
     // Quem é este contato? (salvo na agenda? quais etiquetas?) Decide se o robô atende.
@@ -1328,6 +1418,7 @@
         totalModulos: ids.length, contagemPorPalavra, modulos: ids,
         wppFuncoes: wpp, whatsappExports: whatsapp, whatsappFunctions: functions,
         apagarStatusVia: viaSalva() || findRevoke()?.onde || null,
+        servidor: srvEstado(), comunicacao: (() => { try { return comunicacao(); } catch (e) { return 'erro: ' + limpo(e?.message || e); } })(),   // v1.56.0
         apagarStatusRetorno: window.__azRevRet || null, statusLimposDaMemoria: window.__azStLimpos || 0,   // v1.55.5: o que o pedido de apagar devolveu (formato, sem dados)
         recuperarSonda: window.__azRecStat || null,   // v1.55.1: apagadas achadas direto / pelo código / não achadas (só contagens)
         apagarStatusCandidatos: revokeCandidatos(), apagarStatusBusca: buscaRevokeStatus().slice(0, 12).map((x) => `${x.id}.${x.k}`),   // v1.52.7
@@ -1427,19 +1518,22 @@
     if (!confiavel && SENSIVEIS.has(d.method)) { recusadas++; return post({ kind: 'res', id: d.id, error: 'recusado: pedido sem a chave do painel (' + d.method + ')' }); }
     const fn = api[d.method];
     if (!fn) return post({ kind: 'res', id: d.id, error: 'método desconhecido: ' + d.method });
+    let fp = ''; try { fp = (d.args || []).map((x) => forma(x)).join(', ').slice(0, 160); } catch { fp = ''; }
     try {
       const antes = SONDAS.has(d.method) ? new Set(restrLidas().filter((x) => x.carregada).map((x) => x.id)) : null;
       const result = await fn(...(d.args || []));
       if (antes) for (const x of restrLidas()) if (x.carregada && !antes.has(x.id)) restrNossas.add(x.id);   // carregou durante a nossa leitura
-      post({ kind: 'res', id: d.id, result });
+      let fv = ''; try { fv = forma(result).slice(0, 160); } catch { fv = ''; }
+      post({ kind: 'res', id: d.id, result, fp, fv });   // fp/fv = a FORMA do que foi pedido e do que voltou (sem conteúdo), para o registro de atividade
     } catch (err) {
-      post({ kind: 'res', id: d.id, error: err?.message || String(err) });
+      post({ kind: 'res', id: d.id, error: err?.message || String(err), fp });
     }
   });
 
   const announce = () => {
     ls.del(LAB_BOOT); // chegou a ficar pronto: a abertura deu certo
     post({ kind: 'evt', type: 'ready' });
+    try { srvInstala(); } catch { /* a sonda nunca atrapalha a abertura */ }
     WPP.on('chat.active_chat', (c) => post({ kind: 'evt', type: 'active_chat', chat: c ? info(c) : null }));
     // v1.22 — mensagens novas (só com o Atendente ligado; nunca de grupos, status ou canais; só dados mínimos)
     // v1.33.1 — grupos: a mensagem nova faz o WhatsApp reinserir o grupo na lista; reaplica o filtro logo depois (antes só no próximo tique de 1 s: o grupo "piscava")
