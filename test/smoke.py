@@ -1893,13 +1893,13 @@ async def main():
         await page.locator('#az-panel .gbtn', has_text='Apagar selecionados').click(); await page.wait_for_timeout(10500)
         res['voltou_tile'] = await page.locator('#az-panel .stc .np', has_text='voltou').count()
         # v1.55.4: apagado há mais de 2 min e ainda na lista do WhatsApp Web = fica fora da lista, com aviso e "Mostrar"
-        await page.evaluate("""() => { const o = JSON.parse(localStorage.getItem('az-status-apagados') || '{}'); o.velho1 = { t: Date.now() - 600000, n: 1 }; localStorage.setItem('az-status-apagados', JSON.stringify(o));
-          return WPP.status.getMyStatus().then((s) => { s.msgs._models.push({ id: { _serialized: 'velho1' }, ack: 1, type: 'image', t: Date.now() / 1000 - 900, body: '', caption: '' }); }); }""")
+        await page.evaluate("""() => { const o = JSON.parse(localStorage.getItem('az-status-apagados') || '{}'); o.velho1 = { t: Date.now() - 600000, n: 1, ok: true }; o.velho2 = { t: Date.now() - 600000, n: 1, ok: null }; localStorage.setItem('az-status-apagados', JSON.stringify(o));
+          return WPP.status.getMyStatus().then((s) => { for (const k of ['velho1', 'velho2']) s.msgs._models.push({ id: { _serialized: k }, ack: 1, type: 'image', t: Date.now() / 1000 - 900, body: '', caption: '' }); }); }""")
         await page.locator('#az-panel .ib[title="Recarregar"]').click(); await page.wait_for_timeout(900)
-        n_sem = await page.locator('#az-panel .stc').count(); aviso_ap = await page.evaluate(PBTXT + ".includes('já apagou ainda estão na lista')")
+        n_sem = await page.locator('#az-panel .stc').count(); aviso_ap = await page.evaluate(PBTXT + ".includes('1 status apagado(s), com a confirmação do WhatsApp')")
         await page.locator('#az-panel .lnk', has_text='Mostrar').click(); await page.wait_for_timeout(400); n_com = await page.locator('#az-panel .stc').count()
         await page.locator('#az-panel .lnk', has_text='Ocultar').click(); await page.wait_for_timeout(300)
-        await page.evaluate("WPP.status.getMyStatus().then((s) => { s.msgs._models = s.msgs._models.filter((x) => x.id._serialized !== 'velho1'); })")
+        await page.evaluate("WPP.status.getMyStatus().then((s) => { s.msgs._models = s.msgs._models.filter((x) => !/^velho/.test(x.id._serialized)); })")
         res['st_apagado_oculto'] = {'aviso': aviso_ap, 'mostrar_traz_um': n_com - n_sem == 1}
         res['voltou_toast'] = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map(t=>t.innerText).filter(t=>t.includes('voltaram')).pop() || null")
         # v1.53.2: o que voltou é apagado de novo SOZINHO, uma vez, 30 s depois (e só uma vez)

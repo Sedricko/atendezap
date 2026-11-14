@@ -69,7 +69,16 @@
   const lerTomb = () => {
     try { const o = JSON.parse(localStorage.getItem(TOMB) || '{}') || {}; const lim = Date.now() - 3 * 86400000; for (const k of Object.keys(o)) if (!(o[k].t > lim)) delete o[k]; return o; } catch { return {}; }
   };
-  const marcarApagado = (id) => { try { const o = lerTomb(); o[id] = { t: Date.now(), n: (o[id]?.n || 0) + 1 }; localStorage.setItem(TOMB, JSON.stringify(o)); } catch { /* sem storage */ } };
+  const marcarApagado = (id, ok = null) => { try { const o = lerTomb(); o[id] = { t: Date.now(), n: (o[id]?.n || 0) + 1, ok }; localStorage.setItem(TOMB, JSON.stringify(o)); } catch { /* sem storage */ } };
+  // v1.55.5 (Johon: "ele poderia mesmo era checar se foi apagado"): o celular não pode ser consultado daqui, mas o servidor do WhatsApp responde ao pedido de apagar.
+  // true = o servidor aceitou (aí o status sai do celular e dos contatos) · false = recusou · null = este caminho não devolve a resposta.
+  const revogouMesmo = (ret) => {
+    const r = ret && typeof ret === 'object' ? (ret.messageSendResult ?? ret.result ?? null) : null;
+    window.__azRevRet = { tipo: typeof ret, chaves: ret && typeof ret === 'object' ? Object.keys(ret).slice(0, 8) : [], resultado: r == null ? null : String(r).slice(0, 20) };   // só para o mapa (sem dados)
+    if (r == null) return null;
+    const OK = loadMod('WAWebSendMsgResultAction')?.SendMsgResult?.OK ?? 'OK';
+    return r === OK || String(r).toUpperCase() === 'OK';
+  };
   const esperaVolta = () => (typeof window.__azEsperaVolta === 'number' ? window.__azEsperaVolta : 3000); // gancho de teste; padrão 3 s
   const PAUSA_ADD = 'az-pausa-adicionar';   // v1.54.8: até quando não adicionar ninguém em grupo (o WhatsApp respondeu rate-overlimit)
   const naoPersistiu = new Set(); // caminhos que "apagaram" mas o status voltou sozinho: ficam por último
@@ -344,7 +353,7 @@
           thumb: (tipo === 'image' || tipo === 'video') && typeof f.body === 'string' && f.body.length > 20 && f.body.length < 400000 ? 'data:image/jpeg;base64,' + f.body : null,
           bg: typeof f.backgroundColor === 'number' ? '#' + (f.backgroundColor >>> 0).toString(16).padStart(8, '0').slice(2) : null,
           temMidia: tipo === 'chat' ? null : !!(f.directPath || f.mediaKey || f.filehash), // sem isso a miniatura/arquivo não existe mais
-          voltou: !!tomb[id], tentativas: tomb[id]?.n || 0, apagadoEm: tomb[id]?.t || 0,
+          voltou: !!tomb[id], tentativas: tomb[id]?.n || 0, apagadoEm: tomb[id]?.t || 0, confirmado: tomb[id]?.ok === true,
         });
       }
       return out.sort((a, b) => b.t - a.t);
@@ -377,10 +386,12 @@
       metodos.sort((x, y) => peso(x) - peso(y));
       const erros = [];
       for (const mt of metodos) {
-        try { await mt.fn(msg); } catch (e) { erros.push(`${mt.nome}: ${e?.message || e}`); continue; }
+        let aceito = null;
+        try { aceito = revogouMesmo(await mt.fn(msg)); } catch (e) { erros.push(`${mt.nome}: ${e?.message || e}`); continue; }
+        if (aceito === false) { erros.push(`${mt.nome}: o servidor do WhatsApp recusou o pedido de apagar`); continue; }
         if (await sumiuMesmo()) {
           try { localStorage.setItem(VIA, mt.nome); } catch { /* sem storage */ }
-          marcarApagado(id);
+          marcarApagado(id, aceito);
           // v1.54.7: o pacote de 11/11 tinha 8 status que VOLTARAM minutos depois. Confere de novo em 1 min; se voltou, esse caminho perde a vez e o registro avisa.
           setTimeout(() => {
             if (sumiu()) return;
@@ -1311,6 +1322,7 @@
         totalModulos: ids.length, contagemPorPalavra, modulos: ids,
         wppFuncoes: wpp, whatsappExports: whatsapp, whatsappFunctions: functions,
         apagarStatusVia: viaSalva() || findRevoke()?.onde || null,
+        apagarStatusRetorno: window.__azRevRet || null,   // v1.55.5: o que o pedido de apagar devolveu (formato, sem dados)
         recuperarSonda: window.__azRecStat || null,   // v1.55.1: apagadas achadas direto / pelo código / não achadas (só contagens)
         apagarStatusCandidatos: revokeCandidatos(), apagarStatusBusca: buscaRevokeStatus().slice(0, 12).map((x) => `${x.id}.${x.k}`),   // v1.52.7
         // v1.52.9: a busca por "revok + status" não achou nada no WhatsApp 2.3000.10535…: lista as funções que os módulos de REVOGAR exportam (só nomes) para achar a nova
@@ -1319,7 +1331,7 @@
         sondaApagarPrazo: (() => {
           const o = {};
           for (const nome of ['WAWebRevokeMsgConstants', 'WAWebRevokeMsgAction', 'WAWebMsgActionCapability']) {
-            try { const mod = loadMod(nome); if (!mod) { o[nome] = null; continue; } const ex = {}; for (const k of Object.keys(mod).slice(0, 40)) { const v = mod[k]; ex[k] = typeof v === 'function' ? 'fn/' + v.length + ' ' + String(v).replace(/\s+/g, ' ').slice(0, nome === 'WAWebRevokeMsgAction' ? 600 : 80) : typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' ? v.slice(0, 40) : typeof v; } o[nome] = ex; } catch (e) { o[nome] = 'erro: ' + String(e?.message || e).slice(0, 60); }
+            try { const mod = loadMod(nome); if (!mod) { o[nome] = null; continue; } const ex = {}; for (const k of Object.keys(mod).slice(0, 40)) { const v = mod[k]; ex[k] = typeof v === 'function' ? 'fn/' + v.length + ' ' + String(v).replace(/\s+/g, ' ').slice(0, nome === 'WAWebRevokeMsgAction' ? 1400 : 80) : typeof v === 'number' || typeof v === 'boolean' ? v : typeof v === 'string' ? v.slice(0, 40) : typeof v; } o[nome] = ex; } catch (e) { o[nome] = 'erro: ' + String(e?.message || e).slice(0, 60); }
           }
           return o;
         })(),

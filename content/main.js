@@ -1538,10 +1538,10 @@
   }
   function meusStatusView() {
     if (lote.meus === null) loadMeus();
-    // v1.55.4 (Johon, 14/11: "os status estão sendo apagados do celular; por que a extensão ainda mostra?"): o WhatsApp Web guarda na lista dele
-    // status que já saíram do celular. Os que você apagou há mais de 2 min (já passou a conferência e a 2ª tentativa) ficam fora da lista;
-    // dá para ver com "Mostrar". Os que voltam logo depois de apagar continuam aparecendo com ↩, como antes.
-    const todos = lote.meus || [], velho = (x) => x.voltou && x.apagadoEm && Date.now() - x.apagadoEm > 120000;
+    // v1.55.4/5 (Johon, 14/11: "os status estão sendo apagados do celular; por que a extensão ainda mostra?" · "poderia checar se foi apagado"):
+    // o WhatsApp Web guarda na lista dele status que já saíram do celular. Sai da lista SÓ o que o servidor do WhatsApp CONFIRMOU que apagou
+    // (m.confirmado) e já passou de 2 min; dá para ver com "Mostrar". Sem confirmação, continua aparecendo com ↩, como antes.
+    const todos = lote.meus || [], velho = (x) => x.voltou && x.confirmado && x.apagadoEm && Date.now() - x.apagadoEm > 120000;
     const fantasmas = todos.filter(velho), lista = lote.verApagados ? todos : todos.filter((x) => !velho(x));
     const a = lote.apagando;
     const hora = (t) => new Date(t * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -1557,14 +1557,14 @@
         ? [h('div', { class: 'prog' }, h('i', { style: `width:${Math.round((a.done / a.total) * 100)}%` })),
           h('p', { class: 'hint' }, `${a.auto ? 'Segunda tentativa: apagando' : 'Apagando'} ${a.done}/${a.total}…${a.erros ? ` · ${a.erros} falharam` : ''}`)]
         : h('button', { class: 'gbtn dang', onclick: apagarStatus, disabled: !lote.stSel.size }, `Apagar selecionados (${lote.stSel.size})`)),
-      fantasmas.length ? h('p', { class: 'hint' }, `${fantasmas.length} status que você já apagou ainda estão na lista do WhatsApp Web deste computador (no celular já saíram). `,
+      fantasmas.length ? h('p', { class: 'hint' }, `${fantasmas.length} status apagado(s), com a confirmação do WhatsApp, ainda estão na lista do WhatsApp Web deste computador. `,
         h('button', { class: 'lnk', onclick: () => { lote.verApagados = !lote.verApagados; renderPanel(); } }, lote.verApagados ? 'Ocultar' : 'Mostrar')) : null,
       lote.meus === null ? h('p', { class: 'hint' }, 'Carregando seus status…')
         : lista.length ? h('div', { class: 'stgrid' }, lista.map((m) => h('label', { class: 'stc' + (lote.stSel.has(m.id) ? ' on' : ''), title: `ack ${m.ack ?? '?'}${m.temMidia === false ? ' · sem arquivo' : ''}${m.voltou ? ' · voltou depois de apagado' : ''}` },
           h('input', { type: 'checkbox', checked: lote.stSel.has(m.id), onchange: (e) => { e.target.checked ? lote.stSel.add(m.id) : lote.stSel.delete(m.id); renderPanel(); } }),
           m.thumb ? h('img', { src: m.thumb, title: 'Ver grande', onclick: (e) => { e.preventDefault(); stVerAbrir(lista.indexOf(m)); }, onerror: (e) => { e.target.replaceWith(h('div', { class: 'sttxt' }, ST_IC[m.type] || '•')); } }) : h('div', { class: 'sttxt', style: m.bg ? `background:${m.bg}` : '' }, (m.text || ST_IC[m.type] || '•').slice(0, 80)),
           h('small', null, `${ST_IC[m.type] || '•'} ${hora(m.t)}`, m.publicado ? null : h('em', { class: 'np', title: 'Este envio não chegou ao WhatsApp (seus contatos não veem). Apagar só tira da lista.' }, ' não publicado'),
-            m.voltou ? h('em', { class: 'np', title: 'Você já apagou este status e ele VOLTOU sozinho (o WhatsApp recriou ou sincronizou). Tente apagar de novo; se insistir, baixe o relatório em Configurações › Diagnóstico.' }, ' ↩ voltou') : null,
+            m.voltou ? h('em', { class: 'np', title: (m.confirmado ? 'O WhatsApp confirmou que apagou; ele só continua na lista deste computador. ' : 'O WhatsApp NÃO confirmou que apagou. ') + 'Você já apagou este status e ele VOLTOU sozinho (o WhatsApp recriou ou sincronizou). Tente apagar de novo; se insistir, baixe o relatório em Configurações › Diagnóstico.' }, ' ↩ voltou') : null,
             m.temMidia === false ? h('em', { class: 'np', title: 'O WhatsApp não tem o arquivo deste status (por isso a miniatura não aparece).' }, ' sem arquivo') : null))))
           : h('p', { class: 'empty' }, 'Você não tem status publicados agora.'));
   }
