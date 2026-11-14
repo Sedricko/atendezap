@@ -343,6 +343,12 @@
       const limite = Date.now() / 1000 - 86400, tomb = lerTomb(), out = [];
       for (const m of msgs.filter((x) => !x.isRevoked && x.type !== 'revoked' && (x.t || 0) > limite)) {
         const id = m.id._serialized;
+        // v1.55.5 (Johon: "se foi apagado, limpar da memória"): o servidor confirmou que apagou e já passaram 2 min, mas o WhatsApp Web ainda guarda:
+        // tira da memória deste computador. Se não conseguir tirar, segue na lista marcado como confirmado (o painel deixa fora, com "Mostrar").
+        if (tomb[id]?.ok === true && Date.now() - tomb[id].t > 120000) {
+          let saiu = false; try { st.msgs.remove(m); saiu = !(st.msgs.getModelsArray?.() || st.msgs._models || []).includes(m); } catch { saiu = false; }
+          if (saiu) { window.__azStLimpos = (window.__azStLimpos || 0) + 1; continue; }
+        }
         // o modelo do StatusV3 é "leve" (sem miniatura); o completo vem do MsgStore
         const f = (await Promise.resolve().then(() => WPP.chat.getMessageById(id)).catch(() => null)) || m;
         const ack = f.ack ?? m.ack ?? null, tipo = f.type || m.type;
@@ -1322,7 +1328,7 @@
         totalModulos: ids.length, contagemPorPalavra, modulos: ids,
         wppFuncoes: wpp, whatsappExports: whatsapp, whatsappFunctions: functions,
         apagarStatusVia: viaSalva() || findRevoke()?.onde || null,
-        apagarStatusRetorno: window.__azRevRet || null,   // v1.55.5: o que o pedido de apagar devolveu (formato, sem dados)
+        apagarStatusRetorno: window.__azRevRet || null, statusLimposDaMemoria: window.__azStLimpos || 0,   // v1.55.5: o que o pedido de apagar devolveu (formato, sem dados)
         recuperarSonda: window.__azRecStat || null,   // v1.55.1: apagadas achadas direto / pelo código / não achadas (só contagens)
         apagarStatusCandidatos: revokeCandidatos(), apagarStatusBusca: buscaRevokeStatus().slice(0, 12).map((x) => `${x.id}.${x.k}`),   // v1.52.7
         // v1.52.9: a busca por "revok + status" não achou nada no WhatsApp 2.3000.10535…: lista as funções que os módulos de REVOGAR exportam (só nomes) para achar a nova

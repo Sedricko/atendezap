@@ -1896,11 +1896,11 @@ async def main():
         await page.evaluate("""() => { const o = JSON.parse(localStorage.getItem('az-status-apagados') || '{}'); o.velho1 = { t: Date.now() - 600000, n: 1, ok: true }; o.velho2 = { t: Date.now() - 600000, n: 1, ok: null }; localStorage.setItem('az-status-apagados', JSON.stringify(o));
           return WPP.status.getMyStatus().then((s) => { for (const k of ['velho1', 'velho2']) s.msgs._models.push({ id: { _serialized: k }, ack: 1, type: 'image', t: Date.now() / 1000 - 900, body: '', caption: '' }); }); }""")
         await page.locator('#az-panel .ib[title="Recarregar"]').click(); await page.wait_for_timeout(900)
-        n_sem = await page.locator('#az-panel .stc').count(); aviso_ap = await page.evaluate(PBTXT + ".includes('1 status apagado(s), com a confirmação do WhatsApp')")
-        await page.locator('#az-panel .lnk', has_text='Mostrar').click(); await page.wait_for_timeout(400); n_com = await page.locator('#az-panel .stc').count()
-        await page.locator('#az-panel .lnk', has_text='Ocultar').click(); await page.wait_for_timeout(300)
+        mem = await page.evaluate("WPP.status.getMyStatus().then((s) => s.msgs._models.map((x) => x.id._serialized))")
+        tiles = await page.locator('#az-panel .stc').all_inner_texts()
         await page.evaluate("WPP.status.getMyStatus().then((s) => { s.msgs._models = s.msgs._models.filter((x) => !/^velho/.test(x.id._serialized)); })")
-        res['st_apagado_oculto'] = {'aviso': aviso_ap, 'mostrar_traz_um': n_com - n_sem == 1}
+        # confirmado pelo servidor (velho1): sai da MEMÓRIA do WhatsApp Web e da lista; sem confirmação (velho2): continua, com ↩
+        res['st_apagado_oculto'] = {'confirmado_saiu_da_memoria': 'velho1' not in mem, 'sem_confirmacao_fica': 'velho2' in mem and any('voltou' in t for t in tiles)}
         res['voltou_toast'] = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map(t=>t.innerText).filter(t=>t.includes('voltaram')).pop() || null")
         # v1.53.2: o que voltou é apagado de novo SOZINHO, uma vez, 30 s depois (e só uma vez)
         n0 = await page.evaluate("window.__log.filter((l) => l[0] === 'stRemove').length"); await page.wait_for_timeout(38000)
@@ -1981,7 +1981,7 @@ async def main():
             'rb_sugestao': lambda v: v[0] == 0 and len(v[1]) == 1 and v[1][0][0] == 'responder',
             'rb_sug_manual_tudo': lambda v: v == 2,
             'equipe_sem_conversa': lambda v: v['pede_conversa'] and v['sem_erro'] and v['colegas_visiveis'],   # v1.52.5
-            'st_apagado_oculto': lambda v: v == {'aviso': True, 'mostrar_traz_um': True},   # v1.55.4
+            'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1
