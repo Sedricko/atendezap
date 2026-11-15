@@ -22,7 +22,7 @@
   const endereco = (u) => { try { const x = new URL(String(u), location.href);
     const cam = x.pathname.split('/').map((p) => (p.length > 16 || /\d{5,}/.test(p) ? '#' : p)).join('/').slice(0, 120), qs = [...new Set([...x.searchParams.keys()])].slice(0, 10).map((k) => limpa(k, 30));
     return (x.protocol === 'blob:' ? 'blob:' : x.host) + (x.protocol === 'blob:' ? '' : cam) + (qs.length ? '?{' + qs.join(', ') + '}' : ''); } catch { return 'endereço'; } };
-  const marco = (C.marco = (o) => { if (C.ligada) poe(C.marcos, { t: hora(), ms: Math.round(performance.now()), o: limpa(o, 160) }, 400); });
+  const marco = (C.marco = (o) => { if (C.ligada) poe(C.marcos, { t: hora(), ms: Math.round(performance.now()), o: limpa(o, 160) }, 1000); });
   const tam = (d) => { try { return typeof d === 'string' ? d.length : d?.byteLength ?? d?.size ?? 0; } catch { return 0; } };
 
   marco('página começou a abrir');
@@ -36,7 +36,7 @@
   const http = (via, met, url, status, ms, tamanho, disse) => {
     if (!C.ligada) return;
     try {
-      const item = poe(C.http, { t: hora(), d: '⇄', via, pede: `${String(met || 'GET').toUpperCase()} ${endereco(url)}`, ms: Math.round(ms), volta: `${status}${tamanho ? ' · ' + tamanho + ' bytes' : ''}` }, 600);
+      const item = poe(C.http, { t: hora(), d: '⇄', via, pede: `${String(met || 'GET').toUpperCase()} ${endereco(url)}`, ms: Math.round(ms), volta: `${status}${tamanho ? ' · ' + tamanho + ' bytes' : ''}` }, 1000);
       if (disse) item.disse = limpa(disse);
       if (typeof C.aoHttp === 'function') C.aoHttp(item, status >= 200 && status < 400);
     } catch { /* só anotação */ }
@@ -69,7 +69,7 @@
     const Az = function (url, prot) {
       const s = prot === undefined ? new WS(url) : new WS(url, prot);
       try {
-        const reg = poe(C.socket, { t: hora(), para: endereco(url), abriu: '', fechou: '', enviou: 0, enviouBytes: 0, recebeu: 0, recebeuBytes: 0 }, 60);
+        const reg = poe(C.socket, { t: hora(), para: endereco(url), abriu: '', fechou: '', enviou: 0, enviouBytes: 0, recebeu: 0, recebeuBytes: 0 }, 1000);
         marco('conexão com o servidor: pedindo (' + reg.para + ')');
         s.addEventListener('open', () => { reg.abriu = hora(); marco('conexão com o servidor: aberta'); });
         s.addEventListener('close', (e) => { reg.fechou = hora(); reg.codigo = e.code; reg.motivo = limpa(e.reason, 60); reg.limpa = e.wasClean; marco(`conexão com o servidor: fechada (código ${e.code}${e.wasClean ? '' : ', de repente'})`); });
@@ -88,7 +88,7 @@
     const W = window[nome]; if (typeof W !== 'function') continue;
     const Az = function (url, op) {
       const w = op === undefined ? new W(url) : new W(url, op);
-      try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 40); marco(`processo paralelo criado (${nome}: ${reg.de})`);
+      try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 1000); marco(`processo paralelo criado (${nome}: ${reg.de})`);
         const alvo = w.port || w, manda = alvo.postMessage; alvo.postMessage = function () { reg.enviou++; return manda.apply(this, arguments); };
         alvo.addEventListener('message', () => { reg.recebeu++; }); w.addEventListener('error', (e) => { reg.erro = limpa(e?.message, 120); }); } catch { /* só anotação */ }
       return w;
@@ -100,7 +100,7 @@
   window.addEventListener('error', (e) => {
     if (!C.ligada) return;
     try { const el = e.target && e.target !== window ? e.target : null;
-      poe(C.erros, el ? { t: hora(), o: `não carregou: ${String(el.tagName || '').toLowerCase()} ${endereco(el.src || el.href || '')}` } : { t: hora(), o: 'erro: ' + limpa(e.message, 200), onde: endereco(e.filename || '') + ':' + (e.lineno || 0) }, 300); } catch { /* só anotação */ }
+      poe(C.erros, el ? { t: hora(), o: `não carregou: ${String(el.tagName || '').toLowerCase()} ${endereco(el.src || el.href || '')}` } : { t: hora(), o: 'erro: ' + limpa(e.message, 200), onde: endereco(e.filename || '') + ':' + (e.lineno || 0) }, 1000); } catch { /* só anotação */ }
   }, true);
-  window.addEventListener('unhandledrejection', (e) => { if (C.ligada) try { poe(C.erros, { t: hora(), o: 'promessa recusada: ' + limpa(e.reason?.message || e.reason, 200) }, 300); } catch { /* só anotação */ } });
+  window.addEventListener('unhandledrejection', (e) => { if (C.ligada) try { poe(C.erros, { t: hora(), o: 'promessa recusada: ' + limpa(e.reason?.message || e.reason, 200) }, 1000); } catch { /* só anotação */ } });
 })();

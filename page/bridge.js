@@ -333,19 +333,19 @@
       const cod = (texto.match(/code=(\d{3})/) || [])[1] || '', txt = (texto.match(/text=([^,\]]+)/) || [])[1] || (texto.match(/^erro: (.{0,40})/) || [])[1] || '', ns = (item.pede.match(/xmlns=([^,\]]+)/) || [])[1] || item.pede.split(/[\[ ]/)[0];
       const rot = [cod, txt].filter(Boolean).join(' ') || 'erro';
       const k = `${item.acao || '(sem ação)'} · ${ns} · ${rot}`.slice(0, 160);
-      if (k in srv.errosConta || Object.keys(srv.errosConta).length < 300) srv.errosConta[k] = (srv.errosConta[k] || 0) + 1;
+      if (k in srv.errosConta || Object.keys(srv.errosConta).length < 1000) srv.errosConta[k] = (srv.errosConta[k] || 0) + 1;
       const x = contaAcao(item.acao, 'erros'); x.codigos[rot] = (x.codigos[rot] || 0) + 1;
       if (srv.errosConta[k] > 10) return;   // o mesmo erro repetido: só conta
-      srv.erros.unshift({ t: item.t, d: item.d, via: item.via, acao: item.acao || '', ms: item.ms, pede: item.pede.slice(0, 600), disse: texto.slice(0, 1200) }); if (srv.erros.length > 300) srv.erros.length = 300;
+      srv.erros.unshift({ t: item.t, d: item.d, via: item.via, acao: item.acao || '', ms: item.ms, pede: item.pede.slice(0, 600), disse: texto.slice(0, 1200) }); if (srv.erros.length > 1000) srv.erros.length = 1000;
     } catch { /* só anotação */ }
   };
   // Resposta de um pedido que não é "deu certo" (iq result, ack, success) nem um erro que já conheço: fica à parte, para eu aprender os termos novos.
   const srvEstranha = (v, item) => { try {
     const c = nohCurto(v); if (!c || RX_ERRO.test(item.volta) || /^(iq\[[^\]]*type=result|ack\b|success\b|receipt\b)/.test(c)) return;
-    const k = `${(item.pede.split(/[\[ ]/)[0])} → ${c}`.slice(0, 200); if (k in srv.estranhas || Object.keys(srv.estranhas).length < 150) srv.estranhas[k] = (srv.estranhas[k] || 0) + 1; } catch { /* só anotação */ } };
+    const k = `${(item.pede.split(/[\[ ]/)[0])} → ${c}`.slice(0, 200); if (k in srv.estranhas || Object.keys(srv.estranhas).length < 1000) srv.estranhas[k] = (srv.estranhas[k] || 0) + 1; } catch { /* só anotação */ } };
   const srvAnota = (dir, via, sig, curto) => {
     const k = `${dir} ${via}: ${curto || sig}`.slice(0, 260);
-    if (k in srv.contagem || Object.keys(srv.contagem).length < 400) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
+    if (k in srv.contagem || Object.keys(srv.contagem).length < 1000) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
     const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 2500) };
     const acao = acaoAgora(); if (acao) item.acao = acao;
     // v1.56.3: apagar um status traz milhares de recibos de entrega e eles tomavam o registro inteiro (250 linhas = 18 s). Agora:
@@ -355,7 +355,7 @@
     if (ant && ant.pede === item.pede && Date.now() - (ant.ts || 0) < 80) { ant.via += ' + ' + via; return ant; }
     if (dir === '→') contaAcao(acao, 'pedidos'); else srvErro(item, item.pede);   // o que CHEGA já é a fala do servidor
     if (dir === '←' && srv.contagem[k] > 10) return item;
-    item.ts = Date.now(); fila.unshift(item); if (fila.length > 400) fila.length = 400;
+    item.ts = Date.now(); fila.unshift(item); if (fila.length > 1000) fila.length = 1000;   // v1.58.1 (Johon): 1000 de tudo
     return item;
   };
   const srvEmbrulha = (obj, k, rotulo, dir) => {
@@ -406,7 +406,7 @@
   };
   const srvTira = () => { if (cedo) cedo.ligada = false; for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
   const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: [...srv.ganchos, ...(cedo?.ganchos || [])], falhas: srv.falhas.slice(0, 20),
-    contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
+    contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 1000).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
     erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: cedo ? [...cedo.http].reverse() : [],
     naoReconhecidas: Object.entries(srv.estranhas).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`),
     abertura: cedo ? { desde: new Date(cedo.desde).toLocaleTimeString('pt-BR'), marcos: cedo.marcos, conexoes: cedo.socket, processos: cedo.workers, errosDaPagina: cedo.erros } : null, sessaoAnterior: cedo?.anterior || null,
