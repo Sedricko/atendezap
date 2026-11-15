@@ -2325,17 +2325,21 @@
   }
   // v1.48.1: durante uma ação EM MASSA do AtendeZap (limpar, ocultar várias), esconde os avisos do próprio WhatsApp que têm "Desfazer".
   // Eles se empilhavam por cima do painel, e um clique sem querer desfazia o lote. Fora dessas ações, nada muda.
-  let semAvisosN = 0; const semAvisosOcultos = new Set();
+  let semAvisosN = 0; const semAvisosOcultos = new Map();   // aviso escondido → quando foi escondido
   const semAvisosVer = (ms) => { for (const m of ms) for (const n of m.addedNodes) {
     if (n.nodeType !== 1 || n.closest?.('[id^="az-"]') || (n.textContent || '').length > 200) continue;
-    if ([...(n.querySelectorAll?.('button, [role=button]') || [])].some((b) => /^(desfazer|undo)$/i.test((b.textContent || '').trim()))) { n.style.display = 'none'; semAvisosOcultos.add(n); }
+    if ([...(n.querySelectorAll?.('button, [role=button]') || [])].some((b) => /^(desfazer|undo)$/i.test((b.textContent || '').trim()))) { n.style.display = 'none'; semAvisosOcultos.set(n, Date.now()); }
   } };
   const semAvisosObs = new MutationObserver(semAvisosVer);
   async function semAvisosWA(fn) {
     if (!semAvisosN++) semAvisosObs.observe(document.body, { childList: true, subtree: true });
     try { return await fn(); } finally {
       if (!--semAvisosN) setTimeout(() => { if (semAvisosN) return; semAvisosVer(semAvisosObs.takeRecords()); semAvisosObs.disconnect();   // v1.52.5: o aviso do último item chega depois do fim; disconnect descartava o pendente
-        setTimeout(() => { if (semAvisosN) return; for (const n of semAvisosOcultos) n.style.display = ''; semAvisosOcultos.clear(); }, 8000); }, 3000);   // devolve o que escondeu (o aviso em si já sumiu; a caixa deles volta a aparecer)
+        // v1.56.2: a devolução de um lote devolvia também os avisos de um lote SEGUINTE (dois lotes em menos de 11 s: o aviso do 2º reaparecia).
+        // Agora só volta o que está escondido há 8 s ou mais; o resto espera a sua vez.
+        const devolver = () => { if (semAvisosN) return; for (const [n, t] of semAvisosOcultos) if (Date.now() - t >= 7900) { n.style.display = ''; semAvisosOcultos.delete(n); }
+          if (semAvisosOcultos.size) setTimeout(devolver, 8000); };
+        setTimeout(devolver, 8000); }, 3000);   // devolve o que escondeu (o aviso em si já sumiu; a caixa deles volta a aparecer)
     }
   }
   async function garantirOcultas() {
