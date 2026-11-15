@@ -286,6 +286,9 @@ async def main():
         # v1.57.0: o que o servidor responde como erro/limite vai para a lista de erros; pedidos de internet da página entram com o código (sem os valores dos parâmetros)
         await page.evaluate("""async () => { await window.__fakeCom.WAComms.comms().sendIq({ tag: 'iq', attrs: { xmlns: 'w:g2', type: 'set', to: '120363000000000009@g.us' }, content: [{ tag: 'add', attrs: {} }] });
           await fetch('https://web.whatsapp.com/teste/abcdefghijklmnopqrstuvwxyz0123456789?auth=SEGREDO123&x=1').then((r) => r.status); }""")
+        # v1.58.0: desde a abertura — marcos, conexões (WebSocket) e processos paralelos (Worker), sem conteúdo
+        await page.evaluate("""async () => { try { const w = new WebSocket('wss://web.whatsapp.com/ws/chat?token=SEGREDO123'); await new Promise((r) => { w.addEventListener('close', r); w.addEventListener('open', () => { w.send('abc'); w.close(); }); setTimeout(r, 2500); }); } catch (e) {}
+          try { const u = URL.createObjectURL(new Blob(['onmessage = (e) => postMessage(1)'], { type: 'text/javascript' })); const k = new Worker(u); await new Promise((r) => { k.onmessage = r; k.postMessage(1); setTimeout(r, 1500); }); k.terminate(); } catch (e) {} }""")
         await page.evaluate("""() => window.__fakeCom.WAWebCommsHandleLoggedInStanza.handleStanza({ tag: 'iq', attrs: { type: 'error', from: '5511777770000@s.whatsapp.net' }, content: [{ tag: 'error', attrs: { code: '429', text: 'rate-overlimit' } }] })""")
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(200)
         async with page.expect_download() as dlz:
@@ -305,7 +308,9 @@ async def main():
                                  'sem_numero': '5511' not in svtxt and '987654' not in svtxt and 'Maria' not in svtxt, 'comunicacao': 'WAComms.comms()' in (pj['mapa.json']['mapa'].get('comunicacao') or {}),
                                  'atividade_com_forma': any(x.get('pede') or x.get('volta') for x in pj['atividade.json']),
                                  'erro_do_servidor': any(e.get('d') == '→' and 'code=429' in (e.get('disse') or '') and 'xmlns=w:g2' in (e.get('pede') or '') for e in sv.get('erros') or []) and any(e.get('d') == '←' and 'rate-overlimit' in (e.get('disse') or '') for e in sv.get('erros') or []) and any('429 rate-overlimit' in c for c in sv.get('errosConta') or []),
-                                 'http': any(h.get('pede') == 'GET web.whatsapp.com/teste/#?{auth, x}' and str(h.get('volta', '')).startswith('200') for h in sv.get('http') or []), 'por_acao': isinstance(sv.get('porAcao'), dict) and len(sv['porAcao']) > 0}
+                                 'http': any(h.get('pede') == 'GET web.whatsapp.com/teste/#?{auth, x}' and str(h.get('volta', '')).startswith('200') for h in sv.get('http') or []), 'por_acao': isinstance(sv.get('porAcao'), dict) and len(sv['porAcao']) > 0,
+                                 'abertura': (lambda ab: any(m.get('o') == 'página começou a abrir' for m in ab.get('marcos') or []) and any('WhatsApp pronto' in m.get('o', '') for m in ab.get('marcos') or [])
+                                              and any(c.get('para') == 'web.whatsapp.com/ws/chat?{token}' for c in ab.get('conexoes') or []) and any(p.get('tipo') == 'Worker' and p.get('de') == 'blob:' for p in ab.get('processos') or []))(sv.get('abertura') or {})}
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(150)
         await page.locator('#az-panel label.chk', has_text='Sonda do servidor').locator('input').uncheck(); await page.wait_for_timeout(800)
         res['sonda_servidor']['desligou'] = await page.evaluate("!window.__fakeCom.WAComms.comms().sendIq.__azOrig")
@@ -2014,7 +2019,7 @@ async def main():
             'rb_sug_manual_tudo': lambda v: v == 2,
             'equipe_sem_conversa': lambda v: v['pede_conversa'] and v['sem_erro'] and v['colegas_visiveis'],   # v1.52.5
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
-            'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'desligou': True},   # v1.56.0
+            'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.sharedworker', 'rede.websocket', 'rede.worker', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'abertura': True, 'desligou': True},   # v1.56.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1

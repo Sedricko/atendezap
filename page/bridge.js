@@ -259,7 +259,7 @@
   // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
   // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
   const SRV = 'az-sonda-servidor';
-  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, http: [], rede: null };   // ultimos = pedidos (→); chegadas = o que veio (←)
+  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, estranhas: {} };   // ultimos = pedidos (→); chegadas = o que veio (←)
   const MODS_COM = ['WAComms', 'WADeprecatedSendIq', 'WAWebDeprecatedSendIqMainThread', 'WAWebCommsHandleLoggedInStanza', 'WAWebCommsHandleStanzaUtils', 'WAWebCommsHandleMessagingStanza', 'WAWebCommsProcessAck', 'WAParseIqResponse'];
   const ATR_VALOR = new Set(['xmlns', 'type', 'category', 'code', 'class', 'text', 'edit', 'mediatype', 'reason', 'error', 'action', 'context']);
   const limpo = (v) => String(v).replace(/\d{6,}/g, '#').slice(0, 30);
@@ -339,6 +339,10 @@
       srv.erros.unshift({ t: item.t, d: item.d, via: item.via, acao: item.acao || '', ms: item.ms, pede: item.pede.slice(0, 600), disse: texto.slice(0, 1200) }); if (srv.erros.length > 300) srv.erros.length = 300;
     } catch { /* só anotação */ }
   };
+  // Resposta de um pedido que não é "deu certo" (iq result, ack, success) nem um erro que já conheço: fica à parte, para eu aprender os termos novos.
+  const srvEstranha = (v, item) => { try {
+    const c = nohCurto(v); if (!c || RX_ERRO.test(item.volta) || /^(iq\[[^\]]*type=result|ack\b|success\b|receipt\b)/.test(c)) return;
+    const k = `${(item.pede.split(/[\[ ]/)[0])} → ${c}`.slice(0, 200); if (k in srv.estranhas || Object.keys(srv.estranhas).length < 150) srv.estranhas[k] = (srv.estranhas[k] || 0) + 1; } catch { /* só anotação */ } };
   const srvAnota = (dir, via, sig, curto) => {
     const k = `${dir} ${via}: ${curto || sig}`.slice(0, 260);
     if (k in srv.contagem || Object.keys(srv.contagem).length < 400) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
@@ -350,8 +354,8 @@
     const fila = dir === '→' ? srv.ultimos : srv.chegadas, ant = fila[0];
     if (ant && ant.pede === item.pede && Date.now() - (ant.ts || 0) < 80) { ant.via += ' + ' + via; return ant; }
     if (dir === '→') contaAcao(acao, 'pedidos'); else srvErro(item, item.pede);   // o que CHEGA já é a fala do servidor
-    if (dir === '←' && srv.contagem[k] > 5) return item;
-    item.ts = Date.now(); fila.unshift(item); if (fila.length > 250) fila.length = 250;
+    if (dir === '←' && srv.contagem[k] > 10) return item;
+    item.ts = Date.now(); fila.unshift(item); if (fila.length > 400) fila.length = 400;
     return item;
   };
   const srvEmbrulha = (obj, k, rotulo, dir) => {
@@ -363,7 +367,7 @@
       try { const semNo = '(' + a.map((x) => forma(x)).join(', ') + ')'; item = srvAnota(dir, rotulo, a.map((x) => noh(x)).find(Boolean) || semNo, a.map((x) => nohCurto(x)).find(Boolean) || semNo); t0 = performance.now(); } catch { item = null; }
       const r = orig.apply(this, a);
       try {
-        if (item && r && typeof r.then === 'function') r.then((v) => { try { item.ms = Math.round(performance.now() - t0); item.volta = (noh(v) || forma(v)).slice(0, 2500); if (dir === '→') { contaAcao(item.acao, 'ms', item.ms); srvErro(item, item.volta); } } catch { /* só anotação */ } },
+        if (item && r && typeof r.then === 'function') r.then((v) => { try { item.ms = Math.round(performance.now() - t0); item.volta = (noh(v) || forma(v)).slice(0, 2500); if (dir === '→') { contaAcao(item.acao, 'ms', item.ms); srvErro(item, item.volta); srvEstranha(v, item); } } catch { /* só anotação */ } },
           (e) => { try { item.ms = Math.round(performance.now() - t0); item.volta = 'erro: ' + limpo(e?.message || e); srvErro(item, item.volta); } catch { /* só anotação */ } });
         else if (item && r !== undefined) { item.volta = (noh(r) || forma(r)).slice(0, 2500); if (dir === '→') srvErro(item, item.volta); }
       } catch { /* só anotação */ }
@@ -375,38 +379,19 @@
       if (obj[k] === w) { srv.orig.push([obj, k, orig, dono]); srv.ganchos.push(rotulo); } else srv.falhas.push(rotulo + ' (não aceita troca)');
     } catch (e) { srv.falhas.push(rotulo + ': ' + limpo(e?.message || e)); }
   };
-  // Pedidos de internet da página (fora do canal cifrado): envio e baixa de mídia, fotos de perfil… Só método, servidor, caminho (trechos longos viram #),
-  // NOMES dos parâmetros (nunca os valores: ali vão as chaves de acesso), código da resposta, tempo e tamanho.
-  const urlLimpa = (u) => { try { const x = new URL(String(u), location.href); const cam = x.pathname.split('/').map((p) => (p.length > 16 || /\d{5,}/.test(p) ? '#' : p)).join('/').slice(0, 120);
-    const qs = [...new Set([...x.searchParams.keys()])].slice(0, 10).map(limpo); return x.host + cam + (qs.length ? '?{' + qs.join(', ') + '}' : ''); } catch { return 'endereço'; } };
-  const httpAnota = (via, metodo, url, status, ms, tam) => {
-    try {
-      const item = { t: new Date().toLocaleTimeString('pt-BR'), d: '⇄', via, pede: `${String(metodo || 'GET').toUpperCase()} ${urlLimpa(url)}`, ms: Math.round(ms), volta: `${status}${tam ? ' · ' + tam + ' bytes' : ''}` };
-      const acao = acaoAgora(); if (acao) item.acao = acao;
-      srv.http.unshift(item); if (srv.http.length > 200) srv.http.length = 200;
-      if (!(status >= 200 && status < 400)) srvErro(item, `erro: http ${status}`);
-    } catch { /* só anotação */ }
-  };
-  const redeInstala = () => {
-    if (srv.rede) return;
-    const of = window.fetch, XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
-    const f = function (input, init) {
-      const t0 = performance.now(), p = of.apply(this, arguments);
-      try { const url = typeof input === 'string' ? input : input?.url, met = init?.method || input?.method;
-        p.then((r) => httpAnota('fetch', met, url, r.status, performance.now() - t0, r.headers?.get?.('content-length') || ''), (e) => httpAnota('fetch', met, url, 'falhou: ' + limpo(e?.message || e), performance.now() - t0, '')); } catch { /* só anotação */ }
-      return p;
-    };
-    const xo = function (met, url) { try { this.__azRede = { met, url }; } catch { /* só anotação */ } return XO.apply(this, arguments); };
-    const xs = function () { try { const i = this.__azRede, t0 = performance.now(); if (i) this.addEventListener('loadend', () => httpAnota('xhr', i.met, i.url, this.status || 'falhou', performance.now() - t0, this.getResponseHeader?.('content-length') || '')); } catch { /* só anotação */ } return XS.apply(this, arguments); };
-    window.fetch = f; XMLHttpRequest.prototype.open = xo; XMLHttpRequest.prototype.send = xs;
-    srv.rede = { of, XO, XS, f, xo, xs }; srv.ganchos.push('rede.fetch', 'rede.xhr');
-  };
-  const redeTira = () => { const r = srv.rede; if (!r) return; if (window.fetch === r.f) window.fetch = r.of; if (XMLHttpRequest.prototype.open === r.xo) XMLHttpRequest.prototype.open = r.XO; if (XMLHttpRequest.prototype.send === r.xs) XMLHttpRequest.prototype.send = r.XS; srv.rede = null; };
+  // v1.58.0: os pedidos de internet, as conexões e os marcos da abertura são anotados por page/cedo.js desde o primeiro instante da página.
+  // Aqui só entra o que a ponte sabe a mais: qual função da extensão estava rodando e se a resposta é um erro.
+  const cedo = window.__azCedo || null;
+  if (cedo) cedo.aoHttp = (item, ok) => { const acao = acaoAgora(); if (acao) item.acao = acao; if (!ok) srvErro(item, 'erro: http ' + item.volta + (item.disse ? ' — ' + item.disse : '')); };
   const RX_COM = /send|cast|iq|stanza|handle|ack|query|ping/i;
-  const srvInstala = () => {
-    if (srv.ligada || ls.get(SRV) === '0') return srv.ligada;   // v1.56.4 (Johon): já vem LIGADA; só '0' (desmarcada no painel) desliga
-    srv.ganchos = []; srv.falhas = [];
+  const srvInstala = (antesDePronto = false) => {
+    if (ls.get(SRV) === '0') return false;   // v1.56.4 (Johon): já vem LIGADA; só '0' (desmarcada no painel) desliga
+    // v1.58.0: chamada várias vezes desde a abertura; cada vez embrulha o que ainda falta. Antes de o WhatsApp ficar pronto (cedo = true) só toca
+    // em módulo que ELE já carregou: carregar antes da hora mudaria a ordem de abertura dele.
+    let mm = null; try { mm = WPP.loader.__debug?.().modulesMap || null; } catch { mm = null; }
+    srv.falhas = []; if (cedo) cedo.ligada = true;
     for (const id of MODS_COM) {
+      if (antesDePronto && !mm?.[id]?.factoryFinished) { srv.falhas.push(id + ' (ainda não carregado pelo WhatsApp)'); continue; }
       const m = loadMod(id); if (!m || typeof m !== 'object') { srv.falhas.push(id + ' (módulo não existe nesta versão)'); continue; }
       const entrada = /Handle|ProcessAck|Parse/.test(id) ? '←' : '→';
       for (const k of Object.keys(m)) if (RX_COM.test(k)) srvEmbrulha(m, k, `${id.replace(/^WA(Web)?/, '')}.${k}`, entrada);
@@ -416,15 +401,23 @@
         else srv.falhas.push('comms() ainda não disponível');
       }
     }
-    try { redeInstala(); } catch (e) { srv.falhas.push('rede: ' + limpo(e?.message || e)); }
-    srv.ligada = srv.ganchos.length > 0;
+    srv.ganchos = [...new Set(srv.ganchos)]; srv.ligada = srv.ganchos.length > 0;
     return srv.ligada;
   };
-  const srvTira = () => { try { redeTira(); } catch { /* fica até recarregar */ } for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
-  const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: srv.ganchos, falhas: srv.falhas.slice(0, 20),
+  const srvTira = () => { if (cedo) cedo.ligada = false; for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
+  const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: [...srv.ganchos, ...(cedo?.ganchos || [])], falhas: srv.falhas.slice(0, 20),
     contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
-    erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: srv.http,
+    erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: cedo ? [...cedo.http].reverse() : [],
+    naoReconhecidas: Object.entries(srv.estranhas).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`),
+    abertura: cedo ? { desde: new Date(cedo.desde).toLocaleTimeString('pt-BR'), marcos: cedo.marcos, conexoes: cedo.socket, processos: cedo.workers, errosDaPagina: cedo.erros } : null, sessaoAnterior: cedo?.anterior || null,
     porAcao: Object.fromEntries(Object.entries(srv.porAcao).map(([k, x]) => [k, { pedidos: x.pedidos, erros: x.erros, mediaMs: x.pedidos ? Math.round(x.ms / x.pedidos) : 0, codigos: x.codigos }])) });
+  // O essencial desta sessão fica guardado para a PRÓXIMA abertura (recarregou, travou, caiu): erros, contagens, conexões e marcos. Sem o registro longo.
+  const srvGuarda = () => { if (ls.get(SRV) === '0' || !cedo) return; try {
+    ls.set('az-sonda-antes', JSON.stringify({ de: new Date(cedo.desde).toLocaleString('pt-BR'), ate: new Date().toLocaleString('pt-BR'), marcos: cedo.marcos.slice(-120), conexoes: cedo.socket.slice(-20), processos: cedo.workers.slice(-10),
+      errosDaPagina: cedo.erros.slice(-60), erros: srv.erros.slice(0, 80), errosConta: srvEstado().errosConta.slice(0, 80), porAcao: srvEstado().porAcao, naoReconhecidas: srvEstado().naoReconhecidas.slice(0, 40) }).slice(0, 400000)); } catch { /* sem espaço: fica sem */ } };
+  setInterval(srvGuarda, 60000); window.addEventListener('pagehide', srvGuarda);
+  // Entra o mais cedo possível: tenta a cada 300 ms desde já (até 3 min) e de novo quando o WhatsApp fica pronto.
+  { let n = 0; const cedoT = setInterval(() => { if (++n > 600 || announced) return clearInterval(cedoT); try { if (window.WPP?.loader?.loadModule) srvInstala(true); } catch { /* tenta de novo */ } }, 300); }
   // Para o mapa (sem ligar nada): o que os módulos de comunicação exportam nesta versão — nome, nº de argumentos e o começo do código.
   const comunicacao = () => { const o = {}; for (const id of MODS_COM) { const m = loadMod(id); if (!m || typeof m !== 'object') { o[id] = null; continue; }
     o[id] = Object.fromEntries(Object.keys(m).slice(0, 30).map((k) => [k, typeof m[k] === 'function' ? 'fn/' + m[k].length + ' ' + String(m[k].__azOrig || m[k]).replace(/\s+/g, ' ').slice(0, 220) : typeof m[k]]));
@@ -433,7 +426,7 @@
 
   const api = {
     // Liga/desliga a sonda do servidor (fica guardado neste navegador; ligada, entra sozinha a cada abertura do WhatsApp)
-    sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.set(SRV, '0'); srvTira(); } return srvEstado(); },
+    sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.set(SRV, '0'); ls.del('az-sonda-antes'); srvTira(); } return srvEstado(); },
     ready: () => isReady(),
     auditoria: () => ({ externas, recusadas, ultimas: auditoria.slice(-30) }),
     // Quem é este contato? (salvo na agenda? quais etiquetas?) Decide se o robô atende.
@@ -1635,6 +1628,9 @@
     ls.del(LAB_BOOT); // chegou a ficar pronto: a abertura deu certo
     post({ kind: 'evt', type: 'ready' });
     try { srvInstala(); } catch { /* a sonda nunca atrapalha a abertura */ }
+    try { cedo?.marco('WhatsApp pronto (extensão conectada)');
+      WPP.on('conn.stream_mode_changed', (m) => cedo?.marco('conexão do WhatsApp, modo: ' + m)); WPP.on('conn.stream_info_changed', (i) => cedo?.marco('conexão do WhatsApp, estado: ' + i));
+      for (const ev of ['conn.authenticated', 'conn.logout', 'conn.require_auth', 'conn.main_ready', 'conn.needs_update']) WPP.on(ev, () => cedo?.marco('WhatsApp: ' + ev.replace('conn.', ''))); } catch { /* sem esses eventos nesta versão */ }
     WPP.on('chat.active_chat', (c) => post({ kind: 'evt', type: 'active_chat', chat: c ? info(c) : null }));
     // v1.22 — mensagens novas (só com o Atendente ligado; nunca de grupos, status ou canais; só dados mínimos)
     // v1.33.1 — grupos: a mensagem nova faz o WhatsApp reinserir o grupo na lista; reaplica o filtro logo depois (antes só no próximo tique de 1 s: o grupo "piscava")
