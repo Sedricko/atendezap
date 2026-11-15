@@ -274,23 +274,50 @@
     if (Array.isArray(v)) return `lista(${v.length})` + (v.length && d < 1 ? ' de ' + forma(v[0], d + 1) : '');
     try { const ks = Object.keys(v); return '{' + ks.slice(0, 8).map((k) => (d < 1 && typeof v[k] === 'boolean' ? `${limpo(k)}=${v[k] ? 'sim' : 'não'}` : limpo(k))).join(', ') + (ks.length > 8 ? ', …' : '') + '}'; } catch { return 'objeto'; }
   };
-  // A forma de um nó do protocolo: tag[xmlns=…, type=…; outros: nomes] > filhos
-  const noh = (n, d = 0) => {
+  // A forma CURTA de um nó (para a contagem por tipo): tag[xmlns=…, type=…; outros: nomes] > filhos
+  const nohCurto = (n, d = 0) => {
     if (!n || typeof n !== 'object' || typeof n.tag !== 'string') return null;
     const at = n.attrs && typeof n.attrs === 'object' ? Object.keys(n.attrs) : [];
     const com = at.filter((k) => ATR_VALOR.has(k)).map((k) => `${k}=${limpo(n.attrs[k])}`), sem = at.filter((k) => !ATR_VALOR.has(k)).map(limpo);
     let s = limpo(n.tag) + (at.length ? '[' + com.concat(sem.length ? ['outros: ' + sem.slice(0, 6).join(' ')] : []).join(', ') + ']' : '');
     if (Array.isArray(n.content) && d < 2) {
-      const cont = new Map(); for (const c of n.content.slice(0, 40)) { const f = noh(c, d + 1) || forma(c, 1); cont.set(f, (cont.get(f) || 0) + 1); }
+      const cont = new Map(); for (const c of n.content.slice(0, 40)) { const f = nohCurto(c, d + 1) || forma(c, 1); cont.set(f, (cont.get(f) || 0) + 1); }
       s += ' > ' + [...cont].slice(0, 5).map(([f, q]) => (q > 1 ? `${q}× ` : '') + f).join(' + ');
     } else if (n.content != null && !Array.isArray(n.content)) s += ' > ' + forma(n.content, 1);
     return s;
   };
-  const srvAnota = (dir, via, sig) => {
-    const k = `${dir} ${via}: ${sig}`.slice(0, 260);
+  // v1.56.1 (Johon: "ela deve pegar toda a informação, ida e volta, para melhor análise"): o nó COMPLETO — todos os níveis, todos os atributos COM valor.
+  // O que identifica pessoa não sai em claro, mas continua comparável: telefone, id de conversa e códigos longos viram um apelido fixo (#a1b2: o mesmo
+  // número dá sempre o mesmo apelido nesta sessão, e o final @grupo/@lid/@c.us fica); nome de contato/grupo vira texto(n); a hora (t) vira HH:MM:SS;
+  // conteúdo binário (a mensagem cifrada) vira bytes(n) e texto solto vira texto(n). Assim dá para seguir quem falou com quem e o que o servidor respondeu.
+  const ATR_NOME = new Set(['notify', 'subject', 'name', 'verified_name', 'pushname', 'vname', 'display_name', 'short', 'description', 'body', 'title', 'text_status']);
+  const apelidoDe = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return '#' + ((x >>> 0) % 65536).toString(16).padStart(4, '0'); };
+  const valor = (k, v) => {
+    if (v != null && typeof v === 'object') v = v._serialized || (typeof v.toString === 'function' && v.toString !== Object.prototype.toString ? v.toString() : forma(v));
+    const s = String(v);
+    if (ATR_NOME.has(k)) return `texto(${s.length})`;
+    if (k === 't' && /^\d{10}$/.test(s)) return new Date(+s * 1000).toLocaleTimeString('pt-BR');
+    return s.replace(/[A-Za-z0-9]*\d{5,}[A-Za-z0-9]*/g, (m) => apelidoDe(m)).slice(0, 90);
+  };
+  const noh = (n, d = 0) => {
+    if (!n || typeof n !== 'object' || typeof n.tag !== 'string') return null;
+    const at = n.attrs && typeof n.attrs === 'object' ? Object.keys(n.attrs) : [];
+    let s = limpo(n.tag) + (at.length ? '[' + at.slice(0, 24).map((k) => `${limpo(k)}=${valor(k, n.attrs[k])}`).join(', ') + ']' : '');
+    if (Array.isArray(n.content)) {
+      if (d >= 6) return s + ' > …';
+      const partes = []; let ant = null, q = 0;
+      const solta = () => { if (ant != null) partes.push((q > 1 ? `${q}× ` : '') + ant); };
+      for (const c of n.content.slice(0, 60)) { const f = noh(c, d + 1) || forma(c, 1); if (f === ant) q++; else { solta(); ant = f; q = 1; } }
+      solta(); if (n.content.length > 60) partes.push(`… (+${n.content.length - 60})`);
+      s += ' > ' + (partes.length > 1 ? '(' + partes.join(' + ') + ')' : partes.join(''));
+    } else if (n.content != null) s += ' > ' + forma(n.content, 1);
+    return s;
+  };
+  const srvAnota = (dir, via, sig, curto) => {
+    const k = `${dir} ${via}: ${curto || sig}`.slice(0, 260);
     if (k in srv.contagem || Object.keys(srv.contagem).length < 400) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
-    const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 300) };
-    srv.ultimos.unshift(item); if (srv.ultimos.length > 300) srv.ultimos.length = 300;
+    const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 2500) };
+    srv.ultimos.unshift(item); if (srv.ultimos.length > 250) srv.ultimos.length = 250;
     return item;
   };
   const srvEmbrulha = (obj, k, rotulo, dir) => {
@@ -299,12 +326,12 @@
     const w = function (...a) {
       if (new.target) return Reflect.construct(orig, a, new.target);
       let item = null, t0 = 0;
-      try { item = srvAnota(dir, rotulo, a.map((x) => noh(x)).find(Boolean) || '(' + a.map((x) => forma(x)).join(', ') + ')'); t0 = performance.now(); } catch { item = null; }
+      try { const semNo = '(' + a.map((x) => forma(x)).join(', ') + ')'; item = srvAnota(dir, rotulo, a.map((x) => noh(x)).find(Boolean) || semNo, a.map((x) => nohCurto(x)).find(Boolean) || semNo); t0 = performance.now(); } catch { item = null; }
       const r = orig.apply(this, a);
       try {
-        if (item && r && typeof r.then === 'function') r.then((v) => { try { item.ms = Math.round(performance.now() - t0); item.volta = (noh(v) || forma(v)).slice(0, 300); } catch { /* só anotação */ } },
+        if (item && r && typeof r.then === 'function') r.then((v) => { try { item.ms = Math.round(performance.now() - t0); item.volta = (noh(v) || forma(v)).slice(0, 2500); } catch { /* só anotação */ } },
           (e) => { try { item.ms = Math.round(performance.now() - t0); item.volta = 'erro: ' + limpo(e?.message || e); } catch { /* só anotação */ } });
-        else if (item && r !== undefined) item.volta = (noh(r) || forma(r)).slice(0, 300);
+        else if (item && r !== undefined) item.volta = (noh(r) || forma(r)).slice(0, 2500);
       } catch { /* só anotação */ }
       return r;
     };

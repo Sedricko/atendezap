@@ -5592,7 +5592,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
             S.sondaServidor = e.target.checked; await save('sondaServidor');
             try { const r = await call('sondaServidor', S.sondaServidor); toast(S.sondaServidor ? (r.ligada ? `Sonda do servidor ligada (${r.ganchos.length} pontos de escuta). Use o WhatsApp normalmente e depois gere o pacote.` : 'Não achei as funções de comunicação nesta versão do WhatsApp: o pacote vai mostrar o que existe.') : 'Sonda do servidor desligada.', 8000); }
             catch (err) { toast('Não consegui mudar a sonda: ' + err.message); }
-            renderPanel(); } }), 'Sonda do servidor: anotar o que o WhatsApp Web pede ao servidor e o que volta (só a forma: nomes e tipos, sem mensagens, contatos ou números)'),
+            renderPanel(); } }), 'Sonda do servidor: anotar tudo o que o WhatsApp Web pede ao servidor e o que volta, completo (telefones e ids viram apelidos; nomes e mensagens não saem)'),
           h('div', { class: 'center' },
             h('button', { class: 'gbtn sm', title: 'UM arquivo .zip com relatório, mapa do WhatsApp (e o que mudou), estrutura da tela, ambiente, erros, chamadas e envios à IA. Sem mensagens, contatos, convite nem chave: é o que enviar ao Claude', onclick: () => pacoteDiagnostico(res) }, 'Gerar pacote de diagnóstico (.zip)'),
             h('button', { class: 'gbtn out sm', title: 'Manda AGORA o pacote completo para a planilha do administrador (aba Pacotes). Também vai sozinho de hora em hora.', onclick: (e) => comEspera(e.currentTarget, 'Enviando…', () => pacoteParaPlanilha(true)) }, 'Enviar pacote para a planilha'),
