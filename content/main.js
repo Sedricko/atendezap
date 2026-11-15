@@ -5592,9 +5592,9 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
           h('button', { class: 'gbtn sm', title: 'A IA lê o resumo técnico e explica em português o que está errado e o que fazer', disabled: ia.diag?.carregando, onclick: () => iaDiagnostico(res) }, '✨ Explicar com IA')),
         acessoOculto('diagAvancado') ? null : h('details', { class: 'tec maisdiag', open: !!view.diagMais, ontoggle: (e) => { view.diagMais = e.target.open; } },
           h('summary', null, 'Avançado: arquivos para suporte (enviar ao Claude)'),
-          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.sondaServidor === true, onchange: async (e) => {
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: S.sondaServidor !== false, onchange: async (e) => {
             S.sondaServidor = e.target.checked; await save('sondaServidor');
-            try { const r = await call('sondaServidor', S.sondaServidor); toast(S.sondaServidor ? (r.ligada ? `Sonda do servidor ligada (${r.ganchos.length} pontos de escuta). Use o WhatsApp normalmente e depois gere o pacote.` : 'Não achei as funções de comunicação nesta versão do WhatsApp: o pacote vai mostrar o que existe.') : 'Sonda do servidor desligada.', 8000); }
+            try { const r = await call('sondaServidor', S.sondaServidor !== false); toast(S.sondaServidor ? (r.ligada ? `Sonda do servidor ligada (${r.ganchos.length} pontos de escuta). Use o WhatsApp normalmente e depois gere o pacote.` : 'Não achei as funções de comunicação nesta versão do WhatsApp: o pacote vai mostrar o que existe.') : 'Sonda do servidor desligada.', 8000); }
             catch (err) { toast('Não consegui mudar a sonda: ' + err.message); }
             renderPanel(); } }), 'Sonda do servidor: anotar tudo o que o WhatsApp Web pede ao servidor e o que volta, completo (telefones e ids viram apelidos; nomes e mensagens não saem)'),
           h('div', { class: 'center' },

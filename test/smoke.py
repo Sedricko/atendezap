@@ -274,6 +274,9 @@ async def main():
           window.__fakeCom = { WAComms: { comms: () => comms }, WAWebCommsHandleLoggedInStanza: { handleStanza: () => true } };
           WPP.loader.loadModule = (id) => window.__fakeCom[id] || lm(id); }""")
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(200)
+        srv_padrao = await page.locator('#az-panel label.chk', has_text='Sonda do servidor').locator('input').is_checked()   # v1.56.4: já vem ligada
+        await page.locator('#az-panel label.chk', has_text='Sonda do servidor').locator('input').uncheck(); await page.wait_for_timeout(900)
+        await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(200)
         await page.locator('#az-panel label.chk', has_text='Sonda do servidor').locator('input').check(); await page.wait_for_timeout(1200)
         srv_toast = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map((t) => t.innerText).join(' | ')")
         srv_ret = await page.evaluate("""async () => { const c = window.__fakeCom.WAComms.comms();
@@ -291,7 +294,7 @@ async def main():
         res['dg_pacote'] = {'arquivos': nomes_z, 'abre': zip_pac.testzip() is None, 'json_ok': sorted(pj) == ['ambiente.json', 'atividade.json', 'erros.json', 'estrutura.json', 'ia.json', 'mapa.json', 'ponte.json'], 'sem_dado_pessoal': pii == [], 'leiame': 'NÃO leva mensagens, nomes de contatos, telefones' in conteudo_z['LEIAME.txt'] and 'mapa.json:' in conteudo_z['LEIAME.txt'],
                             'ponte': len(pj['ponte.json']) > 0 and all(set(e) == {'metodo', 'n', 'erros', 'mediaMs', 'maxMs'} for e in pj['ponte.json']), 'mudancas': 'contagem' in pj['mapa.json']['mudancas'] and pj['mapa.json']['mudancas']['de'] == pj['mapa.json']['mudancas']['para'], 'ia': set(pj['ia.json']) == {'envios', 'comErro', 'porRotulo'}, 'relatorio': '<html' in conteudo_z['relatorio.html'].lower()}
         sv = pj['mapa.json']['mapa'].get('servidor') or {}; svtxt = json.dumps(sv, ensure_ascii=False)
-        res['sonda_servidor'] = {'ligou': 'Sonda do servidor ligada' in srv_toast and sv.get('ligada') is True, 'ganchos': sorted(sv.get('ganchos') or []), 'nao_muda_o_retorno': srv_ret == ['result', True, 'string'],
+        res['sonda_servidor'] = {'ligada_por_padrao': srv_padrao, 'ligou': 'Sonda do servidor ligada' in srv_toast and sv.get('ligada') is True, 'ganchos': sorted(sv.get('ganchos') or []), 'nao_muda_o_retorno': srv_ret == ['result', True, 'string'],
                                  'pedido': any(u.get('d') == '→' and __import__('re').fullmatch(r'iq\[xmlns=status, type=set, to=#[0-9a-f]{4}@s\.whatsapp\.net, id=#[0-9a-f]{4}\] > 2× revoke', u.get('pede') or '') and __import__('re').fullmatch(r'iq\[type=result, id=#[0-9a-f]{4}\]', u.get('volta') or '') for u in sv.get('ultimos') or []),
                                  'chegada': any(u.get('d') == '←' and __import__('re').fullmatch(r'message\[from=#[0-9a-f]{4}@s\.whatsapp\.net, type=text, notify=texto\(11\)\] > enc\[type=msg\] > bytes\(40\)', u.get('pede') or '') for u in sv.get('chegadas') or []),
                                  'contagem_curta': any('message[type=text, outros: from notify]' in c for c in sv.get('contagem') or []),
@@ -2005,7 +2008,7 @@ async def main():
             'rb_sug_manual_tudo': lambda v: v == 2,
             'equipe_sem_conversa': lambda v: v['pede_conversa'] and v['sem_erro'] and v['colegas_visiveis'],   # v1.52.5
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
-            'sonda_servidor': lambda v: v == {'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'desligou': True},   # v1.56.0
+            'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'desligou': True},   # v1.56.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1

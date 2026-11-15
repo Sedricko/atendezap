@@ -254,7 +254,7 @@
   const ehVisuUnica = async (id) => { try { const m = await WPP.chat.getMessageById(id); return !!(m && (m.isViewOnce === true || m.viewOnce === true)); } catch { return false; } };
   // ===== v1.56.0 — SONDA DO SERVIDOR (Johon: "como vamos mapear e resolver sem conhecer o servidor, suas solicitações e respostas?") =====
   // O tráfego com o servidor é cifrado na rede, mas DENTRO da página o WhatsApp monta e lê os pedidos já abertos (nós com tag, atributos e filhos).
-  // Com a sonda ligada (opção em Diagnóstico › Avançado; desligada por padrão), embrulhamos as funções de comunicação do próprio WhatsApp e anotamos,
+  // Com a sonda ligada (opção em Diagnóstico › Avançado; LIGADA por padrão desde a v1.56.4), embrulhamos as funções de comunicação do próprio WhatsApp e anotamos,
   // para cada pedido e cada chegada: a FORMA (tag, tipo, nomes dos atributos, tags dos filhos), o tempo e a forma da resposta. NUNCA o conteúdo:
   // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
   // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
@@ -351,7 +351,7 @@
   };
   const RX_COM = /send|cast|iq|stanza|handle|ack|query|ping/i;
   const srvInstala = () => {
-    if (srv.ligada || !ls.get(SRV)) return srv.ligada;
+    if (srv.ligada || ls.get(SRV) === '0') return srv.ligada;   // v1.56.4 (Johon): já vem LIGADA; só '0' (desmarcada no painel) desliga
     srv.ganchos = []; srv.falhas = [];
     for (const id of MODS_COM) {
       const m = loadMod(id); if (!m || typeof m !== 'object') { srv.falhas.push(id + ' (módulo não existe nesta versão)'); continue; }
@@ -367,7 +367,7 @@
     return srv.ligada;
   };
   const srvTira = () => { for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
-  const srvEstado = () => ({ pedida: !!ls.get(SRV), ligada: srv.ligada, ganchos: srv.ganchos, falhas: srv.falhas.slice(0, 20),
+  const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: srv.ganchos, falhas: srv.falhas.slice(0, 20),
     contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas });
   // Para o mapa (sem ligar nada): o que os módulos de comunicação exportam nesta versão — nome, nº de argumentos e o começo do código.
   const comunicacao = () => { const o = {}; for (const id of MODS_COM) { const m = loadMod(id); if (!m || typeof m !== 'object') { o[id] = null; continue; }
@@ -377,7 +377,7 @@
 
   const api = {
     // Liga/desliga a sonda do servidor (fica guardado neste navegador; ligada, entra sozinha a cada abertura do WhatsApp)
-    sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.del(SRV); srvTira(); } return srvEstado(); },
+    sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.set(SRV, '0'); srvTira(); } return srvEstado(); },
     ready: () => isReady(),
     auditoria: () => ({ externas, recusadas, ultimas: auditoria.slice(-30) }),
     // Quem é este contato? (salvo na agenda? quais etiquetas?) Decide se o robô atende.
