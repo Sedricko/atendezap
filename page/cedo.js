@@ -89,7 +89,7 @@
     const W = window[nome]; if (typeof W !== 'function') continue;
     const Az = function (url, op) {
       const w = op === undefined ? new W(url) : new W(url, op);
-      try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 1000); marco(`processo paralelo criado (${nome}: ${reg.de.split('?')[0]})`);
+      try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 1000); marco(`processo paralelo criado (${nome}: ${reg.de.split('?')[0].split('/').slice(1, 3).join('/') || reg.de.slice(0, 30)})`);   // curto: o caminho inteiro passava de 40 letras e virava "segredo(60)"
         const alvo = w.port || w, manda = alvo.postMessage; alvo.postMessage = function () { reg.enviou++; return manda.apply(this, arguments); };
         alvo.addEventListener('message', () => { reg.recebeu++; }); w.addEventListener('error', (e) => { reg.erro = limpa(e?.message, 120); }); } catch { /* só anotação */ }
       return w;

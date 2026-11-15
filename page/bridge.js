@@ -351,7 +351,9 @@
     // v1.58.3: de ONDE saiu o pedido. A pilha de chamadas diz se quem pediu foi um arquivo da extensão (a ponte, ou a biblioteca wa-js que vem nela)
     // ou o próprio WhatsApp. Foi assim que apareceu (pacote de 15/11) que a wa-js pedia a "presença" de TODAS as conversas a cada abertura.
     const fundo = [...emCurso.keys()].filter((m) => PASSIVAS.has(m)).slice(0, 3).join(' + '); if (fundo) item.fundo = fundo;
-    if (dir === '→') { let de = 'WhatsApp'; try { const m = String(new Error().stack || '').split('\n').slice(3).join('\n').match(/chrome-extension:\/\/[^/]+\/([^:)\s]+)/); if (m) de = m[1]; } catch { de = '?'; }
+    if (dir === '→') { let de = 'WhatsApp'; try { const arqs = [...String(new Error().stack || '').split('\n').slice(3).join('\n').matchAll(/chrome-extension:\/\/[^/]+\/([^:)\s]+)/g)].map((x) => x[1]);
+        // a biblioteca na pilha = foi ela (ou a ponte por meio dela). Só a ponte na pilha pode ser o nosso próprio embrulho de outra camada: vale se há uma função nossa rodando.
+        de = arqs.find((a) => a !== 'page/bridge.js') || (arqs.length && acao ? 'page/bridge.js' : 'WhatsApp'); } catch { de = '?'; }
       item.origem = de; srv.porOrigem[de] = (srv.porOrigem[de] || 0) + 1; }
     // v1.56.3: apagar um status traz milhares de recibos de entrega e eles tomavam o registro inteiro (250 linhas = 18 s). Agora:
     // os PEDIDOS (→) ficam todos numa lista própria; das CHEGADAS (←), só as 5 primeiras de cada formato viram linha (o resto só conta);
