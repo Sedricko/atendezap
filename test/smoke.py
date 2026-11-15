@@ -293,7 +293,7 @@ async def main():
         sv = pj['mapa.json']['mapa'].get('servidor') or {}; svtxt = json.dumps(sv, ensure_ascii=False)
         res['sonda_servidor'] = {'ligou': 'Sonda do servidor ligada' in srv_toast and sv.get('ligada') is True, 'ganchos': sorted(sv.get('ganchos') or []), 'nao_muda_o_retorno': srv_ret == ['result', True, 'string'],
                                  'pedido': any(u.get('d') == '→' and __import__('re').fullmatch(r'iq\[xmlns=status, type=set, to=#[0-9a-f]{4}@s\.whatsapp\.net, id=#[0-9a-f]{4}\] > 2× revoke', u.get('pede') or '') and __import__('re').fullmatch(r'iq\[type=result, id=#[0-9a-f]{4}\]', u.get('volta') or '') for u in sv.get('ultimos') or []),
-                                 'chegada': any(u.get('d') == '←' and __import__('re').fullmatch(r'message\[from=#[0-9a-f]{4}@s\.whatsapp\.net, type=text, notify=texto\(11\)\] > enc\[type=msg\] > bytes\(40\)', u.get('pede') or '') for u in sv.get('ultimos') or []),
+                                 'chegada': any(u.get('d') == '←' and __import__('re').fullmatch(r'message\[from=#[0-9a-f]{4}@s\.whatsapp\.net, type=text, notify=texto\(11\)\] > enc\[type=msg\] > bytes\(40\)', u.get('pede') or '') for u in sv.get('chegadas') or []),
                                  'contagem_curta': any('message[type=text, outros: from notify]' in c for c in sv.get('contagem') or []),
                                  'sem_numero': '5511' not in svtxt and '987654' not in svtxt and 'Maria' not in svtxt, 'comunicacao': 'WAComms.comms()' in (pj['mapa.json']['mapa'].get('comunicacao') or {}),
                                  'atividade_com_forma': any(x.get('pede') or x.get('volta') for x in pj['atividade.json'])}

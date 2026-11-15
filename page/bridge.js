@@ -259,7 +259,7 @@
   // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
   // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
   const SRV = 'az-sonda-servidor';
-  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], orig: [] };
+  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [] };   // ultimos = pedidos (→); chegadas = o que veio (←)
   const MODS_COM = ['WAComms', 'WADeprecatedSendIq', 'WAWebDeprecatedSendIqMainThread', 'WAWebCommsHandleLoggedInStanza', 'WAWebCommsHandleStanzaUtils', 'WAWebCommsHandleMessagingStanza', 'WAWebCommsProcessAck', 'WAParseIqResponse'];
   const ATR_VALOR = new Set(['xmlns', 'type', 'category', 'code', 'class', 'text', 'edit', 'mediatype', 'reason', 'error', 'action', 'context']);
   const limpo = (v) => String(v).replace(/\d{6,}/g, '#').slice(0, 30);
@@ -291,11 +291,13 @@
   // número dá sempre o mesmo apelido nesta sessão, e o final @grupo/@lid/@c.us fica); nome de contato/grupo vira texto(n); a hora (t) vira HH:MM:SS;
   // conteúdo binário (a mensagem cifrada) vira bytes(n) e texto solto vira texto(n). Assim dá para seguir quem falou com quem e o que o servidor respondeu.
   const ATR_NOME = new Set(['notify', 'subject', 'name', 'verified_name', 'pushname', 'vname', 'display_name', 'short', 'description', 'body', 'title', 'text_status']);
+  const ATR_SEGREDO = new Set(['auth', 'ip_token', 'token', 'hash', 'key', 'signature', 'password', 'pin', 'secret', 'cookie']);
   const apelidoDe = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return '#' + ((x >>> 0) % 65536).toString(16).padStart(4, '0'); };
   const valor = (k, v) => {
     if (v != null && typeof v === 'object') v = v._serialized || (typeof v.toString === 'function' && v.toString !== Object.prototype.toString ? v.toString() : forma(v));
     const s = String(v);
     if (ATR_NOME.has(k)) return `texto(${s.length})`;
+    if (ATR_SEGREDO.has(k) || (s.length > 40 && !/\s/.test(s))) return `segredo(${s.length})`;   // credenciais (ex.: auth do envio de mídia) e valores longos nunca saem
     if (k === 't' && /^\d{10}$/.test(s)) return new Date(+s * 1000).toLocaleTimeString('pt-BR');
     return s.replace(/[A-Za-z0-9]*\d{5,}[A-Za-z0-9]*/g, (m) => apelidoDe(m)).slice(0, 90);
   };
@@ -317,7 +319,13 @@
     const k = `${dir} ${via}: ${curto || sig}`.slice(0, 260);
     if (k in srv.contagem || Object.keys(srv.contagem).length < 400) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
     const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 2500) };
-    srv.ultimos.unshift(item); if (srv.ultimos.length > 250) srv.ultimos.length = 250;
+    // v1.56.3: apagar um status traz milhares de recibos de entrega e eles tomavam o registro inteiro (250 linhas = 18 s). Agora:
+    // os PEDIDOS (→) ficam todos numa lista própria; das CHEGADAS (←), só as 5 primeiras de cada formato viram linha (o resto só conta);
+    // e a mesma coisa vista em duas camadas do WhatsApp no mesmo instante vira uma linha só.
+    const fila = dir === '→' ? srv.ultimos : srv.chegadas, ant = fila[0];
+    if (ant && ant.pede === item.pede && Date.now() - (ant.ts || 0) < 80) { ant.via += ' + ' + via; return ant; }
+    if (dir === '←' && srv.contagem[k] > 5) return item;
+    item.ts = Date.now(); fila.unshift(item); if (fila.length > 250) fila.length = 250;
     return item;
   };
   const srvEmbrulha = (obj, k, rotulo, dir) => {
@@ -360,7 +368,7 @@
   };
   const srvTira = () => { for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
   const srvEstado = () => ({ pedida: !!ls.get(SRV), ligada: srv.ligada, ganchos: srv.ganchos, falhas: srv.falhas.slice(0, 20),
-    contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos });
+    contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas });
   // Para o mapa (sem ligar nada): o que os módulos de comunicação exportam nesta versão — nome, nº de argumentos e o começo do código.
   const comunicacao = () => { const o = {}; for (const id of MODS_COM) { const m = loadMod(id); if (!m || typeof m !== 'object') { o[id] = null; continue; }
     o[id] = Object.fromEntries(Object.keys(m).slice(0, 30).map((k) => [k, typeof m[k] === 'function' ? 'fn/' + m[k].length + ' ' + String(m[k].__azOrig || m[k]).replace(/\s+/g, ' ').slice(0, 220) : typeof m[k]]));
@@ -512,6 +520,14 @@
         let aceito = null;
         try { aceito = revogouMesmo(await mt.fn(msg)); } catch (e) { erros.push(`${mt.nome}: ${e?.message || e}`); continue; }
         if (aceito === false) { erros.push(`${mt.nome}: o servidor do WhatsApp recusou o pedido de apagar`); continue; }
+        // v1.56.3 (pacote de 14/11 22:33, com a sonda): o servidor confirma em ~1 s (ack class=status, edit=7), mas cada apagar levava 7 a 14 s esperando
+        // "será que volta?". Com a confirmação do servidor não precisa: espera a lista local soltar (até 5 s) e, se não soltar, tira da memória.
+        if (aceito === true) {
+          if (!(await confere())) { try { mine.msgs.remove(lista().find((x) => x.id._serialized === id)); } catch { /* fica marcado como confirmado: a lista do painel deixa fora */ } }
+          try { localStorage.setItem(VIA, mt.nome); } catch { /* sem storage */ }
+          marcarApagado(id, true);
+          return mt.nome;
+        }
         if (await sumiuMesmo()) {
           try { localStorage.setItem(VIA, mt.nome); } catch { /* sem storage */ }
           marcarApagado(id, aceito);
