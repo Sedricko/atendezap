@@ -278,7 +278,8 @@
   const nohCurto = (n, d = 0) => {
     if (!n || typeof n !== 'object' || typeof n.tag !== 'string') return null;
     const at = n.attrs && typeof n.attrs === 'object' ? Object.keys(n.attrs) : [];
-    const com = at.filter((k) => ATR_VALOR.has(k)).map((k) => `${k}=${limpo(n.attrs[k])}`), sem = at.filter((k) => !ATR_VALOR.has(k)).map(limpo);
+    const claro = (k) => ATR_VALOR.has(k) && (k !== 'text' || n.tag === 'error');   // v1.58.5: "text" só sai em claro no nó de erro (é a fala do servidor); em text_status é o recado do contato
+    const com = at.filter(claro).map((k) => `${k}=${limpo(n.attrs[k])}`), sem = at.filter((k) => !claro(k)).map(limpo);
     let s = limpo(n.tag) + (at.length ? '[' + com.concat(sem.length ? ['outros: ' + sem.slice(0, 6).join(' ')] : []).join(', ') + ']' : '');
     if (Array.isArray(n.content) && d < 2) {
       const cont = new Map(); for (const c of n.content.slice(0, 40)) { const f = nohCurto(c, d + 1) || forma(c, 1); cont.set(f, (cont.get(f) || 0) + 1); }
@@ -293,10 +294,10 @@
   const ATR_NOME = new Set(['notify', 'subject', 'name', 'verified_name', 'pushname', 'vname', 'display_name', 'short', 'description', 'body', 'title', 'text_status']);
   const ATR_SEGREDO = new Set(['auth', 'ip_token', 'token', 'hash', 'key', 'signature', 'password', 'pin', 'secret', 'cookie']);
   const apelidoDe = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return '#' + ((x >>> 0) % 65536).toString(16).padStart(4, '0'); };
-  const valor = (k, v) => {
+  const valor = (k, v, tag) => {
     if (v != null && typeof v === 'object') v = v._serialized || (typeof v.toString === 'function' && v.toString !== Object.prototype.toString ? v.toString() : forma(v));
     const s = String(v);
-    if (ATR_NOME.has(k)) return `texto(${s.length})`;
+    if (ATR_NOME.has(k) || (k === 'text' && tag !== 'error')) return `texto(${s.length})`;
     if (ATR_SEGREDO.has(k) || (s.length > 40 && !/\s/.test(s))) return `segredo(${s.length})`;   // credenciais (ex.: auth do envio de mídia) e valores longos nunca saem
     if (k === 't' && /^\d{10}$/.test(s)) return new Date(+s * 1000).toLocaleTimeString('pt-BR');
     return s.replace(/[A-Za-z0-9]*\d{5,}[A-Za-z0-9]*/g, (m) => apelidoDe(m)).slice(0, 90);
@@ -304,7 +305,7 @@
   const noh = (n, d = 0) => {
     if (!n || typeof n !== 'object' || typeof n.tag !== 'string') return null;
     const at = n.attrs && typeof n.attrs === 'object' ? Object.keys(n.attrs) : [];
-    let s = limpo(n.tag) + (at.length ? '[' + at.slice(0, 24).map((k) => `${limpo(k)}=${valor(k, n.attrs[k])}`).join(', ') + ']' : '');
+    let s = limpo(n.tag) + (at.length ? '[' + at.slice(0, 24).map((k) => `${limpo(k)}=${valor(k, n.attrs[k], n.tag)}`).join(', ') + ']' : '');
     if (Array.isArray(n.content)) {
       if (d >= 6) return s + ' > …';
       const partes = []; let ant = null, q = 0;
