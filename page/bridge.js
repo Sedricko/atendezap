@@ -259,7 +259,7 @@
   // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
   // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
   const SRV = 'az-sonda-servidor';
-  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [] };   // ultimos = pedidos (→); chegadas = o que veio (←)
+  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, http: [], rede: null };   // ultimos = pedidos (→); chegadas = o que veio (←)
   const MODS_COM = ['WAComms', 'WADeprecatedSendIq', 'WAWebDeprecatedSendIqMainThread', 'WAWebCommsHandleLoggedInStanza', 'WAWebCommsHandleStanzaUtils', 'WAWebCommsHandleMessagingStanza', 'WAWebCommsProcessAck', 'WAParseIqResponse'];
   const ATR_VALOR = new Set(['xmlns', 'type', 'category', 'code', 'class', 'text', 'edit', 'mediatype', 'reason', 'error', 'action', 'context']);
   const limpo = (v) => String(v).replace(/\d{6,}/g, '#').slice(0, 30);
@@ -315,15 +315,41 @@
     } else if (n.content != null) s += ' > ' + forma(n.content, 1);
     return s;
   };
+  // v1.57.0 (Johon: "para encontrarmos os erros nas funções, ver como o servidor trata as funções, análise de limites e bloqueios"):
+  // (1) cada pedido ao servidor leva o nome da FUNÇÃO da extensão que estava rodando (emCurso); (2) tudo o que o servidor responde como erro,
+  // recusa, limite ou bloqueio vai para uma lista própria (erros), contada por função + código; (3) resumo por função (porAcao);
+  // (4) os pedidos de internet da página (envio/baixa de mídia etc.) com o código de resposta (http).
+  const emCurso = new Map();
+  // Funções que rodam sozinhas o tempo todo (ler a tela, fixadas…): não "assinam" o tráfego, senão tudo pareceria delas.
+  const PASSIVAS = new Set(['applyPins', 'marcarLinhas', 'gruposSo', 'diag', 'probe', 'mapa', 'inventario', 'monitorLer', 'referencias', 'ligacaoAtivo', 'recuperarAtivo', 'atendAtivo', 'aguardando',
+    'ocultar', 'arquivadasFora', 'myStatus', 'ready', 'chatInfo', 'amostraLinhas', 'labList', 'sondaServidor', 'limitesWA', 'labels']);
+  const acaoAgora = () => [...emCurso.keys()].filter((m) => !PASSIVAS.has(m)).slice(0, 3).join(' + ');
+  const RX_ERRO = /type=error|\berror\[|[\[ ,]error=|stream:error|\bfailure\b|code=[45]\d\d|^erro:|overlimit|forbidden|not-authorized|not-acceptable|not-allowed|item-not-found|locked|blocklist|\bban|capp|restrict|timelock|bad-request|service-unavailable|resource-limit|conflict|gone\b/i;
+  const contaAcao = (acao, campo, n = 1) => { const k = acao || '(WhatsApp, sem ação da extensão)'; const x = (srv.porAcao[k] ||= { pedidos: 0, erros: 0, ms: 0, codigos: {} }); x[campo] += n; return x; };
+  // O que o servidor disse de errado: guarda o pedido, a resposta inteira e a função; conta por função + código/texto.
+  const srvErro = (item, texto) => {
+    try {
+      if (!RX_ERRO.test(texto)) return;
+      const cod = (texto.match(/code=(\d{3})/) || [])[1] || '', txt = (texto.match(/text=([^,\]]+)/) || [])[1] || (texto.match(/^erro: (.{0,40})/) || [])[1] || '', ns = (item.pede.match(/xmlns=([^,\]]+)/) || [])[1] || item.pede.split(/[\[ ]/)[0];
+      const rot = [cod, txt].filter(Boolean).join(' ') || 'erro';
+      const k = `${item.acao || '(sem ação)'} · ${ns} · ${rot}`.slice(0, 160);
+      if (k in srv.errosConta || Object.keys(srv.errosConta).length < 300) srv.errosConta[k] = (srv.errosConta[k] || 0) + 1;
+      const x = contaAcao(item.acao, 'erros'); x.codigos[rot] = (x.codigos[rot] || 0) + 1;
+      if (srv.errosConta[k] > 10) return;   // o mesmo erro repetido: só conta
+      srv.erros.unshift({ t: item.t, d: item.d, via: item.via, acao: item.acao || '', ms: item.ms, pede: item.pede.slice(0, 600), disse: texto.slice(0, 1200) }); if (srv.erros.length > 300) srv.erros.length = 300;
+    } catch { /* só anotação */ }
+  };
   const srvAnota = (dir, via, sig, curto) => {
     const k = `${dir} ${via}: ${curto || sig}`.slice(0, 260);
     if (k in srv.contagem || Object.keys(srv.contagem).length < 400) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
     const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 2500) };
+    const acao = acaoAgora(); if (acao) item.acao = acao;
     // v1.56.3: apagar um status traz milhares de recibos de entrega e eles tomavam o registro inteiro (250 linhas = 18 s). Agora:
     // os PEDIDOS (→) ficam todos numa lista própria; das CHEGADAS (←), só as 5 primeiras de cada formato viram linha (o resto só conta);
     // e a mesma coisa vista em duas camadas do WhatsApp no mesmo instante vira uma linha só.
     const fila = dir === '→' ? srv.ultimos : srv.chegadas, ant = fila[0];
     if (ant && ant.pede === item.pede && Date.now() - (ant.ts || 0) < 80) { ant.via += ' + ' + via; return ant; }
+    if (dir === '→') contaAcao(acao, 'pedidos'); else srvErro(item, item.pede);   // o que CHEGA já é a fala do servidor
     if (dir === '←' && srv.contagem[k] > 5) return item;
     item.ts = Date.now(); fila.unshift(item); if (fila.length > 250) fila.length = 250;
     return item;
@@ -337,9 +363,9 @@
       try { const semNo = '(' + a.map((x) => forma(x)).join(', ') + ')'; item = srvAnota(dir, rotulo, a.map((x) => noh(x)).find(Boolean) || semNo, a.map((x) => nohCurto(x)).find(Boolean) || semNo); t0 = performance.now(); } catch { item = null; }
       const r = orig.apply(this, a);
       try {
-        if (item && r && typeof r.then === 'function') r.then((v) => { try { item.ms = Math.round(performance.now() - t0); item.volta = (noh(v) || forma(v)).slice(0, 2500); } catch { /* só anotação */ } },
-          (e) => { try { item.ms = Math.round(performance.now() - t0); item.volta = 'erro: ' + limpo(e?.message || e); } catch { /* só anotação */ } });
-        else if (item && r !== undefined) item.volta = (noh(r) || forma(r)).slice(0, 2500);
+        if (item && r && typeof r.then === 'function') r.then((v) => { try { item.ms = Math.round(performance.now() - t0); item.volta = (noh(v) || forma(v)).slice(0, 2500); if (dir === '→') { contaAcao(item.acao, 'ms', item.ms); srvErro(item, item.volta); } } catch { /* só anotação */ } },
+          (e) => { try { item.ms = Math.round(performance.now() - t0); item.volta = 'erro: ' + limpo(e?.message || e); srvErro(item, item.volta); } catch { /* só anotação */ } });
+        else if (item && r !== undefined) { item.volta = (noh(r) || forma(r)).slice(0, 2500); if (dir === '→') srvErro(item, item.volta); }
       } catch { /* só anotação */ }
       return r;
     };
@@ -349,6 +375,33 @@
       if (obj[k] === w) { srv.orig.push([obj, k, orig, dono]); srv.ganchos.push(rotulo); } else srv.falhas.push(rotulo + ' (não aceita troca)');
     } catch (e) { srv.falhas.push(rotulo + ': ' + limpo(e?.message || e)); }
   };
+  // Pedidos de internet da página (fora do canal cifrado): envio e baixa de mídia, fotos de perfil… Só método, servidor, caminho (trechos longos viram #),
+  // NOMES dos parâmetros (nunca os valores: ali vão as chaves de acesso), código da resposta, tempo e tamanho.
+  const urlLimpa = (u) => { try { const x = new URL(String(u), location.href); const cam = x.pathname.split('/').map((p) => (p.length > 16 || /\d{5,}/.test(p) ? '#' : p)).join('/').slice(0, 120);
+    const qs = [...new Set([...x.searchParams.keys()])].slice(0, 10).map(limpo); return x.host + cam + (qs.length ? '?{' + qs.join(', ') + '}' : ''); } catch { return 'endereço'; } };
+  const httpAnota = (via, metodo, url, status, ms, tam) => {
+    try {
+      const item = { t: new Date().toLocaleTimeString('pt-BR'), d: '⇄', via, pede: `${String(metodo || 'GET').toUpperCase()} ${urlLimpa(url)}`, ms: Math.round(ms), volta: `${status}${tam ? ' · ' + tam + ' bytes' : ''}` };
+      const acao = acaoAgora(); if (acao) item.acao = acao;
+      srv.http.unshift(item); if (srv.http.length > 200) srv.http.length = 200;
+      if (!(status >= 200 && status < 400)) srvErro(item, `erro: http ${status}`);
+    } catch { /* só anotação */ }
+  };
+  const redeInstala = () => {
+    if (srv.rede) return;
+    const of = window.fetch, XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
+    const f = function (input, init) {
+      const t0 = performance.now(), p = of.apply(this, arguments);
+      try { const url = typeof input === 'string' ? input : input?.url, met = init?.method || input?.method;
+        p.then((r) => httpAnota('fetch', met, url, r.status, performance.now() - t0, r.headers?.get?.('content-length') || ''), (e) => httpAnota('fetch', met, url, 'falhou: ' + limpo(e?.message || e), performance.now() - t0, '')); } catch { /* só anotação */ }
+      return p;
+    };
+    const xo = function (met, url) { try { this.__azRede = { met, url }; } catch { /* só anotação */ } return XO.apply(this, arguments); };
+    const xs = function () { try { const i = this.__azRede, t0 = performance.now(); if (i) this.addEventListener('loadend', () => httpAnota('xhr', i.met, i.url, this.status || 'falhou', performance.now() - t0, this.getResponseHeader?.('content-length') || '')); } catch { /* só anotação */ } return XS.apply(this, arguments); };
+    window.fetch = f; XMLHttpRequest.prototype.open = xo; XMLHttpRequest.prototype.send = xs;
+    srv.rede = { of, XO, XS, f, xo, xs }; srv.ganchos.push('rede.fetch', 'rede.xhr');
+  };
+  const redeTira = () => { const r = srv.rede; if (!r) return; if (window.fetch === r.f) window.fetch = r.of; if (XMLHttpRequest.prototype.open === r.xo) XMLHttpRequest.prototype.open = r.XO; if (XMLHttpRequest.prototype.send === r.xs) XMLHttpRequest.prototype.send = r.XS; srv.rede = null; };
   const RX_COM = /send|cast|iq|stanza|handle|ack|query|ping/i;
   const srvInstala = () => {
     if (srv.ligada || ls.get(SRV) === '0') return srv.ligada;   // v1.56.4 (Johon): já vem LIGADA; só '0' (desmarcada no painel) desliga
@@ -363,12 +416,15 @@
         else srv.falhas.push('comms() ainda não disponível');
       }
     }
+    try { redeInstala(); } catch (e) { srv.falhas.push('rede: ' + limpo(e?.message || e)); }
     srv.ligada = srv.ganchos.length > 0;
     return srv.ligada;
   };
-  const srvTira = () => { for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
+  const srvTira = () => { try { redeTira(); } catch { /* fica até recarregar */ } for (const [obj, k, orig, dono] of srv.orig.splice(0)) { try { if (dono) obj[k] = orig; else delete obj[k]; } catch { /* fica até recarregar */ } } srv.ligada = false; srv.ganchos = []; };
   const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: srv.ganchos, falhas: srv.falhas.slice(0, 20),
-    contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas });
+    contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 200).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
+    erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: srv.http,
+    porAcao: Object.fromEntries(Object.entries(srv.porAcao).map(([k, x]) => [k, { pedidos: x.pedidos, erros: x.erros, mediaMs: x.pedidos ? Math.round(x.ms / x.pedidos) : 0, codigos: x.codigos }])) });
   // Para o mapa (sem ligar nada): o que os módulos de comunicação exportam nesta versão — nome, nº de argumentos e o começo do código.
   const comunicacao = () => { const o = {}; for (const id of MODS_COM) { const m = loadMod(id); if (!m || typeof m !== 'object') { o[id] = null; continue; }
     o[id] = Object.fromEntries(Object.keys(m).slice(0, 30).map((k) => [k, typeof m[k] === 'function' ? 'fn/' + m[k].length + ' ' + String(m[k].__azOrig || m[k]).replace(/\s+/g, ' ').slice(0, 220) : typeof m[k]]));
@@ -1564,13 +1620,15 @@
     let fp = ''; try { fp = (d.args || []).map((x) => forma(x)).join(', ').slice(0, 160); } catch { fp = ''; }
     try {
       const antes = SONDAS.has(d.method) ? new Set(restrLidas().filter((x) => x.carregada).map((x) => x.id)) : null;
+      emCurso.set(d.method, (emCurso.get(d.method) || 0) + 1);
       const result = await fn(...(d.args || []));
       if (antes) for (const x of restrLidas()) if (x.carregada && !antes.has(x.id)) restrNossas.add(x.id);   // carregou durante a nossa leitura
       let fv = ''; try { fv = forma(result).slice(0, 160); } catch { fv = ''; }
       post({ kind: 'res', id: d.id, result, fp, fv });   // fp/fv = a FORMA do que foi pedido e do que voltou (sem conteúdo), para o registro de atividade
     } catch (err) {
+      try { if (!PASSIVAS.has(d.method)) srvErro({ t: new Date().toLocaleTimeString('pt-BR'), d: '✖', via: 'extensão', acao: d.method, pede: `${d.method}(${fp})` }, 'erro: ' + limpo(err?.message || err)); } catch { /* só anotação */ }
       post({ kind: 'res', id: d.id, error: err?.message || String(err), fp });
-    }
+    } finally { const q = (emCurso.get(d.method) || 1) - 1; if (q > 0) emCurso.set(d.method, q); else emCurso.delete(d.method); }
   });
 
   const announce = () => {
