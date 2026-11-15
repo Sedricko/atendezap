@@ -894,7 +894,8 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
 {
   const fsx = require('fs'), pth = require('path'), vmx = require('vm'), G = require('../tools/gerar-wrapalvos.js');
   const lib = fsx.readFileSync(pth.join(__dirname, '../lib/wppconnect-wa.js'), 'utf8'), atual = fsx.readFileSync(pth.join(__dirname, '../lib/wrapalvos.js'), 'utf8');
-  assert.equal(atual, G.gerar(lib), 'lib/wrapalvos.js está desatualizada: rode  node tools/gerar-wrapalvos.js');                                  // a tabela SEMPRE bate com a wa-js empacotada
+  assert.equal(atual, G.gerar(lib), 'lib/wrapalvos.js está desatualizada: rode  node tools/gerar-wrapalvos.js');
+  assert.ok(!lib.includes('ChatStore.map(e=>e.presence.subscribe())'), 'a wa-js voltou a pedir a presença de TODAS as conversas a cada abertura (v1.58.3 tirou): ao trocar a biblioteca, tire de novo');                                  // a tabela SEMPRE bate com a wa-js empacotada
   delete globalThis.AZWRAP; require('../lib/wrapalvos.js'); const W = globalThis.AZWRAP;
   assert.equal(W.ALVOS.length, 44); assert.equal(new Set(W.ALVOS.map((a) => a[2])).size, 34); assert.ok(W.BENIGNOS.every((b) => W.ALVOS.some((a) => a[2] === b)));
   assert.ok(lib.includes('func is not a function'));                                                                                                 // o aviso que tratamos existe mesmo na wa-js

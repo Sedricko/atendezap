@@ -259,7 +259,7 @@
   // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
   // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
   const SRV = 'az-sonda-servidor';
-  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, estranhas: {} };   // ultimos = pedidos (→); chegadas = o que veio (←)
+  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, estranhas: {}, porOrigem: {} };   // ultimos = pedidos (→); chegadas = o que veio (←)
   const MODS_COM = ['WAComms', 'WADeprecatedSendIq', 'WAWebDeprecatedSendIqMainThread', 'WAWebCommsHandleLoggedInStanza', 'WAWebCommsHandleStanzaUtils', 'WAWebCommsHandleMessagingStanza', 'WAWebCommsProcessAck', 'WAParseIqResponse'];
   const ATR_VALOR = new Set(['xmlns', 'type', 'category', 'code', 'class', 'text', 'edit', 'mediatype', 'reason', 'error', 'action', 'context']);
   const limpo = (v) => String(v).replace(/\d{6,}/g, '#').slice(0, 30);
@@ -348,6 +348,11 @@
     if (k in srv.contagem || Object.keys(srv.contagem).length < 1000) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
     const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 2500) };
     const acao = acaoAgora(); if (acao) item.acao = acao;
+    // v1.58.3: de ONDE saiu o pedido. A pilha de chamadas diz se quem pediu foi um arquivo da extensão (a ponte, ou a biblioteca wa-js que vem nela)
+    // ou o próprio WhatsApp. Foi assim que apareceu (pacote de 15/11) que a wa-js pedia a "presença" de TODAS as conversas a cada abertura.
+    const fundo = [...emCurso.keys()].filter((m) => PASSIVAS.has(m)).slice(0, 3).join(' + '); if (fundo) item.fundo = fundo;
+    if (dir === '→') { let de = 'WhatsApp'; try { const m = String(new Error().stack || '').split('\n').slice(3).join('\n').match(/chrome-extension:\/\/[^/]+\/([^:)\s]+)/); if (m) de = m[1]; } catch { de = '?'; }
+      item.origem = de; srv.porOrigem[de] = (srv.porOrigem[de] || 0) + 1; }
     // v1.56.3: apagar um status traz milhares de recibos de entrega e eles tomavam o registro inteiro (250 linhas = 18 s). Agora:
     // os PEDIDOS (→) ficam todos numa lista própria; das CHEGADAS (←), só as 5 primeiras de cada formato viram linha (o resto só conta);
     // e a mesma coisa vista em duas camadas do WhatsApp no mesmo instante vira uma linha só.
@@ -408,6 +413,7 @@
   const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: [...srv.ganchos, ...(cedo?.ganchos || [])], falhas: srv.falhas.slice(0, 20),
     contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 1000).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
     erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: cedo ? [...cedo.http].reverse() : [],
+    porOrigem: srv.porOrigem,
     naoReconhecidas: Object.entries(srv.estranhas).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`),
     abertura: cedo ? { desde: new Date(cedo.desde).toLocaleTimeString('pt-BR'), marcos: cedo.marcos, conexoes: cedo.socket, processos: cedo.workers, errosDaPagina: cedo.erros } : null, sessaoAnterior: cedo?.anterior || null,
     porAcao: Object.fromEntries(Object.entries(srv.porAcao).map(([k, x]) => [k, { pedidos: x.pedidos, erros: x.erros, mediaMs: x.pedidos ? Math.round(x.ms / x.pedidos) : 0, codigos: x.codigos }])) });

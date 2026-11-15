@@ -38,7 +38,7 @@
     try {
       const item = poe(C.http, { t: hora(), d: '⇄', via, pede: `${String(met || 'GET').toUpperCase()} ${endereco(url)}`, ms: Math.round(ms), volta: `${status}${tamanho ? ' · ' + tamanho + ' bytes' : ''}` }, 1000);
       if (disse) item.disse = limpa(disse);
-      if (typeof C.aoHttp === 'function') C.aoHttp(item, status >= 200 && status < 400);
+      if (typeof C.aoHttp === 'function') C.aoHttp(item, status === 'opaca' || (status >= 200 && status < 400));
     } catch { /* só anotação */ }
   };
   const of = window.fetch;
@@ -46,7 +46,8 @@
     window.fetch = function (input, init) {
       const t0 = performance.now(), p = of.apply(this, arguments);
       try { const url = typeof input === 'string' ? input : input?.url, met = init?.method || input?.method;
-        p.then((r) => { const fim = (txt) => http('fetch', met, url, r.status, performance.now() - t0, r.headers?.get?.('content-length') || '', txt);
+        // resposta "opaca" (pedido a outro site sem permissão de leitura: o navegador esconde o código e mostra 0) não é erro
+        p.then((r) => { const fim = (txt) => http('fetch', met, url, r.type === 'opaque' ? 'opaca' : r.status, performance.now() - t0, r.headers?.get?.('content-length') || '', txt);
           if (r.status >= 400) r.clone().text().then((x) => fim(x.slice(0, 600)), () => fim('')); else fim(''); },
         (e) => http('fetch', met, url, 'falhou', performance.now() - t0, '', e?.message || String(e))); } catch { /* só anotação */ }
       return p;
@@ -88,7 +89,7 @@
     const W = window[nome]; if (typeof W !== 'function') continue;
     const Az = function (url, op) {
       const w = op === undefined ? new W(url) : new W(url, op);
-      try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 1000); marco(`processo paralelo criado (${nome}: ${reg.de})`);
+      try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 1000); marco(`processo paralelo criado (${nome}: ${reg.de.split('?')[0]})`);
         const alvo = w.port || w, manda = alvo.postMessage; alvo.postMessage = function () { reg.enviou++; return manda.apply(this, arguments); };
         alvo.addEventListener('message', () => { reg.recebeu++; }); w.addEventListener('error', (e) => { reg.erro = limpa(e?.message, 120); }); } catch { /* só anotação */ }
       return w;
