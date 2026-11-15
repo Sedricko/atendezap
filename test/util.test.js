@@ -1276,7 +1276,12 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   const partes = await G.compactarPartes(txt, 1000);
   assert.ok(partes.length >= 1 && partes.every((p) => p.length <= 1000 && /^[A-Za-z0-9+/=]+$/.test(p)));
   assert.equal(zlib.gunzipSync(Buffer.from(partes.join(''), 'base64')).toString('utf8'), txt);   // juntando as partes, volta exatamente igual
-  assert.equal(await G.descompactar(partes), txt);   // v1.55.0: e a extensão lê de volta
+  assert.equal(await G.descompactar(partes), txt);
+  // v1.58.2: para a planilha a sonda vai cortada nas n mais novas; o resto do mapa não muda; texto que não é o mapa volta igual
+  const lista = Array.from({ length: 1000 }, (_, i) => ({ i })), mp = JSON.stringify({ mapa: { whatsapp: 'x', servidor: { ligada: true, ultimos: lista, chegadas: lista, http: lista, contagem: lista.map(String), abertura: { marcos: lista, conexoes: [] } } }, mudancas: { a: 1 } });
+  const red = JSON.parse(G.reduzirServidor(mp, 400));
+  assert.equal(red.mapa.servidor.ultimos.length, 400); assert.equal(red.mapa.servidor.ultimos[0].i, 0); assert.equal(red.mapa.servidor.abertura.marcos.length, 400); assert.equal(red.mapa.servidor.abertura.marcos.at(-1).i, 999);
+  assert.equal(red.mapa.servidor.cortadoParaPlanilha, 400); assert.equal(red.mapa.whatsapp, 'x'); assert.deepEqual(red.mudancas, { a: 1 }); assert.equal(G.reduzirServidor('não é json', 400), 'não é json');   // v1.55.0: e a extensão lê de volta
   console.log('pacote compactado ok');
 })().catch((e) => { console.error(e); process.exit(1); });
 // v1.52.5: todo arquivo da extensão precisa compilar (um comentário no meio de uma linha já quebrou o painel inteiro)

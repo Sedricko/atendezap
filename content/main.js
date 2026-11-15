@@ -5079,7 +5079,13 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       let partes = null;
       try { AUTO.semBase = !manual;   // o pacote automático de hora em hora não move a base do "o que mudou" nem as marcas 🆕 do Laboratório
         const ent = await montarPacoteEnt(AUTO.ultimo && Date.now() - new Date(AUTO.ultimo.data.data).getTime() < 70 * 60000 ? AUTO.ultimo : null).finally(() => { AUTO.semBase = false; });
-        partes = await AZDIAG.compactarPartes(JSON.stringify({ formato: 'atendezap-pacote-1', versao: acessoVersao(), quando: new Date().toISOString(), arquivos: Object.fromEntries(ent.map((x) => [x.nome, x.dados])) }));
+        // v1.58.2: a sonda guarda 1000 de tudo e o .zip gerado na mão leva tudo; para a planilha vão as 400 mais novas de cada lista
+        // (e, se ainda passar das 80 partes que o script aceita, corta pela metade até caber).
+        const arqs = Object.fromEntries(ent.map((x) => [x.nome, x.dados])), mapaInteiro = arqs['mapa.json'];
+        const monta = async (n) => { arqs['mapa.json'] = AZDIAG.reduzirServidor(mapaInteiro, n); return AZDIAG.compactarPartes(JSON.stringify({ formato: 'atendezap-pacote-1', versao: acessoVersao(), quando: new Date().toISOString(), arquivos: arqs })); };
+        let corte = 400; partes = await monta(corte);
+        while (partes.length > 80 && corte > 12) { corte = Math.floor(corte / 2); partes = await monta(corte); }
+        if (partes.length > 80) throw new Error(`o pacote ficou com ${partes.length} partes mesmo cortando a sonda para ${corte}`);
         await chrome.storage.local.set({ pacotePendente: { t: Date.now(), partes } });
       } catch (e) { logErr('pacote', e.message); partes = (await chrome.storage.local.get('pacotePendente')).pacotePendente?.partes || null; }
       if (!partes) { if (manual) toast('Não consegui montar o pacote agora.'); return; }
