@@ -36,7 +36,7 @@
  * Mudou só células da planilha? Vale na hora: nada a reimplantar.
  */
 
-var ADM_VERSAO = '1.59.0';   // v1.53.5: muda SÓ quando este script muda (aí recebe o número da extensão daquela entrega). A extensão avisa se for mais velho que AC.SCRIPT_MIN.admin
+var ADM_VERSAO = '1.60.0';   // v1.53.5: muda SÓ quando este script muda (aí recebe o número da extensão daquela entrega). A extensão avisa se for mais velho que AC.SCRIPT_MIN.admin
 var ADM_ABA = { usuarios: 'Usuarios', perfis: 'Perfis', excecoes: 'Excecoes', global: 'Global', saude: 'Saude', computadores: 'Computadores', legenda: 'Legenda', equipe: 'Equipe', pacotes: 'Pacotes', monitor: 'Monitor', dados: 'Dados' };
 // v1.52.1: MONITOR — uma linha por computador, atualizada a cada resumo de saúde; o vigia marca quem sumiu e manda e-mail quando fica 🔴.
 var ADM_CAB_MONITOR = ['Situação', 'Pessoa', 'Computador', 'Último resumo', 'Versão', 'WhatsApp', 'Autoteste (ok / avisos / problemas)', 'Risco hoje', 'Msgs hoje', 'Pronto (s)', 'Atraso msgs (s)', 'Memória (MB)', 'Último pacote', 'Alertado', 'O WhatsApp diz', 'Motivos'];   // v1.52.2: textos grandes no fim
@@ -61,7 +61,7 @@ var ADM_GRUPOS = [
   ['▸ ATENDIMENTO', 'Responder clientes: respostas, fila de espera, assinatura, o robô (Atendente IA), a transcrição de áudios e a Lista de frete', ['replies', 'fila', 'sig', 'atendente', 'memoria', 'iaAudio', 'escuta', 'resumo', 'ligacao', 'cargas', 'equipeCentral']],
   ['▸ GRUPOS', 'Tudo de grupos: pedidos para entrar, vagas e "grupos só na aba Grupos"', ['pedidos', 'unicos', 'vagas', 'gruposSo']],
   ['▸ FERRAMENTAS', 'Iniciar conversa, enviar para vários, fixar conversas, exportar conversa, Recado com música e backup', ['start', 'lote', 'pins', 'contato', 'exportar', 'recado', 'backup']],
-  ['▸ PRIVACIDADE', 'Ocultar conversas, apagar as suas mensagens para todos e recuperar o que os contatos apagarem', ['ocultas', 'apagar', 'recuperar', 'limpeza']],
+  ['▸ PRIVACIDADE', 'Ocultar conversas, apagar as suas mensagens para todos e recuperar o que os contatos apagarem', ['ocultas', 'apagar', 'recuperar', 'apagadasBotao', 'limpeza']],
   ['▸ DIAGNÓSTICO', 'Saúde das funções, limites do WhatsApp, Laboratório (recursos escondidos) e arquivos para suporte (o autoteste roda mesmo com a aba escondida)', ['diag', 'cfgLimites', 'avaliacao', 'iaenvios', 'lab', 'diagAvancado']],
   ['▸ CONFIGURAÇÕES', 'Os cartões da tela de Configurações: posição do painel, partes do painel e a chave do Gemini (o "Acesso da equipe" sempre aparece)', ['cfgPosicao', 'cfgPartes', 'cfgIA']],
   ['▸ LIMITES (números; vazio = sem teto)', 'Tetos que valem por cima do que a pessoa configurou', ['limite:roboModoMax', 'limite:roboMaxPorContatoDia', 'limite:roboMaxPorHora', 'limite:chavesMax', 'limite:retencaoMaxDias']]
@@ -75,7 +75,7 @@ var ADM_RECURSOS = [
   ['sig', 'Atendimento › Assinatura'], ['start', 'Ferramentas › Iniciar conversa'],
   ['lote', 'Ferramentas › Enviar para vários'], ['pins', 'Ferramentas › Fixadas (sem o limite de 3 do WhatsApp)'],
   ['ocultas', 'Privacidade › Ocultas'], ['apagar', '[Em teste] Privacidade › Apagar mensagens para todos, a qualquer tempo (experimental: o servidor do WhatsApp decide se aceita as antigas)'],
-  ['recuperar', '[Em teste] Privacidade › Recuperar mensagens que os contatos apagarem (cópia local e temporária; a pessoa liga lá dentro)'], ['backup', 'Ferramentas › Backup'],
+  ['recuperar', '[Em teste] Privacidade › Recuperar mensagens que os contatos apagarem (cópia local e temporária; a pessoa liga lá dentro)'], ['apagadasBotao', 'Privacidade › Botão ↩ no topo da conversa que mostra as apagadas daquela conversa (só funciona com Recuperar liberado; vem ligado)'], ['backup', 'Ferramentas › Backup'],
   ['lab', '[Em teste] Diagnóstico › Laboratório: liga recursos escondidos do próprio WhatsApp para experimentar (ainda não sabemos o que cada um faz)'], ['gruposSo', 'Grupos › Ajustes: "grupos só na aba Grupos"'],
   ['atendente', 'Atendimento › Atendente IA (robô). Libere também "cfgIA": é onde a pessoa coloca a chave do Gemini'], ['vagas', 'Grupos › Ajustes: vagas nos grupos'],
   ['pedidos', 'Grupos › Pedidos para entrar'], ['cargas', 'Atendimento › Lista de frete (a planilha Google do robô)'],
@@ -108,7 +108,7 @@ var ADM_GLOBAL = [
 // Limites vazios = sem teto (o robô, porém, fica em "só sugerir" se roboModoMax estiver vazio).
 var ADM_PERFIS_EXEMPLO = {
   replies: ['', 'ligado', 'ligado', 'ligado'], fila: ['', 'ligado', 'ligado', 'ligado'], sig: ['', 'ligado', 'ligado', 'ligado'], start: ['', 'ligado', 'ligado', 'ligado'], lote: ['', 'desligado', 'desligado', 'ligado'],
-  pins: ['', 'ligado', 'ligado', 'ligado'], ocultas: ['', 'ligado', 'ligado', 'ligado'], apagar: ['', 'bloqueado', 'bloqueado', 'ligado'], recuperar: ['', 'bloqueado', 'bloqueado', 'ligado'], exportar: ['', 'bloqueado', 'bloqueado', 'ligado'], contato: ['', 'bloqueado', 'bloqueado', 'ligado'], escuta: ['', 'bloqueado', 'bloqueado', 'ligado'], resumo: ['', 'bloqueado', 'bloqueado', 'ligado'], ligacao: ['', 'bloqueado', 'bloqueado', 'ligado'], avaliacao: ['', 'bloqueado', 'bloqueado', 'ligado'], backup: ['', 'ligado', 'ligado', 'ligado'], lab: ['', 'bloqueado', 'bloqueado', 'ligado'], gruposSo: ['', 'ligado', 'ligado', 'ligado'],
+  pins: ['', 'ligado', 'ligado', 'ligado'], ocultas: ['', 'ligado', 'ligado', 'ligado'], apagar: ['', 'bloqueado', 'bloqueado', 'ligado'], recuperar: ['', 'bloqueado', 'bloqueado', 'ligado'], apagadasBotao: ['', 'bloqueado', 'bloqueado', 'ligado'], exportar: ['', 'bloqueado', 'bloqueado', 'ligado'], contato: ['', 'bloqueado', 'bloqueado', 'ligado'], escuta: ['', 'bloqueado', 'bloqueado', 'ligado'], resumo: ['', 'bloqueado', 'bloqueado', 'ligado'], ligacao: ['', 'bloqueado', 'bloqueado', 'ligado'], avaliacao: ['', 'bloqueado', 'bloqueado', 'ligado'], backup: ['', 'ligado', 'ligado', 'ligado'], lab: ['', 'bloqueado', 'bloqueado', 'ligado'], gruposSo: ['', 'ligado', 'ligado', 'ligado'],
   atendente: ['', 'bloqueado', 'ligado', 'ligado'], vagas: ['', 'ligado', 'ligado', 'ligado'], pedidos: ['', 'desligado', 'desligado', 'ligado'], cargas: ['', 'ligado', 'ligado', 'ligado'],
   iaAudio: ['', 'bloqueado', 'desligado', 'ligado'], diagAvancado: ['', 'bloqueado', 'bloqueado', 'ligado'],
   diag: ['', 'bloqueado', 'bloqueado', 'ligado'], cfgPosicao: ['', 'ligado', 'ligado', 'ligado'], cfgIA: ['', 'bloqueado', 'ligado', 'ligado'], cfgPartes: ['', 'bloqueado', 'bloqueado', 'ligado'], cfgLimites: ['', 'bloqueado', 'bloqueado', 'ligado'],

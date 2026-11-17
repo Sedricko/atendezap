@@ -1287,7 +1287,7 @@ async def main():
         res['lista_largura'] = {'controle': tem, 'mudou': abs(w1 - 520) <= 2, 'alca': alca, 'arrastou': abs(w_arr - 420) <= 12, 'voltou': abs(w2 - 380) <= 2, 'gaveta_acompanha': abs(g1 - w1) <= 2 and abs(g2 - 381) <= 2}   # ±2: a borda de 1 px
         await sw.evaluate("chrome.storage.local.set({ acessoExigir: false, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, modulos: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [] }); self.__admin = {}"); await page.wait_for_timeout(1200)
         # v1.35.1: perfil ADMINISTRADOR com os 21 recursos ligados — TUDO o que a planilha oferece tem de aparecer e funcionar na extensão (era o caso do Laboratório que não aparecia)
-        TODOS = {k: 'ligado' for k in ['replies', 'fila', 'sig', 'start', 'lote', 'pins', 'ocultas', 'apagar', 'recuperar', 'exportar', 'contato', 'escuta', 'resumo', 'ligacao', 'avaliacao', 'backup', 'lab', 'gruposSo', 'atendente', 'vagas', 'pedidos', 'cargas', 'iaAudio', 'diagAvancado', 'diag', 'cfgPosicao', 'cfgIA', 'cfgPartes', 'cfgLimites', 'memoria', 'unicos', 'iaenvios', 'limpeza', 'equipeCentral', 'recado']}
+        TODOS = {k: 'ligado' for k in ['replies', 'fila', 'sig', 'start', 'lote', 'pins', 'ocultas', 'apagar', 'recuperar', 'exportar', 'contato', 'escuta', 'resumo', 'ligacao', 'avaliacao', 'backup', 'lab', 'gruposSo', 'atendente', 'vagas', 'pedidos', 'cargas', 'iaAudio', 'diagAvancado', 'diag', 'cfgPosicao', 'cfgIA', 'cfgPartes', 'cfgLimites', 'memoria', 'unicos', 'iaenvios', 'limpeza', 'equipeCentral', 'recado', 'apagadasBotao']}
         await sw.evaluate("chrome.storage.local.set({ acessoExigir: true, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, modulos: {}, atendCfg: %s, atendEst: {}, atendLog: [], atendSug: [] }); self.__adminLog = []" % json.dumps(cfgA)); await admin({'recursos': TODOS, 'limites': {'roboModoMax': 'automatico', 'chavesMax': '6'}, 'global': G1}); await page.wait_for_timeout(1500)
         await conectar(conv(ADM, COD)); await page.wait_for_timeout(1200); await ir(page, 'Configurações'); await page.wait_for_timeout(800)
         res['ac_todos_config'] = await page.evaluate("""(() => { const r = document.querySelector('#az-panel').shadowRoot; return { cartoes: [...r.querySelectorAll('.pb .sec')].map((x) => (x.querySelector('.sh b') || {}).innerText), abas: [...r.querySelectorAll('.hubtabs .ht')].map((b) => b.innerText.replace(/\\d+$/, '').trim()), mais_chave: r.querySelector('.pb').innerText.includes('+ Adicionar outra chave') }; })()""")
@@ -1444,6 +1444,21 @@ async def main():
         await dlg_next(page); await page.locator('#az-panel .obtn', has_text='Esquecer tudo').click(); await page.wait_for_timeout(900)
         vazio = await page.evaluate(PBTXT + ".includes('Nada apagado ainda')"); await marca('Guardar uma cópia').uncheck(); await page.wait_for_timeout(800)
         res['rcp_esquecer'] = {'uma': antes - depois == 1, 'tudo': vazio, 'desligou_ponte': await page.evaluate("window.__azRecuperar") is None}
+        # v1.60.0: BOTÃO ↩ NO TOPO DA CONVERSA — aparece com "Recuperar apagadas" ligado, mostra quantas apagadas há NESTA conversa, abre a lista só dela; a caixinha da aba o esconde
+        HB = "(() => { const b = document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]'); return b ? { tip: b.getAttribute('data-tip'), n: b.querySelector('.hbn') ? b.querySelector('.hbn').innerText : null } : null; })()"
+        REFAZ = "window.__ev['chat.active_chat'](window.WPP.chat.getActiveChat())"
+        await sw.evaluate("chrome.storage.local.set({ recuperarCfg: { ligado: true, aceitou: true, dias: 7, grupos: true, midia: false, maxMB: 3 } })"); await page.wait_for_timeout(900)
+        await page.evaluate(REFAZ); await page.wait_for_timeout(500); hb0 = await page.evaluate(HB)
+        await page.evaluate("""() => new Promise((ok) => { const q = indexedDB.open('atendezap-recuperar', 1); q.onsuccess = () => { const t = q.result.transaction('rec', 'readwrite'); t.objectStore('rec').put({ id: 'false_SEED1', chatId: '558599990000@c.us', chatNome: 'Contato do teste', grupo: false, deNome: 'Contato do teste', tipo: 'chat', rotulo: '', texto: 'Texto apagado do botão', thumb: '', mime: '', nome: '', dur: 0, enviadaEm: 0, apagadaEm: Date.now(), por: 'remetente', indisponivel: false, midia: null }); t.oncomplete = ok; }; })""")
+        await ir(page, 'Recuperar apagadas'); await page.wait_for_timeout(900); await page.evaluate(REFAZ); await page.wait_for_timeout(500)
+        hb1 = await page.evaluate(HB)
+        await ir(page, 'Respostas rápidas'); await page.wait_for_timeout(400)
+        await page.evaluate("document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]').click()"); await page.wait_for_timeout(1000)
+        abriu = {'titulo': await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('.eh b')?.innerText"), 'so_desta': await marca('Só desta conversa').is_checked(), 'texto': 'Texto apagado do botão' in await page.evaluate(PBTXT)}
+        await marca('Mostrar o botão').uncheck(); await page.wait_for_timeout(700); hb2 = await page.evaluate(HB)
+        await marca('Mostrar o botão').check(); await page.wait_for_timeout(700); hb3 = await page.evaluate(HB)
+        await page.evaluate("""() => new Promise((ok) => { const q = indexedDB.open('atendezap-recuperar', 1); q.onsuccess = () => { const t = q.result.transaction('rec', 'readwrite'); t.objectStore('rec').delete('false_SEED1'); t.oncomplete = ok; }; })""")
+        res['apagadas_botao'] = {'sem_copia': hb0, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 == hb1}
         await sw.evaluate("chrome.storage.local.set({ recuperarCfg: { ligado: false, aceitou: false, dias: 7, grupos: true, midia: false, maxMB: 3 } })"); await page.evaluate("window.__origs = {}"); await page.wait_for_timeout(500)
         # v1.42: EXPORTAR CONVERSA — 21/10/2026 das 18:00 às 19:30: só o que está no período, com a mídia, num .zip que abre em outro programa (zipfile do Python)
         CHAT_EX = '558599990000@c.us'
@@ -2058,6 +2073,7 @@ async def main():
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
             'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.sharedworker', 'rede.websocket', 'rede.worker', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'origem': True, 'abertura': True, 'desligou': True},   # v1.56.0
             'recado_musica': lambda v: all(v.values()) and len(v) == 11,   # v1.59.0
+            'apagadas_botao': lambda v: v == {'sem_copia': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'com_copia': {'tip': 'Apagadas desta conversa (1)', 'n': '1'}, 'abriu': {'titulo': 'Mensagens apagadas pelos contatos', 'so_desta': True, 'texto': True}, 'caixinha_esconde': True, 'caixinha_mostra': True},   # v1.60.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1

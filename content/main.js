@@ -26,7 +26,7 @@
     sondaServidor: 'sondaServidor', recadoCfg: 'recado', nuvemCopia: 'nuvem', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
   };
   const SIG_DEFAULT = { ativo: false, nome: '', estilo: 'negrito', posicao: 'linha' };
-  const RECADO_DEFAULT = { ativo: false, clienteId: '', modelo: 'Estou ouvindo: {musica} — {artista}', intervaloMin: 5, aoParar: 'limpar' };   // v1.59.0: desligado de fábrica
+  const RECADO_DEFAULT = { ativo: false, clienteId: '', modelo: 'Estou ouvindo: {musica} — {artista}', intervaloMin: 5, consultaSeg: 10, aoParar: 'limpar' };   // v1.59.0: desligado de fábrica · v1.60.0: consulta ao Spotify configurável (10 s)
   const S = {
     replies: [], cats: [], sig: { ...SIG_DEFAULT }, recado: { ...RECADO_DEFAULT }, pins: [], loteDest: [], ocultas: [], mods: {}, cargasUrl: '', pinAbas: {}, unicos: [], vagasCfg: { ate: 0 }, iaCfg: { chave: '', modelo: '', limiteDia: 100 }, iaUso: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [], memFatos: [], memSug: [], memDemanda: [], memPerfis: {}, memFila: [], memPend: {}, atendVida: {}, memTempos: [], iaChaveEstado: {}, gruposSoCfg: { janela: 'escolher' }, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, acessoExigir: globalThis.AZACESSO.EXIGIR_CONVITE, recuperarCfg: globalThis.AZREC.cfgPadrao(), recuperarVisto: 0, conhecCfg: { ligado: false, aceitou: false, intervaloMin: 60, auto: true, aprovacao: 'manual', minVezes: 3 }, conhecBanco: [], conhecVistos: [], conhecEstado: {}, atendEnv: [], ligCfg: globalThis.AZLIG.cfgPadrao(), ligEstado: { ult: {}, enviadas: 0, motivo: '' }, resumoAceitou: false, avCfg: { auto: false }, avUltimo: null, comecarOculto: false, modoLeve: false, instId: '', arqFora: null,
     backup: { ativo: true, recorrencia: 'diario', hora: '10:30', ultimo: null },
@@ -177,9 +177,10 @@
     if (acessoEf().login) openPanel('config'); // equipe: o painel já abre na tela de acesso para entrar primeiro
     garantirOcultas(); // antes só rodava 20 s depois: a faixa "Arquivadas" ficava aparecendo nesse tempo
     quandoSossegar(checkBackup);
+    if (ligado('recuperar') && recCfg().ligado) recuperarCarregar(true);   // v1.60.0: o botão do topo precisa saber quantas apagadas há em cada conversa
     atendMigrar(); atendBatida(); setInterval(atendBatida, 60000);
     acessoCiclo(); setInterval(acessoCiclo, 30000);
-    setInterval(recadoTick, 20000);   // v1.59.0: só faz algo com o módulo liberado e a opção ligada
+    setInterval(recadoTick, 5000);   // v1.59.0: só faz algo com o módulo liberado e a opção ligada; v1.60.0: bate a cada 5 s e lê o Spotify no intervalo escolhido (padrão 10 s)
     quandoSossegar(() => autoDiag('WhatsApp aberto'));
     quandoSossegar(() => setTimeout(() => pacoteParaPlanilha(false), 5 * 60000)); setInterval(() => quandoSossegar(() => pacoteParaPlanilha(false)), 60 * 60000);   // v1.52.1
     quandoSossegar(() => setTimeout(async () => { await nuvemOferecer(); nuvemSalvar(false); }, 2 * 60000)); setInterval(() => quandoSossegar(() => nuvemSalvar(false)), 60 * 60000);   // v1.55.0
@@ -304,6 +305,7 @@
   }
   // Ícones de linha (24x24)
   const ICONS = {
+    undo: [['polyline', { points: '1 4 1 10 7 10' }], ['path', { d: 'M3.51 15a9 9 0 1 0 2.13-9.36L1 10' }]],
     music: [['path', { d: 'M9 18V5l12-2v13' }], ['circle', { cx: 6, cy: 18, r: 3 }], ['circle', { cx: 18, cy: 16, r: 3 }]],
     zap: [['polygon', { points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }]],
     pen: [['path', { d: 'M12 20h9' }], ['path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }]],
@@ -864,6 +866,16 @@
     hd.insertBefore(headHost, hd.lastElementChild);
     renderHead();
   }
+  // v1.60.0: botão ↩ no topo da conversa — traz de volta as mensagens que os contatos apagaram NESTA conversa (cópias guardadas por "Recuperar apagadas").
+  // Controlado pela planilha (recurso apagadasBotao) e por uma caixinha na aba Recuperar; vem ligado.
+  const apagadasDaConversa = (act) => (act ? (rec.lista || []).filter((r) => r.chatId === act) : []);
+  function botaoApagadas(act) {
+    if (!ligado('apagadasBotao') || !ligado('recuperar') || !recCfg().ligado || !act) return null;
+    const n = apagadasDaConversa(act).length;
+    return h('button', { class: 'hb' + (n ? ' on' : ''), 'data-tip': n ? `Apagadas desta conversa (${n})` : 'Apagadas desta conversa (nenhuma guardada)', disabled: !S.ready,
+      onclick: () => { if (!apagadasDaConversa(S.active?.id).length) return toast('Nenhuma mensagem apagada guardada desta conversa. A cópia só é feita das que forem apagadas com o WhatsApp Web aberto e esta opção ligada.', 7000); rec.solo = true; openPanel('recuperar'); } },
+      icon('undo', 20), n ? h('span', { class: 'hbn' }, n > 9 ? '9+' : String(n)) : null);
+  }
   function renderHead() {
     const act = S.active?.id;
     const pinned = act && S.pins.includes(act);
@@ -871,6 +883,7 @@
     const e = envio.atual;
     const kids = [
       ligado('pins') ? btn('pin', pinned ? (S.pinAbas?.[act] ? `Desafixar (fixada ${U.ESCOPOS[S.pinAbas[act]].toLowerCase()})` : 'Desafixar Chat') : (String(act).endsWith('@g.us') ? 'Fixar Grupo (só na aba Grupos)' : 'Fixar Chat'), async () => { const id = await activeChatId(); if (id) togglePin(id); }, pinned) : null,
+      botaoApagadas(act),
       ligado('ocultas') ? btn('eyeoff', 'Ocultar conversa', async () => { const id = await activeChatId(); if (id) ocultar(id, true); }) : null,
       ligado('cargas') ? btn('truck', 'Lista de frete (da planilha) · Shift+clique: anúncio por ID', (e) => listaNaConversa(e?.shiftKey)) : null,
       e ? envBtn(e) : (ligado('replies') ? btn('zap', 'Respostas rápidas', () => openPanel('replies')) : null),
@@ -1726,6 +1739,7 @@
     ['limpeza', 'Limpar conversas', 'Mostra quantas conversas estão paradas há mais de 30, 60, 90, 180 ou 360 dias e apaga de uma vez (fixadas, com etiqueta e não lidas ficam). Nos grupos, apaga só PARA VOCÊ as mensagens antigas. Fica em Privacidade › Limpar.', 'teste'],
     ['equipeCentral', 'Central da equipe', 'Mostra de quem é o cliente ("este cliente é da Maria") e passa o cliente para um colega, com motivo. Usa a planilha do administrador, que guarda só uma impressão digital do cliente, nunca o telefone. Fica em Atendimento › Equipe.', 'teste'],
     ['recado', 'Recado com música', 'Troca o seu Recado do WhatsApp pela música que está tocando no Spotify (ex.: "Estou ouvindo: música — artista"), enquanto o WhatsApp Web estiver aberto neste computador. Vem desligado; só muda no intervalo que você escolher. Fica em Ferramentas › Recado.', 'teste'],
+    ['apagadasBotao', 'Botão das apagadas na conversa', 'Mostra no topo da conversa o botão ↩ que traz de volta as mensagens que os contatos apagaram (com o número de cópias guardadas daquela conversa). Só funciona com "Recuperar apagadas" ligado.'],
   ];
 
   // ----- Pedidos para entrar nos grupos (v1.12) -----
@@ -2048,7 +2062,7 @@
     ];
   }
 
-  const MOD_ICONE = { replies: 'zap', fila: 'clock', sig: 'pen', start: 'chat', lote: 'layers', pins: 'pin', ocultas: 'eyeoff', apagar: 'trash', recuperar: 'eye', limpeza: 'trash', equipeCentral: 'users', backup: 'save', lab: 'flask', exportar: 'download', recado: 'music', contato: 'users', escuta: 'zap', resumo: 'layers', avaliacao: 'pulse', ligacao: 'clock', cargas: 'truck', pedidos: 'users', vagas: 'users' };
+  const MOD_ICONE = { replies: 'zap', fila: 'clock', sig: 'pen', start: 'chat', lote: 'layers', pins: 'pin', ocultas: 'eyeoff', apagar: 'trash', recuperar: 'eye', limpeza: 'trash', equipeCentral: 'users', backup: 'save', lab: 'flask', exportar: 'download', recado: 'music', apagadasBotao: 'undo', contato: 'users', escuta: 'zap', resumo: 'layers', avaliacao: 'pulse', ligacao: 'clock', cargas: 'truck', pedidos: 'users', vagas: 'users' };
   const limW = { dados: null, lendo: false };
   function limitesView() {
     if (!limW.dados && !limW.lendo && S.ready) {
@@ -2234,7 +2248,7 @@
           tile(MOD_ICONE[k] || 'shapes'),
           h('div', { class: 'grow' }, h('b', null, nome + (tipo === 'teste' ? ' 🧪' : '')), h('small', null, desc), acessoTrava(k) ? h('small', { class: 'iaav' }, acessoTrava(k)) : null),
           h('span', { class: 'tog' }, h('input', { type: 'checkbox', checked: ligado(k), disabled: !!acessoTrava(k), onchange: (e) => alternar(k, e.target.checked) }), h('i')));
-          const vis = MODULOS.filter(([k]) => !acessoOculto(k)), de = (k) => ({ cargas: 'respostas', vagas: 'grupos', gruposSo: 'grupos', escuta: 'respostas', ligacao: 'respostas', equipeCentral: 'respostas' })[k] || HUB_DE[k];
+          const vis = MODULOS.filter(([k]) => !acessoOculto(k)), de = (k) => ({ cargas: 'respostas', vagas: 'grupos', gruposSo: 'grupos', escuta: 'respostas', ligacao: 'respostas', equipeCentral: 'respostas', apagadasBotao: 'privacidade' })[k] || HUB_DE[k];
           return Object.keys(HUBS).map((hub) => { const ms = vis.filter(([k]) => de(k) === hub); return ms.length ? [h('p', { class: 'hint grp' }, HUBS[hub].titulo), ms.map(linha)] : null; });
         })()),
         h('p', { class: 'hint' }, 'Configurações fica sempre visível: é onde fica o Acesso da equipe (o convite).')),
@@ -2528,6 +2542,7 @@
     rec.novas++; rec.carregado = false; rec.lista = [r, ...(rec.lista || []).filter((x) => x.id !== r.id)];
     if (c.avisar) toast(`${r.deNome || r.chatNome || 'Alguém'} apagou uma mensagem${r.indisponivel ? ' (conteúdo indisponível)' : ': “' + (r.texto || r.rotulo || '').slice(0, 60) + '”'}. Toque em Ver.`, 12000, { rotulo: 'Ver', fn: () => { rec.solo = false; openPanel('recuperar'); } });
     if (ui.sec === 'recuperar') recuperarCarregar(); else if (ui.open) renderPanel();   // aba aberta: recarrega; senão só atualiza a contagem do ícone
+    renderHead();
   }
   async function recuperarRecebeuMidia(d) { // a foto/áudio inteiro chegou depois do texto
     try { const r = await recGet(d.id); if (!r) return; const novo = AZREC.anexarMidia(r, d.midia, recCfg().maxMB); if (novo === r) return; await recPut(novo); if (ui.sec === 'recuperar') recuperarCarregar(); } catch { /* sem armazenamento */ }
@@ -2535,7 +2550,7 @@
   async function recuperarPurgar() {
     try { const p = AZREC.purgar(await recTodas(), recCfg().dias); for (const id of p.removidos) await recDel(id); if (p.removidos.length) rec.carregado = false; } catch { /* sem armazenamento */ }
   }
-  async function recuperarCarregar(silencioso) { rec.carregado = true; try { rec.lista = await recTodas(); } catch { rec.lista = []; } if (!silencioso) renderPanel(); }
+  async function recuperarCarregar(silencioso) { rec.carregado = true; try { rec.lista = await recTodas(); } catch { rec.lista = []; } if (!silencioso) renderPanel(); renderHead(); }
   const recuperarResumo = () => ({ ligado: ligado('recuperar') && recCfg().ligado, dias: recCfg().dias, grupos: recCfg().grupos, midia: recCfg().midia, ...AZREC.resumo(rec.lista) });
   async function recuperarCfgSalvar(mud) { S.recuperarCfg = { ...recCfg(), ...mud }; await save('recuperarCfg'); recuperarSincronizar(); renderPanel(); }
   async function recuperarLigar(on) {
@@ -2707,6 +2722,7 @@
         c.ligado ? [
           h('label', { class: 'lb' }, 'Guardar por', h('select', { class: 'in', onchange: (e) => { recuperarCfgSalvar({ dias: +e.target.value }); recuperarPurgar(); } }, [[1, '1 dia'], [3, '3 dias'], [7, '7 dias'], [15, '15 dias'], [30, '30 dias']].map(([v, t]) => h('option', { value: v, selected: c.dias === v }, t)))),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.avisar, onchange: (e) => recuperarCfgSalvar({ avisar: e.target.checked }) }), 'Mostrar um aviso na tela quando alguém apagar (desligado: só o número no ícone)'),
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: ligado('apagadasBotao'), disabled: !!acessoTrava('apagadasBotao'), onchange: async (e) => { S.mods = { ...S.mods, apagadasBotao: e.target.checked }; await save('modulos'); renderHead(); renderPanel(); } }), 'Mostrar o botão ↩ no topo da conversa, para ver as apagadas daquela conversa'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.grupos, onchange: (e) => recuperarCfgSalvar({ grupos: e.target.checked }) }), 'Incluir grupos'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.midia, onchange: (e) => recuperarCfgSalvar({ midia: e.target.checked }) }), `Tentar guardar também fotos e áudios (até ${c.maxMB} MB cada)`),
           h('p', { class: 'hint' }, 'Fotos e áudios só são guardados se o WhatsApp ainda tiver o arquivo no instante em que a mensagem é apagada; senão fica só a miniatura e o texto. Visualização única nunca é guardada.'),
@@ -2946,7 +2962,7 @@
   // ----- Recado com música (v1.59.0) -----
   // Lê o que toca na CONTA do Spotify (service worker, login PKCE) e troca o Recado do WhatsApp pelo texto do modelo. Só escreve com um exemplo
   // aprendido (a pessoa salva o Recado uma vez à mão) e só no intervalo escolhido. Falhou 3 vezes seguidas: desliga sozinho e avisa.
-  const rcd = { sp: null, br: null, tocando: null, est: null, msg: '', falhas: 0, busy: false, pausaAte: 0, conectando: false, testando: false };
+  const rcd = { sp: null, br: null, tocando: null, est: null, msg: '', falhas: 0, busy: false, pausaAte: 0, conectando: false, testando: false, ultLeitura: 0, espera: 0, hist: [] };   // hist = as últimas trocas (só horários e o texto escrito; o pacote leva só horários)
   const SPOT = () => globalThis.AZSPOTIFY;
   const spMsg = (op, extra = {}) => chrome.runtime.sendMessage({ tipo: 'spotify', op, ...extra }).catch((e) => ({ erro: e?.message || String(e) }));
   async function recadoLer() {
@@ -2955,20 +2971,24 @@
     renderPanel();
   }
   async function recadoTick() {
-    if (!S.ready || !ligado('recado') || !S.recado.ativo || rcd.busy || Date.now() < rcd.pausaAte) return;
-    rcd.busy = true;
+    if (!S.ready || !ligado('recado') || !S.recado.ativo || rcd.busy || Date.now() < rcd.pausaAte || Date.now() - rcd.ultLeitura < (S.recado.consultaSeg || 10) * 1000 - 500) return;
+    rcd.busy = true; rcd.ultLeitura = Date.now();
     try {
       const lido = await spMsg('agora');
       if (lido?.erro) { if (lido.erro === 'limite') rcd.pausaAte = Date.now() + (lido.espere || 30) * 1000; rcd.msg = lido.erro === 'naoConectado' ? 'O Spotify não está conectado.' : lido.erro === 'limite' ? 'O Spotify pediu para esperar.' : lido.erro; return; }
       rcd.tocando = lido;
-      const antes = rcd.est, r = SPOT().decidir(rcd.est, Date.now(), S.recado, lido); rcd.est = r.est;
+      const antes = rcd.est, r = SPOT().decidir(rcd.est, Date.now(), S.recado, lido); rcd.est = r.est; rcd.espera = r.espera || 0;
       if (r.acao === 'nada') return;
       const x = r.acao === 'escrever' ? await call('recadoTexto', r.texto, SPOT().VALIDADE).catch((e) => ({ erro: 'chamada', msg: e.message })) : await call('recadoLimpar').catch((e) => ({ erro: 'chamada', msg: e.message }));
       if (x?.erro) {
         rcd.est = { ...antes, em: Date.now() };   // não insiste antes do intervalo
         rcd.msg = x.msg || x.erro;
         if (++rcd.falhas >= 3) { S.recado = { ...S.recado, ativo: false }; save('recadoCfg'); toast('Recado com música desligado: não consegui escrever 3 vezes seguidas. ' + rcd.msg, 9000); renderPanel(); }
-      } else { rcd.falhas = 0; rcd.msg = ''; }
+      } else {
+        rcd.falhas = 0; rcd.msg = ''; rcd.espera = 0;
+        // a demora: da primeira vez que a música apareceu na leitura até o Recado ser escrito (o Spotify ainda leva alguns segundos para mostrar a faixa nova)
+        rcd.hist.unshift({ detectado: r.est.vistoEm, escrito: Date.now(), demoraMs: r.demoraMs ?? 0, acao: r.acao, texto: r.texto || '' }); rcd.hist.length = Math.min(rcd.hist.length, 30);
+      }
     } finally { rcd.busy = false; if (ui.open && ui.sec === 'recado') renderPanel(); }
   }
   function recadoView() {
@@ -3002,11 +3022,14 @@
       passo(3, false, 'Como o texto aparece',
         h('label', { class: 'lb' }, 'Modelo (use {musica} e {artista}; no máximo 50 letras)', h('input', { class: 'in', value: c.modelo, onchange: (e) => upd({ modelo: e.target.value.trim() || SP.MODELO }) })),
         h('p', { class: 'hint' }, 'Prévia: ' + prev),
+        h('label', { class: 'lb' }, 'Olhar o que está tocando no Spotify a cada', h('select', { class: 'in', onchange: (e) => upd({ consultaSeg: +e.target.value }) }, SP.CONSULTAS.map((s) => h('option', { value: s, selected: (c.consultaSeg || 10) === s }, s + ' segundos')))),
         h('label', { class: 'lb' }, 'No mínimo, esperar entre uma mudança e outra', h('select', { class: 'in', onchange: (e) => upd({ intervaloMin: +e.target.value }) }, SP.INTERVALOS.map((m) => h('option', { value: m, selected: c.intervaloMin === m }, m + ' minutos')))),
         h('label', { class: 'lb' }, 'Quando eu parar de ouvir', h('select', { class: 'in', onchange: (e) => upd({ aoParar: e.target.value }) }, [['limpar', 'Limpar o Recado (depois de 2 minutos)'], ['deixar', 'Deixar a última música até ele expirar (1 hora)']].map(([v, t]) => h('option', { value: v, selected: c.aoParar === v }, t)))),
         h('p', { class: 'hint' }, 'O Recado dura 1 hora e some sozinho se o computador desligar. Mudar o Recado toda hora é comportamento automático; por isso o intervalo mínimo é de 3 minutos e o padrão, 5.')),
       h('div', { class: 'sec' }, h('b', null, 'Agora'),
         h('p', { class: 'hint' }, rcd.tocando?.tocando ? `Tocando: ${rcd.tocando.titulo} — ${rcd.tocando.artista}` : conectado ? `Nada para mostrar (${rcd.tocando?.motivo || 'sem leitura ainda'}).` : 'Conecte o Spotify (passo 1).'),
+        rcd.espera > Date.now() ? h('p', { class: 'hint' }, `Música nova detectada: o Recado muda às ${new Date(rcd.espera).toLocaleTimeString('pt-BR')} (intervalo de ${c.intervaloMin} min desde a última troca).`) : null,
+        rcd.hist[0] ? h('p', { class: 'hint' }, `Última troca: música vista às ${new Date(rcd.hist[0].detectado).toLocaleTimeString('pt-BR')} → Recado ${rcd.hist[0].acao === 'limpar' ? 'limpo' : 'escrito'} às ${new Date(rcd.hist[0].escrito).toLocaleTimeString('pt-BR')} (${Math.round(rcd.hist[0].demoraMs / 1000)} s, fora o atraso do próprio Spotify).`) : null,
         rcd.br?.ultimo ? h('p', { class: 'hint' }, `Última escrita no WhatsApp: ${new Date(rcd.br.ultimo.t).toLocaleTimeString('pt-BR')} — ${rcd.br.ultimo.ok ? 'ok' : 'ERRO: ' + rcd.br.ultimo.erro}`) : null,
         h('div', { class: 'rowf' },
           h('button', { class: 'obtn', disabled: !(conectado && exemplo) || rcd.testando, onclick: async () => {
@@ -5126,7 +5149,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       const texto = JSON.stringify({ atendezap: chrome.runtime.getManifest().version, data: new Date().toISOString(), resumo: data.resumo, novidades: hist,
         referencias: ref?.stats ? { stats: ref.stats, indices: ref.ref, portoes: ref.portoes } : { erro: ref?.erro || 'não gerado' }, mapa,
         sondaLimites: await Promise.race([call('sondaLimites'), sleep(45000).then(() => ({ erro: 'demorou demais' }))]).then((s) => ({ ...s, tela: avisosNaTela() })).catch((e) => ({ erro: e.message })),   // v1.50
-        tetoOficial: await call('tetoOficial').catch((e) => ({ erro: e.message })), recado: await call('recadoEstado', false).catch((e) => ({ erro: e.message })), restricoes: await call('restricoes').catch((e) => ({ erro: e.message })),   // v1.51
+        tetoOficial: await call('tetoOficial').catch((e) => ({ erro: e.message })), recado: await call('recadoEstado', false).catch((e) => ({ erro: e.message })), recadoTrocas: rcd.hist.map((x) => ({ detectado: new Date(x.detectado).toLocaleTimeString('pt-BR'), escrito: new Date(x.escrito).toLocaleTimeString('pt-BR'), demoraS: Math.round(x.demoraMs / 1000), acao: x.acao })), restricoes: await call('restricoes').catch((e) => ({ erro: e.message })),   // v1.51
         explorar: await Promise.race([call('explorar'), sleep(60000).then(() => ({ erro: 'demorou demais' }))]).catch((e) => ({ erro: e.message })),   // v1.50: o mapa completo por tema
         ...(await diagnosticoExtra(mapa)) });
       if (retornar === true) return texto;

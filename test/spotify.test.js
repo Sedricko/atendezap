@@ -6,6 +6,9 @@ const longo = S.texto(null, { titulo: 'Don\'t tell your dreams x LOVIXX & STOSLI
 assert(longo.length <= 50 && longo.startsWith('Estou ouvindo: ') && longo.includes('…'), longo);
 assert.equal(S.texto('🎧 {musica}', { titulo: 'A', artista: 'B' }), '🎧 A');
 assert(S.texto('{musica} {artista}'.repeat(1), { titulo: 'x'.repeat(80), artista: 'y'.repeat(80) }).length <= 50);
+// o artista usa o espaço que sobra quando o título é curto (23/11: "Redlight — Swedish Ho…" cortava à toa)
+assert.equal(S.texto(null, { titulo: 'Redlight', artista: 'Swedish House Mafia, Sting, Anyma' }), 'Estou ouvindo: Redlight — Swedish House Mafia, St…');
+assert.equal(S.texto(null, { titulo: 'x'.repeat(60), artista: 'Lithe' }), 'Estou ouvindo: ' + 'x'.repeat(26) + '… — Lithe');   // o artista curto fica inteiro
 // lerAgora: só música tocando vira Recado
 assert.deepEqual(S.lerAgora(204, null), { tocando: false, motivo: 'nada tocando' });
 assert.equal(S.lerAgora(200, { is_playing: false, item: { name: 'a' } }).motivo, 'pausado');
@@ -18,8 +21,8 @@ const cfg = { intervaloMin: 5, aoParar: 'limpar' }, MIN = 60000; let t = 1e9, es
 r = S.decidir(est, t, cfg, ok); assert.equal(r.acao, 'escrever'); est = r.est;
 r = S.decidir(est, t + 20e3, cfg, ok); assert.equal(r.acao, 'nada', 'mesma música não repete');
 const outra = { ...ok, id: 'i2', titulo: 'Outra' };
-r = S.decidir(est, t + 2 * MIN, cfg, outra); assert.equal(r.acao, 'nada', 'antes do intervalo espera'); est = r.est;
-r = S.decidir(est, t + 5 * MIN + 1, cfg, outra); assert.equal(r.acao, 'escrever'); assert(r.texto.includes('Outra')); est = r.est;
+r = S.decidir(est, t + 2 * MIN, cfg, outra); assert.equal(r.acao, 'nada', 'antes do intervalo espera'); assert.equal(r.espera, t + 5 * MIN, 'diz quando muda'); est = r.est;
+r = S.decidir(est, t + 5 * MIN + 1, cfg, outra); assert.equal(r.acao, 'escrever'); assert(r.texto.includes('Outra')); assert.equal(r.demoraMs, 3 * MIN + 1, 'mede desde que a música apareceu'); est = r.est;
 const parado = { tocando: false, motivo: 'pausado' };
 r = S.decidir(est, t + 6 * MIN, cfg, parado); assert.equal(r.acao, 'nada', 'pausar um instante não apaga'); est = r.est;
 r = S.decidir(est, t + 6 * MIN + 121e3, cfg, parado); assert.equal(r.acao, 'limpar'); est = r.est;

@@ -835,7 +835,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.equal(A.liberado(A.avaliar(ac, est(A.normalizar({ recursos: { replies: 'ligado' } })), T0, true), 'replies', undefined), true);
   // NADA VEM LIBERADO DE FÁBRICA: perfil vazio = só o Acesso da equipe; o administrador libera item a item
   const vz = A.avaliar(ac, est(A.normalizar({})), T0);
-  assert.equal(A.RECURSOS.length, 35); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, undefined), false, k); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, true), false, k + ' (mesmo se a pessoa quiser)');
+  assert.equal(A.RECURSOS.length, 36); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, undefined), false, k); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, true), false, k + ' (mesmo se a pessoa quiser)');
   for (const k of ['diag', 'cfgPosicao', 'cfgIA', 'cfgPartes', 'cfgLimites']) assert.ok(A.RECURSOS.includes(k), k);                      // as partes da tela de Configurações e o Diagnóstico são controladas
   assert.equal(A.estado(vz, 'replies'), 'bloqueado'); assert.equal(A.estado(livre, 'replies'), 'livre'); assert.equal(A.estado(livre, 'diag'), 'livre'); assert.equal(A.estado(vz, 'config'), 'livre'); assert.equal(A.estado(des, 'replies'), 'bloqueado'); assert.equal(A.estado(lg, 'cfgIA'), 'bloqueado');
   assert.equal(A.estado(A.avaliar(ac, est(A.normalizar({ recursos: { cfgIA: 'desligado' } })), T0), 'cfgIA'), 'desligado');
