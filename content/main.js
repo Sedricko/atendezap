@@ -2599,7 +2599,7 @@
   async function recuperarLimparArquivos() { for (const r of await recTodas()) if (r.midia) { await recPut(AZREC.soltar(r)); await arqDel(r.id); } rec.carregado = false; await recuperarCarregar(); }
   async function recuperarLimparReserva() { await preLimpar(); rec.carregado = false; await recuperarCarregar(); }
   async function recuperarCarregar(silencioso) { rec.carregado = true; try { rec.lista = await recTodas(); rec.pres = await preMetas(); } catch { rec.lista = []; rec.pres = []; } rec.espaco = AZREC.espaco(rec.lista, rec.pres); if (!silencioso) renderPanel(); renderHead(); }
-  const recuperarResumo = () => ({ ligado: ligado('recuperar') && recCfg().ligado, dias: recCfg().dias, horasMidia: recCfg().horasMidia, tetoMB: recCfg().tetoMB, grupos: recCfg().grupos, midia: recCfg().midia, antecipar: recCfg().antecipar && recCfg().aceitouAntecipar, inline: recCfg().inline, espaco: rec.espaco || null, ...AZREC.resumo(rec.lista) });   // só contagens e tamanhos
+  const recuperarResumo = () => ({ ligado: ligado('recuperar') && recCfg().ligado, dias: recCfg().dias, horasMidia: recCfg().horasMidia, tetoMB: recCfg().tetoMB, grupos: recCfg().grupos, midia: recCfg().midia, antecipar: recCfg().antecipar && recCfg().aceitouAntecipar, inline: recCfg().inline, dentroDaConversa: { linhas: inl.linhas, casadas: inl.casadas, inseridas: inl.inseridas }, espaco: rec.espaco || null, ...AZREC.resumo(rec.lista) });   // só contagens e tamanhos
   async function recuperarCfgSalvar(mud) { S.recuperarCfg = { ...recCfg(), ...mud }; await save('recuperarCfg'); recuperarSincronizar(); renderPanel(); }
   async function recuperarLigar(on) {
     if (on && !recCfg().aceitou) {
