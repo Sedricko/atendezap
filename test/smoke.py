@@ -1459,6 +1459,7 @@ async def main():
         await marca('Mostrar o botão').uncheck(); await page.wait_for_timeout(700); hb2 = await page.evaluate(HB)
         await marca('Mostrar o botão').check(); await page.wait_for_timeout(700); hb3 = await page.evaluate(HB)
         await marca('Só desta conversa').uncheck(); await page.wait_for_timeout(500)
+        print('DBG-APAGADAS', json.dumps({'hb0': hb0, 'hb_outra': hb_outra, 'hb1': hb1, 'abriu': abriu, 'hb2': hb2, 'hb3': hb3, 'cards': await page.evaluate(LISTA_RC), 'dbg': res.get('apagadas_botao_dbg')}, ensure_ascii=False), flush=True)
         await page.locator('#az-panel .pb .col .card .obtn', has_text='Esquecer').first.click(); await page.wait_for_timeout(800)   # limpa pelo caminho normal
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(400)
         res['apagadas_botao'] = {'sem_copia': hb0, 'outra_conversa': hb_outra, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 == hb1}
