@@ -874,12 +874,15 @@
   const apagadasDaConversa = (act) => (act ? (rec.lista || []).filter((r) => r.chatId === act) : []);
   function botaoApagadas(act) {
     if (!ligado('apagadasBotao') || !ligado('recuperar') || !act) return null;   // aparece sempre que a planilha liberar (e a pessoa não o escondeu)
-    const n = apagadasDaConversa(act).length, guardando = recCfg().ligado;
-    return h('button', { class: 'hb' + (n ? ' on' : ''), 'data-tip': !guardando ? 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)' : n ? `Apagadas desta conversa (${n})` : 'Apagadas desta conversa (nenhuma guardada)', disabled: !S.ready,
+    const n = apagadasDaConversa(act).filter((r) => !r.restaurada).length, guardando = recCfg().ligado;   // o número é só das que ainda não foram restauradas
+    return h('button', { class: 'hb' + (n ? ' on' : ''), 'data-tip': !guardando ? 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)' : n ? `Restaurar as apagadas desta conversa (${n})` : 'Apagadas desta conversa (nenhuma nova para restaurar)', disabled: !S.ready,
       onclick: () => {
         if (!recCfg().ligado) { toast('Para ver as mensagens apagadas, ligue "Guardar uma cópia…" em Privacidade › Recuperar. Só as que forem apagadas depois de ligar ficam guardadas.', 9000); rec.solo = true; return openPanel('recuperar'); }
         if (!apagadasDaConversa(S.active?.id).length) return toast('Nenhuma mensagem apagada guardada desta conversa. A cópia só é feita das que forem apagadas com o WhatsApp Web aberto e esta opção ligada.', 7000);
-        rec.solo = true; openPanel('recuperar'); } },
+        if (!recCfg().inline) { rec.solo = true; return openPanel('recuperar'); }   // sem "mostrar dentro da conversa": abre o painel como antes
+        const novas = apagadasDaConversa(S.active?.id).filter((r) => !r.restaurada);
+        if (!novas.length) return toast('Nada novo para restaurar: as apagadas desta conversa já estão aparecendo abaixo das mensagens.', 5000);
+        Promise.all(novas.map((r) => { r.restaurada = true; return recPut(r); })).then(() => { inlineVarre(); renderHead(); toast(`${novas.length} mensagem(ns) restaurada(s) na conversa.`, 4000); }); } },
       icon('undo', 20), n ? h('span', { class: 'hbn' }, n > 9 ? '9+' : String(n)) : null);
   }
   function renderHead() {
@@ -2833,7 +2836,7 @@
   function inlineRedesenha() { document.querySelectorAll('.az-inl').forEach((e) => e.remove()); inlineVarre(); }
   function inlineVarre() {
     try {
-      const c = recCfg(), ativo = ligado('apagadasBotao') && ligado('recuperar') && c.ligado && c.inline, act = S.active?.id, lista = ativo ? apagadasDaConversa(act) : [];
+      const c = recCfg(), ativo = ligado('apagadasBotao') && ligado('recuperar') && c.ligado && c.inline, act = S.active?.id, lista = ativo ? apagadasDaConversa(act).filter((r) => r.restaurada) : [];   // só aparecem as que a pessoa restaurou pelo botão ↩
       if (!lista.length) { if (document.querySelector('.az-inl')) document.querySelectorAll('.az-inl').forEach((e) => e.remove()); return; }
       const cods = lista.map((r) => [codDe(r.id), r]), linhas = [...document.querySelectorAll('#main [data-id]')], usadas = new Set();
       inl.linhas = linhas.length; inl.casadas = 0; inl.porHora = 0;

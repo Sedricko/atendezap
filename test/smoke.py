@@ -1447,7 +1447,7 @@ async def main():
         vazio = await page.evaluate(PBTXT + ".includes('Nada apagado ainda')"); await marca('Guardar uma cópia').uncheck(); await page.wait_for_timeout(800)
         res['rcp_esquecer'] = {'uma': antes - depois == 1, 'tudo': vazio, 'desligou_ponte': await page.evaluate("window.__azRecuperar") is None}
         # v1.60.0: BOTÃO ↩ NO TOPO DA CONVERSA — aparece com "Recuperar apagadas" ligado, mostra quantas apagadas há NESTA conversa, abre a lista só dela; a caixinha da aba o esconde
-        HB = "(() => { const b = document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]'); return b ? { tip: b.getAttribute('data-tip'), n: b.querySelector('.hbn') ? b.querySelector('.hbn').innerText : null } : null; })()"
+        HB = "(() => { const b = document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip*=\"pagadas desta conversa\"]'); return b ? { tip: b.getAttribute('data-tip'), n: b.querySelector('.hbn') ? b.querySelector('.hbn').innerText : null } : null; })()"
         ATIVA = lambda cid: page.evaluate("(id) => { const b = window.WPP.chat.getActiveChat(); window.__ev['chat.active_chat']({ ...b, id: { _serialized: id } }); }", cid)
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(500); hb_desl = await page.evaluate(HB)   # opção de guardar DESLIGADA: o botão aparece e avisa
         await marca('Guardar uma cópia').check(); await page.wait_for_timeout(900)   # pela caixinha (religa a ponte); a confirmação já foi dada antes
@@ -1455,15 +1455,15 @@ async def main():
         await REV('false_T1'); await page.wait_for_timeout(1000)    # uma apagada (de outra conversa, C1) entra pelo caminho normal
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(400); hb_outra = await page.evaluate(HB)
         await ATIVA(C1); await page.wait_for_timeout(500); hb1 = await page.evaluate(HB)
-        await page.evaluate("document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]').click()"); await page.wait_for_timeout(1000)
-        solo = marca('Só desta conversa'); tem_solo = await solo.count()
-        abriu = {'titulo': await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('.eh b')?.innerText"), 'so_desta': bool(tem_solo) and await solo.first.is_checked(), 'texto': 'Preço 3800 para BH' in await page.evaluate(PBTXT)}
+        await page.evaluate("document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip*=\"pagadas desta conversa\"]').click()"); await page.wait_for_timeout(1000)
+        hb_dep = await page.evaluate(HB)   # o clique RESTAURA na conversa (não abre o painel) e a restaurada deixa de contar
+        abriu = {'restaurou': hb_dep is not None and hb_dep['n'] is None}
         await marca('Mostrar o botão').uncheck(); await page.wait_for_timeout(700); hb2 = await page.evaluate(HB)
         await marca('Mostrar o botão').check(); await page.wait_for_timeout(700); hb3 = await page.evaluate(HB)
         await marca('Só desta conversa').uncheck(); await page.wait_for_timeout(500)
         await page.locator('#az-panel .pb .col .card .obtn', has_text='Esquecer').first.click(); await page.wait_for_timeout(800)   # limpa pelo caminho normal
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(400)
-        res['apagadas_botao'] = {'opcao_desligada': hb_desl, 'sem_copia': hb0, 'outra_conversa': hb_outra, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 == hb1}
+        res['apagadas_botao'] = {'opcao_desligada': hb_desl, 'sem_copia': hb0, 'outra_conversa': hb_outra, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 is not None}
         # v1.61.0: MAIS TIPOS (vídeo, documento), STATUS, GUARDAR AO CHEGAR, A APAGADA DENTRO DA CONVERSA, PRAZOS E LIMPEZA
         PBR = "document.querySelector('#az-panel').shadowRoot.querySelector('.pb').innerText"
         BTN = lambda t: page.locator('#az-panel .pb .col .card .gbtn', has_text=t)
@@ -1499,12 +1499,13 @@ async def main():
         usou = await BTN('Ver a foto inteira').count(); reserva_dep = await page.evaluate(IDB, 'pre')
         # a apagada DENTRO da conversa: a linha da mensagem (data-id) ganha o conteúdo recuperado; a caixinha tira
         await ATIVA('5511999990001@c.us'); await page.wait_for_timeout(500)
+        await page.evaluate("document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip*=\"pagadas desta conversa\"]').click()"); await page.wait_for_timeout(700)   # restaura as apagadas desta conversa
         await page.evaluate("() => { const row = document.createElement('div'); row.id = 'fake-row'; row.setAttribute('data-id', 'false_5511999990001@c.us_VID1'); row.textContent = 'Mensagem apagada'; document.querySelector('#main').append(row); }")
         await page.wait_for_timeout(3000)
         INL = "(() => { const h = document.querySelector('#fake-row .az-inl'); return h ? h.shadowRoot.textContent.replace(/\\s+/g, ' ') : null; })()"
         inl = await page.evaluate(INL)
         # sem o data-id (o WhatsApp mudou o atributo): casa pela bolha "Mensagem apagada" com a hora da mensagem
-        await page.evaluate("() => { document.getElementById('fake-row').removeAttribute('data-id'); document.getElementById('fake-row').remove(); const d = new Date(Date.now() - 600000), r = document.createElement('div'); r.id = 'fake-row'; r.setAttribute('role', 'row'); r.textContent = 'Mensagem apagada' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); document.querySelector('#main').append(r); }")
+        await page.evaluate("() => { document.getElementById('fake-row').removeAttribute('data-id'); document.getElementById('fake-row').remove(); const d = new Date(window.__origs.false_VID1.t * 1000), r = document.createElement('div'); r.id = 'fake-row'; r.setAttribute('role', 'row'); r.textContent = 'Mensagem apagada' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); document.querySelector('#main').append(r); }")
         await page.wait_for_timeout(3000); inl_hora = await page.evaluate(INL)
         await marca('Mostrar a mensagem recuperada dentro da conversa').uncheck(); await page.wait_for_timeout(3000); inl_off = await page.evaluate(INL)
         await marca('Mostrar a mensagem recuperada dentro da conversa').check(); await page.wait_for_timeout(500)
@@ -2148,7 +2149,7 @@ async def main():
             'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.sharedworker', 'rede.websocket', 'rede.worker', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'origem': True, 'abertura': True, 'desligou': True},   # v1.56.0
             'recado_musica': lambda v: all(v.values()) and len(v) == 11,   # v1.59.0
             'recuperar_v161': lambda v: v == {'video': {'botao': True, 'player': True, 'legenda': True}, 'documento': {'botao': True, 'nome': 'Canhoto 123.pdf'}, 'status': {'rotulo': True, 'fica_24h': True, 'texto': True}, 'ao_chegar': {'reserva': 1, 'usou_reserva': True, 'reserva_vazia_depois': True}, 'dentro_da_conversa': {'inseriu': True, 'caixinha_tira': True, 'pela_hora': True}, 'prazos': {'status_saiu': True, 'video_sem_arquivo': True, 'foto_ficou': True, 'reserva_velha_saiu': True}, 'limpeza': {'sem_botao_de_arquivo': True, 'arq_vazio': True, 'espaco_zero': True}},   # v1.61.0
-            'apagadas_botao': lambda v: v == {'opcao_desligada': {'tip': 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)', 'n': None}, 'sem_copia': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'outra_conversa': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'com_copia': {'tip': 'Apagadas desta conversa (1)', 'n': '1'}, 'abriu': {'titulo': 'Mensagens apagadas pelos contatos', 'so_desta': True, 'texto': True}, 'caixinha_esconde': True, 'caixinha_mostra': True},   # v1.60.0
+            'apagadas_botao': lambda v: v == {'opcao_desligada': {'tip': 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)', 'n': None}, 'sem_copia': {'tip': 'Apagadas desta conversa (nenhuma nova para restaurar)', 'n': None}, 'outra_conversa': {'tip': 'Apagadas desta conversa (nenhuma nova para restaurar)', 'n': None}, 'com_copia': {'tip': 'Restaurar as apagadas desta conversa (1)', 'n': '1'}, 'abriu': {'restaurou': True}, 'caixinha_esconde': True, 'caixinha_mostra': True},   # v1.60.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1
