@@ -1446,7 +1446,7 @@ async def main():
         res['rcp_esquecer'] = {'uma': antes - depois == 1, 'tudo': vazio, 'desligou_ponte': await page.evaluate("window.__azRecuperar") is None}
         # v1.60.0: BOTÃO ↩ NO TOPO DA CONVERSA — aparece com "Recuperar apagadas" ligado, mostra quantas apagadas há NESTA conversa, abre a lista só dela; a caixinha da aba o esconde
         HB = "(() => { const b = document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]'); return b ? { tip: b.getAttribute('data-tip'), n: b.querySelector('.hbn') ? b.querySelector('.hbn').innerText : null } : null; })()"
-        ATIVA = lambda cid: page.evaluate("(id) => window.__ev['chat.active_chat'](chat(id))", cid)
+        ATIVA = lambda cid: page.evaluate("(id) => { const b = window.WPP.chat.getActiveChat(); window.__ev['chat.active_chat']({ ...b, id: { _serialized: id } }); }", cid)
         await sw.evaluate("chrome.storage.local.set({ recuperarCfg: { ligado: true, aceitou: true, dias: 7, grupos: true, midia: false, maxMB: 3 } })"); await page.wait_for_timeout(900)
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(500); hb0 = await page.evaluate(HB)
         await REV('false_T1'); await page.wait_for_timeout(1000)    # uma apagada (de outra conversa, C1) entra pelo caminho normal
