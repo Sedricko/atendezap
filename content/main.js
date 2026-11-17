@@ -2599,7 +2599,7 @@
   async function recuperarLimparArquivos() { for (const r of await recTodas()) if (r.midia) { await recPut(AZREC.soltar(r)); await arqDel(r.id); } rec.carregado = false; await recuperarCarregar(); }
   async function recuperarLimparReserva() { await preLimpar(); rec.carregado = false; await recuperarCarregar(); }
   async function recuperarCarregar(silencioso) { rec.carregado = true; try { rec.lista = await recTodas(); rec.pres = await preMetas(); } catch { rec.lista = []; rec.pres = []; } rec.espaco = AZREC.espaco(rec.lista, rec.pres); if (!silencioso) renderPanel(); renderHead(); }
-  const recuperarResumo = () => ({ ligado: ligado('recuperar') && recCfg().ligado, dias: recCfg().dias, horasMidia: recCfg().horasMidia, tetoMB: recCfg().tetoMB, grupos: recCfg().grupos, midia: recCfg().midia, antecipar: recCfg().antecipar && recCfg().aceitouAntecipar, inline: recCfg().inline, dentroDaConversa: { linhas: inl.linhas, casadas: inl.casadas, inseridas: inl.inseridas }, espaco: rec.espaco || null, ...AZREC.resumo(rec.lista) });   // só contagens e tamanhos
+  const recuperarResumo = () => ({ ligado: ligado('recuperar') && recCfg().ligado, dias: recCfg().dias, horasMidia: recCfg().horasMidia, tetoMB: recCfg().tetoMB, grupos: recCfg().grupos, midia: recCfg().midia, antecipar: recCfg().antecipar && recCfg().aceitouAntecipar, inline: recCfg().inline, dentroDaConversa: { linhas: inl.linhas, casadas: inl.casadas, inseridas: inl.inseridas, porHora: inl.porHora }, espaco: rec.espaco || null, ...AZREC.resumo(rec.lista) });   // só contagens e tamanhos
   async function recuperarCfgSalvar(mud) { S.recuperarCfg = { ...recCfg(), ...mud }; await save('recuperarCfg'); recuperarSincronizar(); renderPanel(); }
   async function recuperarLigar(on) {
     if (on && !recCfg().aceitou) {
@@ -2828,22 +2828,35 @@
   // ----- v1.61.0: a apagada DENTRO da conversa -----
   // Abaixo da bolha "Mensagem apagada" (só na sua tela) aparece o que foi recuperado. Procura, entre as mensagens da conversa aberta, a que tem o código de uma apagada guardada
   // (atributo data-id do WhatsApp). Nada do WhatsApp é mudado: só se acrescenta um bloco. Controlado pelo recurso apagadasBotao e por uma caixinha na aba Recuperar.
-  const inl = { linhas: 0, casadas: 0, inseridas: 0 };
+  const inl = { linhas: 0, casadas: 0, inseridas: 0, porHora: 0 };
+  const RX_APAGADA = /mensagem apagada|apagou esta mensagem|mensagem foi apagada|message was deleted|this message was deleted/i;
   function inlineRedesenha() { document.querySelectorAll('.az-inl').forEach((e) => e.remove()); inlineVarre(); }
   function inlineVarre() {
     try {
       const c = recCfg(), ativo = ligado('apagadasBotao') && ligado('recuperar') && c.ligado && c.inline, act = S.active?.id, lista = ativo ? apagadasDaConversa(act) : [];
       if (!lista.length) { if (document.querySelector('.az-inl')) document.querySelectorAll('.az-inl').forEach((e) => e.remove()); return; }
-      const porCod = new Map(lista.map((r) => [codDe(r.id), r])), linhas = [...document.querySelectorAll('#main [data-id]')];
-      inl.linhas = linhas.length; inl.casadas = 0;
-      for (const row of linhas) {
-        const r = porCod.get(codDe(row.getAttribute('data-id'))); if (!r) continue;
-        const dono = row.parentElement?.closest('[data-az-apg]'); if (dono) continue;   // mensagens aninhadas: só a de fora recebe o bloco
-        inl.casadas++; row.setAttribute('data-az-apg', '1');
-        if (row.querySelector(':scope > .az-inl')) continue;
+      const cods = lista.map((r) => [codDe(r.id), r]), linhas = [...document.querySelectorAll('#main [data-id]')], usadas = new Set();
+      inl.linhas = linhas.length; inl.casadas = 0; inl.porHora = 0;
+      const poe = (row, r) => {
+        usadas.add(r); inl.casadas++; row.setAttribute('data-az-apg', '1');
+        if (row.querySelector(':scope > .az-inl')) return;
         const [host, root] = mkHost(''); host.className = 'az-inl'; host.style.cssText = 'display:block;box-sizing:border-box;width:100%;max-width:460px;padding:4px 12px;flex-basis:100%';
         root.append(h('div', { class: 'card', style: 'display:block' }, h('small', { class: 'hint' }, '↩ Recuperada pelo AtendeZap · apagada ' + recFmt(r.apagadaEm)), ...recConteudo(r, inlineRedesenha)));
         row.append(host); inl.inseridas++;
+      };
+      for (const row of linhas) {   // 1º: pelo código da mensagem (data-id contém o código)
+        const id = row.getAttribute('data-id') || '', par = cods.find(([k]) => k && id.includes(k)); if (!par) continue;
+        if (row.parentElement?.closest('[data-az-apg]')) continue;   // mensagens aninhadas: só a de fora recebe o bloco
+        poe(row, par[1]);
+      }
+      // 2º (o WhatsApp muda esse atributo de tempos em tempos): a bolha "Mensagem apagada" cuja hora é a da mensagem guardada
+      const sobra = lista.filter((r) => !usadas.has(r) && r.enviadaEm);
+      if (sobra.length) for (const row of document.querySelectorAll('#main [role="row"]')) {
+        if (row.matches('[data-az-apg]') || row.querySelector('[data-az-apg]') || row.closest('[data-az-apg]')) continue;
+        const tx = row.textContent || ''; if (tx.length > 90 || !RX_APAGADA.test(tx)) continue;
+        const m = tx.match(/(\d{1,2}):(\d{2})\s*$/); if (!m) continue;
+        const r = sobra.find((x) => !usadas.has(x) && new Date(x.enviadaEm).getHours() * 60 + new Date(x.enviadaEm).getMinutes() === (+m[1]) * 60 + (+m[2]));
+        if (r) { poe(row, r); inl.porHora++; }
       }
     } catch (e) { logErr('recuperar', 'na conversa: ' + String(e?.message || e).slice(0, 120)); }
   }

@@ -1503,6 +1503,9 @@ async def main():
         await page.wait_for_timeout(3000)
         INL = "(() => { const h = document.querySelector('#fake-row .az-inl'); return h ? h.shadowRoot.textContent.replace(/\\s+/g, ' ') : null; })()"
         inl = await page.evaluate(INL)
+        # sem o data-id (o WhatsApp mudou o atributo): casa pela bolha "Mensagem apagada" com a hora da mensagem
+        await page.evaluate("() => { document.getElementById('fake-row').removeAttribute('data-id'); document.getElementById('fake-row').remove(); const d = new Date(Date.now() - 600000), r = document.createElement('div'); r.id = 'fake-row'; r.setAttribute('role', 'row'); r.textContent = 'Mensagem apagada' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); document.querySelector('#main').append(r); }")
+        await page.wait_for_timeout(3000); inl_hora = await page.evaluate(INL)
         await marca('Mostrar a mensagem recuperada dentro da conversa').uncheck(); await page.wait_for_timeout(3000); inl_off = await page.evaluate(INL)
         await marca('Mostrar a mensagem recuperada dentro da conversa').check(); await page.wait_for_timeout(500)
         await page.evaluate("document.getElementById('fake-row')?.remove()")
@@ -1525,7 +1528,7 @@ async def main():
             'documento': {'botao': d_botao == 1, 'nome': d_nome},
             'status': {'rotulo': len(st_cards) == 1, 'fica_24h': bool(st_cards) and 'fica 24 h' in st_cards[0], 'texto': bool(st_cards) and 'bom dia, carga liberada' in st_cards[0]},
             'ao_chegar': {'reserva': reserva, 'usou_reserva': usou == 1, 'reserva_vazia_depois': reserva_dep == 0},
-            'dentro_da_conversa': {'inseriu': bool(inl) and 'Recuperada pelo AtendeZap' in inl and 'video do canhoto' in inl, 'caixinha_tira': inl_off is None},
+            'dentro_da_conversa': {'inseriu': bool(inl) and 'Recuperada pelo AtendeZap' in inl and 'video do canhoto' in inl, 'caixinha_tira': inl_off is None, 'pela_hora': bool(inl_hora) and 'Recuperada pelo AtendeZap' in inl_hora},
             'prazos': {'status_saiu': not any('Seed Status' in c for c in cards1), 'video_sem_arquivo': any('Seed Video' in c and 'o arquivo foi removido' in c and 'video velho' in c for c in cards1), 'foto_ficou': any('Seed Foto' in c and 'Ver a foto inteira' in c for c in cards1), 'reserva_velha_saiu': pre_vel == 0},
             'limpeza': {'sem_botao_de_arquivo': not any(('Ver a foto inteira' in c or 'Assistir' in c or 'Ouvir' in c or 'Baixar' in c) for c in cards2), 'arq_vazio': arqs == 0, 'espaco_zero': 'total 0.00 MB' in esp}}
         if os.environ.get('AZ_PARAR_APOS_RECUPERAR'):
@@ -2144,7 +2147,7 @@ async def main():
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
             'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.sharedworker', 'rede.websocket', 'rede.worker', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'origem': True, 'abertura': True, 'desligou': True},   # v1.56.0
             'recado_musica': lambda v: all(v.values()) and len(v) == 11,   # v1.59.0
-            'recuperar_v161': lambda v: v == {'video': {'botao': True, 'player': True, 'legenda': True}, 'documento': {'botao': True, 'nome': 'Canhoto 123.pdf'}, 'status': {'rotulo': True, 'fica_24h': True, 'texto': True}, 'ao_chegar': {'reserva': 1, 'usou_reserva': True, 'reserva_vazia_depois': True}, 'dentro_da_conversa': {'inseriu': True, 'caixinha_tira': True}, 'prazos': {'status_saiu': True, 'video_sem_arquivo': True, 'foto_ficou': True, 'reserva_velha_saiu': True}, 'limpeza': {'sem_botao_de_arquivo': True, 'arq_vazio': True, 'espaco_zero': True}},   # v1.61.0
+            'recuperar_v161': lambda v: v == {'video': {'botao': True, 'player': True, 'legenda': True}, 'documento': {'botao': True, 'nome': 'Canhoto 123.pdf'}, 'status': {'rotulo': True, 'fica_24h': True, 'texto': True}, 'ao_chegar': {'reserva': 1, 'usou_reserva': True, 'reserva_vazia_depois': True}, 'dentro_da_conversa': {'inseriu': True, 'caixinha_tira': True, 'pela_hora': True}, 'prazos': {'status_saiu': True, 'video_sem_arquivo': True, 'foto_ficou': True, 'reserva_velha_saiu': True}, 'limpeza': {'sem_botao_de_arquivo': True, 'arq_vazio': True, 'espaco_zero': True}},   # v1.61.0
             'apagadas_botao': lambda v: v == {'opcao_desligada': {'tip': 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)', 'n': None}, 'sem_copia': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'outra_conversa': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'com_copia': {'tip': 'Apagadas desta conversa (1)', 'n': '1'}, 'abriu': {'titulo': 'Mensagens apagadas pelos contatos', 'so_desta': True, 'texto': True}, 'caixinha_esconde': True, 'caixinha_mostra': True},   # v1.60.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
