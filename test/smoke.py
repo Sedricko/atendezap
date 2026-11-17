@@ -1447,7 +1447,7 @@ async def main():
         # v1.60.0: BOTÃO ↩ NO TOPO DA CONVERSA — aparece com "Recuperar apagadas" ligado, mostra quantas apagadas há NESTA conversa, abre a lista só dela; a caixinha da aba o esconde
         HB = "(() => { const b = document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]'); return b ? { tip: b.getAttribute('data-tip'), n: b.querySelector('.hbn') ? b.querySelector('.hbn').innerText : null } : null; })()"
         ATIVA = lambda cid: page.evaluate("(id) => { const b = window.WPP.chat.getActiveChat(); window.__ev['chat.active_chat']({ ...b, id: { _serialized: id } }); }", cid)
-        await sw.evaluate("chrome.storage.local.set({ recuperarCfg: { ligado: true, aceitou: true, dias: 7, grupos: true, midia: false, maxMB: 3 } })"); await page.wait_for_timeout(900)
+        await marca('Guardar uma cópia').check(); await page.wait_for_timeout(900)   # pela caixinha (religa a ponte); a confirmação já foi dada antes
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(500); hb0 = await page.evaluate(HB)
         await REV('false_T1'); await page.wait_for_timeout(1000)    # uma apagada (de outra conversa, C1) entra pelo caminho normal
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(400); hb_outra = await page.evaluate(HB)
@@ -1455,11 +1455,9 @@ async def main():
         await page.evaluate("document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]').click()"); await page.wait_for_timeout(1000)
         solo = marca('Só desta conversa'); tem_solo = await solo.count()
         abriu = {'titulo': await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('.eh b')?.innerText"), 'so_desta': bool(tem_solo) and await solo.first.is_checked(), 'texto': 'Preço 3800 para BH' in await page.evaluate(PBTXT)}
-        res['apagadas_botao_dbg'] = {'hb0': hb0, 'hb_outra': hb_outra, 'hb1': hb1, 'tem_solo': tem_solo, 'toasts': await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map((t) => t.innerText).join(' | ')"), 'painel': (await page.evaluate(PBTXT))[:160]}
         await marca('Mostrar o botão').uncheck(); await page.wait_for_timeout(700); hb2 = await page.evaluate(HB)
         await marca('Mostrar o botão').check(); await page.wait_for_timeout(700); hb3 = await page.evaluate(HB)
         await marca('Só desta conversa').uncheck(); await page.wait_for_timeout(500)
-        print('DBG-APAGADAS', json.dumps({'hb0': hb0, 'hb_outra': hb_outra, 'hb1': hb1, 'abriu': abriu, 'hb2': hb2, 'hb3': hb3, 'cards': await page.evaluate(LISTA_RC), 'dbg': res.get('apagadas_botao_dbg')}, ensure_ascii=False), flush=True)
         await page.locator('#az-panel .pb .col .card .obtn', has_text='Esquecer').first.click(); await page.wait_for_timeout(800)   # limpa pelo caminho normal
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(400)
         res['apagadas_botao'] = {'sem_copia': hb0, 'outra_conversa': hb_outra, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 == hb1}
