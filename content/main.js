@@ -870,10 +870,13 @@
   // Controlado pela planilha (recurso apagadasBotao) e por uma caixinha na aba Recuperar; vem ligado.
   const apagadasDaConversa = (act) => (act ? (rec.lista || []).filter((r) => r.chatId === act) : []);
   function botaoApagadas(act) {
-    if (!ligado('apagadasBotao') || !ligado('recuperar') || !recCfg().ligado || !act) return null;
-    const n = apagadasDaConversa(act).length;
-    return h('button', { class: 'hb' + (n ? ' on' : ''), 'data-tip': n ? `Apagadas desta conversa (${n})` : 'Apagadas desta conversa (nenhuma guardada)', disabled: !S.ready,
-      onclick: () => { if (!apagadasDaConversa(S.active?.id).length) return toast('Nenhuma mensagem apagada guardada desta conversa. A cópia só é feita das que forem apagadas com o WhatsApp Web aberto e esta opção ligada.', 7000); rec.solo = true; openPanel('recuperar'); } },
+    if (!ligado('apagadasBotao') || !ligado('recuperar') || !act) return null;   // aparece sempre que a planilha liberar (e a pessoa não o escondeu)
+    const n = apagadasDaConversa(act).length, guardando = recCfg().ligado;
+    return h('button', { class: 'hb' + (n ? ' on' : ''), 'data-tip': !guardando ? 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)' : n ? `Apagadas desta conversa (${n})` : 'Apagadas desta conversa (nenhuma guardada)', disabled: !S.ready,
+      onclick: () => {
+        if (!recCfg().ligado) { toast('Para ver as mensagens apagadas, ligue "Guardar uma cópia…" em Privacidade › Recuperar. Só as que forem apagadas depois de ligar ficam guardadas.', 9000); rec.solo = true; return openPanel('recuperar'); }
+        if (!apagadasDaConversa(S.active?.id).length) return toast('Nenhuma mensagem apagada guardada desta conversa. A cópia só é feita das que forem apagadas com o WhatsApp Web aberto e esta opção ligada.', 7000);
+        rec.solo = true; openPanel('recuperar'); } },
       icon('undo', 20), n ? h('span', { class: 'hbn' }, n > 9 ? '9+' : String(n)) : null);
   }
   function renderHead() {

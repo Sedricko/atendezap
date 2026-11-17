@@ -1447,6 +1447,7 @@ async def main():
         # v1.60.0: BOTÃO ↩ NO TOPO DA CONVERSA — aparece com "Recuperar apagadas" ligado, mostra quantas apagadas há NESTA conversa, abre a lista só dela; a caixinha da aba o esconde
         HB = "(() => { const b = document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]'); return b ? { tip: b.getAttribute('data-tip'), n: b.querySelector('.hbn') ? b.querySelector('.hbn').innerText : null } : null; })()"
         ATIVA = lambda cid: page.evaluate("(id) => { const b = window.WPP.chat.getActiveChat(); window.__ev['chat.active_chat']({ ...b, id: { _serialized: id } }); }", cid)
+        await ATIVA('558599990000@c.us'); await page.wait_for_timeout(500); hb_desl = await page.evaluate(HB)   # opção de guardar DESLIGADA: o botão aparece e avisa
         await marca('Guardar uma cópia').check(); await page.wait_for_timeout(900)   # pela caixinha (religa a ponte); a confirmação já foi dada antes
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(500); hb0 = await page.evaluate(HB)
         await REV('false_T1'); await page.wait_for_timeout(1000)    # uma apagada (de outra conversa, C1) entra pelo caminho normal
@@ -1460,7 +1461,7 @@ async def main():
         await marca('Só desta conversa').uncheck(); await page.wait_for_timeout(500)
         await page.locator('#az-panel .pb .col .card .obtn', has_text='Esquecer').first.click(); await page.wait_for_timeout(800)   # limpa pelo caminho normal
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(400)
-        res['apagadas_botao'] = {'sem_copia': hb0, 'outra_conversa': hb_outra, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 == hb1}
+        res['apagadas_botao'] = {'opcao_desligada': hb_desl, 'sem_copia': hb0, 'outra_conversa': hb_outra, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 == hb1}
         await sw.evaluate("chrome.storage.local.set({ recuperarCfg: { ligado: false, aceitou: false, dias: 7, grupos: true, midia: false, maxMB: 3 } })"); await page.evaluate("window.__origs = {}"); await page.wait_for_timeout(500)
         # v1.42: EXPORTAR CONVERSA — 21/10/2026 das 18:00 às 19:30: só o que está no período, com a mídia, num .zip que abre em outro programa (zipfile do Python)
         CHAT_EX = '558599990000@c.us'
@@ -2075,7 +2076,7 @@ async def main():
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
             'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.sharedworker', 'rede.websocket', 'rede.worker', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'origem': True, 'abertura': True, 'desligou': True},   # v1.56.0
             'recado_musica': lambda v: all(v.values()) and len(v) == 11,   # v1.59.0
-            'apagadas_botao': lambda v: v == {'sem_copia': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'outra_conversa': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'com_copia': {'tip': 'Apagadas desta conversa (1)', 'n': '1'}, 'abriu': {'titulo': 'Mensagens apagadas pelos contatos', 'so_desta': True, 'texto': True}, 'caixinha_esconde': True, 'caixinha_mostra': True},   # v1.60.0
+            'apagadas_botao': lambda v: v == {'opcao_desligada': {'tip': 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)', 'n': None}, 'sem_copia': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'outra_conversa': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'com_copia': {'tip': 'Apagadas desta conversa (1)', 'n': '1'}, 'abriu': {'titulo': 'Mensagens apagadas pelos contatos', 'so_desta': True, 'texto': True}, 'caixinha_esconde': True, 'caixinha_mostra': True},   # v1.60.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1
