@@ -54,7 +54,7 @@ window.WPP = { isReady: true, isFullReady: true, loader: { isFullReady: true }, 
     sendTextMessage: async (id, t) => L('text', t, id), sendFileMessage: async (id, d, o) => L('file', o.type, o.caption, !!o.isViewOnce, id),
     sendVCardContactMessage: async (id, c) => L('vcard', c.id, c.name),
     openChatBottom: async (id) => L('open', id), markIsComposing: async (id, ms) => (window.__composingTrava ? new Promise(() => {}) : L('composing', ms)), markIsRecording: async () => {},
-    find: async (id) => chat(id), downloadMedia: async () => { if (window.__audioFalha) throw new Error('falhou o download'); return new Blob([new Uint8Array([79, 103, 103, 83, 0, 2, 0, 0])], { type: 'audio/ogg; codecs=opus' }); }, archive: async (id, v) => { chat(id._serialized || id).archive = v; L('archive', v); }, list: async () => [{ id: { _serialized: '111@g.us' }, formattedTitle: 'Grupo Cargas', isGroup: true, t: 9 }, { id: { _serialized: '222@g.us' }, formattedTitle: 'Grupo Fretes', isGroup: true, t: 8 }, { id: { _serialized: '333@lid' }, formattedTitle: 'Cliente Zé', isGroup: false, t: 7, unreadCount: 2, msgs: { _models: [{ id: { fromMe: true }, t: Date.now()/1000 - 9000, type: 'chat', body: 'bom dia' }, { id: { fromMe: false }, t: Date.now()/1000 - 7300, type: 'chat', body: 'Tem frete pra SP amanhã?' }, { id: { fromMe: false }, t: Date.now()/1000 - 7200, type: 'e2e_notification' }] } }, { id: { _serialized: '444@c.us' }, formattedTitle: 'Respondido', isGroup: false, t: 6, msgs: { _models: [{ id: { fromMe: false }, t: Date.now()/1000 - 9000, type: 'chat', body: 'oi' }, { id: { fromMe: true }, t: Date.now()/1000 - 8000, type: 'chat', body: 'olá' }] } }, { id: { _serialized: '666@c.us' }, formattedTitle: 'Cliente Maria', isGroup: false, t: 4, msgs: { _models: [{ id: { fromMe: false }, t: Date.now()/1000 - 2400, type: 'chat', body: 'Qual o valor?' }] } }, { id: { _serialized: '555@c.us' }, formattedTitle: 'Recente', isGroup: false, t: 5, msgs: { _models: [{ id: { fromMe: false }, t: Date.now()/1000 - 60, type: 'ptt' }] } }, { id: { _serialized: '558599990000@c.us' }, formattedTitle: 'Ana Maria', isGroup: false, t: 6 }], setChatList: async (t, ids) => L('setChatList', t, ids), sendVCardContactMessage: async (id, c) => L('vcard', c.id, c.name) },
+    find: async (id) => chat(id), downloadMedia: async () => { if (window.__audioFalha) throw new Error('falhou o download'); return new Blob([new Uint8Array([79, 103, 103, 83, 0, 2, 0, 0])], { type: window.__blobTipo || 'audio/ogg; codecs=opus' }); }, archive: async (id, v) => { chat(id._serialized || id).archive = v; L('archive', v); }, list: async () => [{ id: { _serialized: '111@g.us' }, formattedTitle: 'Grupo Cargas', isGroup: true, t: 9 }, { id: { _serialized: '222@g.us' }, formattedTitle: 'Grupo Fretes', isGroup: true, t: 8 }, { id: { _serialized: '333@lid' }, formattedTitle: 'Cliente Zé', isGroup: false, t: 7, unreadCount: 2, msgs: { _models: [{ id: { fromMe: true }, t: Date.now()/1000 - 9000, type: 'chat', body: 'bom dia' }, { id: { fromMe: false }, t: Date.now()/1000 - 7300, type: 'chat', body: 'Tem frete pra SP amanhã?' }, { id: { fromMe: false }, t: Date.now()/1000 - 7200, type: 'e2e_notification' }] } }, { id: { _serialized: '444@c.us' }, formattedTitle: 'Respondido', isGroup: false, t: 6, msgs: { _models: [{ id: { fromMe: false }, t: Date.now()/1000 - 9000, type: 'chat', body: 'oi' }, { id: { fromMe: true }, t: Date.now()/1000 - 8000, type: 'chat', body: 'olá' }] } }, { id: { _serialized: '666@c.us' }, formattedTitle: 'Cliente Maria', isGroup: false, t: 4, msgs: { _models: [{ id: { fromMe: false }, t: Date.now()/1000 - 2400, type: 'chat', body: 'Qual o valor?' }] } }, { id: { _serialized: '555@c.us' }, formattedTitle: 'Recente', isGroup: false, t: 5, msgs: { _models: [{ id: { fromMe: false }, t: Date.now()/1000 - 60, type: 'ptt' }] } }, { id: { _serialized: '558599990000@c.us' }, formattedTitle: 'Ana Maria', isGroup: false, t: 6 }], setChatList: async (t, ids) => L('setChatList', t, ids), sendVCardContactMessage: async (id, c) => L('vcard', c.id, c.name) },
   contact: { get: async (w) => { const id = (w && w._serialized) || String(w); return { isMyContact: !!(window.__salvo && window.__salvo[id] === true) }; }, queryExists: async (n) => ({ wid: { _serialized: n } }), getProfilePictureUrl: async () => null,
     getPnLidEntry: async (w) => ({ phoneNumber: w, lid: undefined }) },
   group: {
@@ -1431,10 +1431,12 @@ async def main():
         res['rcp_grupos'] = {'entrou': any('Maria Despachante · Cargas Goiás' in c and 'Carga disponível Goiânia' in c for c in l4), 'depois_de_desligar': len(l5) == len(l4), 'ponte_grupos': ponte_sem_grupos['grupos']}
         await marca('Incluir grupos').check(); await page.wait_for_timeout(600)
         # fotos/áudios: só com a opção; o tipo real do WhatsApp ("audio/ogg; codecs=opus") é aceito e o áudio fica tocável
-        await marca('Tentar guardar também fotos e áudios').check(); await page.wait_for_timeout(800); ponte_midia = await page.evaluate("window.__azRecuperar")
+        await marca('Tentar guardar também o arquivo').check(); await page.wait_for_timeout(800); ponte_midia = await page.evaluate("window.__azRecuperar")
         await REV('false_P1'); await page.wait_for_timeout(2200)
+        ouvir = page.locator('#az-panel .pb .col .card .gbtn', has_text='Ouvir'); tem_ouvir = await ouvir.count()   # v1.61.0: o arquivo abre sob demanda (botão), não carrega junto com a lista
+        await ouvir.first.click(); await page.wait_for_timeout(700)
         audios = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.pb .col .card audio')].length")
-        res['rcp_audio'] = {'ponte_midia': ponte_midia['midia'], 'tocavel': audios == 1}
+        res['rcp_audio'] = {'ponte_midia': ponte_midia['midia'], 'botao_ouvir': tem_ouvir == 1, 'tocavel': audios == 1}
         # v1.55.1: o aviso vem com a conversa pelo TELEFONE e a mensagem está guardada pelo código @lid: acha pelo código da mensagem
         await page.evaluate("""() => { const k = 'false_123456789012345@lid_L1'; window.__origs[k] = { id: { fromMe: false, id: 'L1', _serialized: k, remote: { _serialized: '5511999990001@c.us' } }, type: 'chat', body: 'Frete 5200 pelo lid', t: Math.floor(Date.now() / 1000) - 60 }; }""")
         await REV('false_5511999990001@c.us_L1'); await page.wait_for_timeout(900); l6 = await page.evaluate(LISTA_RC)
@@ -1462,6 +1464,72 @@ async def main():
         await page.locator('#az-panel .pb .col .card .obtn', has_text='Esquecer').first.click(); await page.wait_for_timeout(800)   # limpa pelo caminho normal
         await ATIVA('558599990000@c.us'); await page.wait_for_timeout(400)
         res['apagadas_botao'] = {'opcao_desligada': hb_desl, 'sem_copia': hb0, 'outra_conversa': hb_outra, 'com_copia': hb1, 'abriu': abriu, 'caixinha_esconde': hb2 is None, 'caixinha_mostra': hb3 == hb1}
+        # v1.61.0: MAIS TIPOS (vídeo, documento), STATUS, GUARDAR AO CHEGAR, A APAGADA DENTRO DA CONVERSA, PRAZOS E LIMPEZA
+        PBR = "document.querySelector('#az-panel').shadowRoot.querySelector('.pb').innerText"
+        BTN = lambda t: page.locator('#az-panel .pb .col .card .gbtn', has_text=t)
+        CARDS = "[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.pb .col .card')].map((c) => c.innerText.replace(/\\s+/g, ' ').trim())"
+        IDB = "(loja) => new Promise((ok) => { const q = indexedDB.open('atendezap-recuperar', 2); q.onsuccess = () => { const r = q.result.transaction(loja, 'readonly').objectStore(loja).count(); r.onsuccess = () => ok(r.result); }; })"
+        SEMEIA = """(o) => new Promise((ok) => { const q = indexedDB.open('atendezap-recuperar', 2); q.onsuccess = () => { const t = q.result.transaction(['rec', 'arq', 'pre', 'preb'], 'readwrite'); for (const r of o.rec) t.objectStore('rec').put(r); for (const a of o.arq) t.objectStore('arq').put(a); for (const p of o.pre) t.objectStore('pre').put(p); for (const b of o.preb) t.objectStore('preb').put(b); t.oncomplete = ok; }; })"""
+        await page.evaluate("""() => { const t = Math.floor(Date.now() / 1000), c1 = '5511999990001@c.us', m = (id, cod, remote, type, body, extra) => ({ id: { fromMe: false, _serialized: id, id: cod, remote: { _serialized: remote } }, type, body, t: t - 600, ...extra });
+          window.__origs = { false_VID1: m('false_VID1', 'COD_VID1', c1, 'video', 'AAAA', { mimetype: 'video/mp4', caption: 'video do canhoto', duration: 8 }), false_DOC1: m('false_DOC1', 'COD_DOC1', c1, 'document', '', { mimetype: 'application/pdf', filename: 'Canhoto 123.pdf', caption: 'segue o canhoto' }),
+            false_ST1: m('false_ST1', 'COD_ST1', 'status@broadcast', 'chat', 'bom dia, carga liberada', { senderObj: { pushname: 'Zé Motorista' } }), false_PRE1: m('false_PRE1', 'COD_PRE1', c1, 'image', 'AAAA', { mimetype: 'image/png', caption: 'chegou e foi apagada' }) };
+          window.__audioFalha = false; }""")
+        await ir(page, 'Recuperar apagadas'); await page.wait_for_timeout(600)
+        if not await marca('Tentar guardar também o arquivo').is_checked(): await marca('Tentar guardar também o arquivo').check(); await page.wait_for_timeout(600)
+        await ATIVA('558599990000@c.us'); await page.wait_for_timeout(300)
+        # vídeo: aviso + "Assistir" abre o player; a legenda aparece
+        await page.evaluate("window.__blobTipo = 'video/mp4'"); await REV('false_VID1'); await page.wait_for_timeout(2200)
+        assistir = BTN('Assistir'); v_botao = await assistir.count(); await assistir.first.click(); await page.wait_for_timeout(700)
+        v_player = await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelectorAll('.pb .col .card video').length") == 1
+        # documento: "Baixar <nome>" baixa o arquivo com o nome certo (sem / e :)
+        await page.evaluate("window.__blobTipo = 'application/pdf'"); await REV('false_DOC1'); await page.wait_for_timeout(2200)
+        baixar = BTN('Baixar'); d_botao = await baixar.count()
+        async with page.expect_download() as dld:
+            await baixar.first.click()
+        d_nome = (await dld.value).suggested_filename
+        # status: aparece como "Status de …" e fica 24 h
+        await REV('false_ST1', 'status@broadcast'); await page.wait_for_timeout(1200); cards0 = await page.evaluate(CARDS)
+        st = [c for c in cards0 if 'Status de Zé Motorista' in c]
+        # guardar ao chegar: confirma, o arquivo vai para a reserva ao chegar; se o download falhar na hora de apagar, o registro usa a reserva
+        await dlg_next(page); await marca('assim que chega').check(); await page.wait_for_timeout(900)
+        await page.evaluate("window.__blobTipo = 'image/png'")
+        await page.evaluate("() => window.__ev['chat.new_message']({ id: { fromMe: false, _serialized: 'false_PRE1', id: 'COD_PRE1', remote: { _serialized: '5511999990001@c.us' } }, type: 'image', mimetype: 'image/png', size: 1000, isNewMsg: true, t: Math.floor(Date.now() / 1000) })")
+        await page.wait_for_timeout(4000); reserva = await page.evaluate(IDB, 'pre')
+        await page.evaluate("window.__audioFalha = true"); await REV('false_PRE1'); await page.wait_for_timeout(2200); await page.evaluate("window.__audioFalha = false")
+        usou = await BTN('Ver a foto inteira').count(); reserva_dep = await page.evaluate(IDB, 'pre')
+        # a apagada DENTRO da conversa: a linha da mensagem (data-id) ganha o conteúdo recuperado; a caixinha tira
+        await ATIVA('5511999990001@c.us'); await page.wait_for_timeout(500)
+        await page.evaluate("() => { const row = document.createElement('div'); row.id = 'fake-row'; row.setAttribute('data-id', 'false_5511999990001@c.us_VID1'); row.textContent = 'Mensagem apagada'; document.querySelector('#main').append(row); }")
+        await page.wait_for_timeout(3000)
+        INL = "(() => { const h = document.querySelector('#fake-row .az-inl'); return h ? h.shadowRoot.textContent.replace(/\\s+/g, ' ') : null; })()"
+        inl = await page.evaluate(INL)
+        await marca('Mostrar a mensagem recuperada dentro da conversa').uncheck(); await page.wait_for_timeout(3000); inl_off = await page.evaluate(INL)
+        await marca('Mostrar a mensagem recuperada dentro da conversa').check(); await page.wait_for_timeout(500)
+        await page.evaluate("document.getElementById('fake-row')?.remove()")
+        # prazos: status 25 h sai; vídeo de 9 h perde só o arquivo; foto de 1 dia fica (7 dias)
+        await page.evaluate(SEMEIA, {'rec': [
+            {'id': 'seed_st', 'chatId': 'status@broadcast', 'chatNome': 'Seed Status', 'deNome': 'Seed Status', 'tipo': 'chat', 'rotulo': '', 'texto': 'status velho', 'status': True, 'apagadaEm': int(await page.evaluate('Date.now()')) - 25 * 3600000, 'midia': None},
+            {'id': 'seed_vid', 'chatId': '5511999990002@c.us', 'chatNome': 'Seed Video', 'deNome': 'Seed Video', 'tipo': 'video', 'rotulo': '[vídeo]', 'texto': 'video velho', 'status': False, 'apagadaEm': int(await page.evaluate('Date.now()')) - 9 * 3600000, 'midiaEm': int(await page.evaluate('Date.now()')) - 9 * 3600000, 'midia': {'mime': 'video/mp4', 'bytes': 8, 'nome': ''}},
+            {'id': 'seed_foto', 'chatId': '5511999990003@c.us', 'chatNome': 'Seed Foto', 'deNome': 'Seed Foto', 'tipo': 'image', 'rotulo': '[foto]', 'texto': 'foto de ontem', 'status': False, 'apagadaEm': int(await page.evaluate('Date.now()')) - 24 * 3600000, 'midiaEm': int(await page.evaluate('Date.now()')) - 24 * 3600000, 'midia': {'mime': 'image/png', 'bytes': 8, 'nome': ''}}],
+            'arq': [{'id': 'seed_vid', 'b64': 'T2dnUwACAAA='}, {'id': 'seed_foto', 'b64': 'T2dnUwACAAA='}], 'pre': [{'id': 'seed_pre_vel', 'cod': 'X', 'chatId': 'c', 'tipo': 'video', 'status': False, 'mime': 'video/mp4', 'nome': '', 'bytes': 8, 'em': int(await page.evaluate('Date.now()')) - 9 * 3600000}], 'preb': [{'id': 'seed_pre_vel', 'b64': 'T2dnUwACAAA='}]})
+        sel8 = page.locator('#az-panel select.in', has_text='1 hora'); await sel8.select_option('24'); await page.wait_for_timeout(900); await sel8.select_option('8'); await page.wait_for_timeout(2500)   # o prazo mudou: a limpeza roda
+        await ATIVA('558599990000@c.us'); await page.wait_for_timeout(300)
+        cards1 = await page.evaluate(CARDS); pre_vel = await page.evaluate(IDB, 'pre')
+        # limpeza manual dos arquivos: sobram só os avisos
+        await dlg_next(page); await page.locator('#az-panel .obtn', has_text='Limpar arquivos guardados').click(); await page.wait_for_timeout(1500)
+        cards2 = await page.evaluate(CARDS); arqs = await page.evaluate(IDB, 'arq'); esp = await page.evaluate(PBR)
+        await dlg_next(page); await page.locator('#az-panel .obtn', has_text='Esquecer tudo').click(); await page.wait_for_timeout(900)
+        await page.evaluate("window.__blobTipo = null")
+        res['recuperar_v161'] = {
+            'video': {'botao': v_botao == 1, 'player': v_player, 'legenda': any('video do canhoto' in c for c in cards0)},
+            'documento': {'botao': d_botao == 1, 'nome': d_nome},
+            'status': {'rotulo': len(st) == 1, 'fica_24h': bool(st) and 'fica 24 h' in st[0], 'texto': bool(st) and 'bom dia, carga liberada' in st[0]},
+            'ao_chegar': {'reserva': reserva, 'usou_reserva': usou == 1, 'reserva_vazia_depois': reserva_dep == 0},
+            'dentro_da_conversa': {'inseriu': bool(inl) and 'Recuperada pelo AtendeZap' in inl and 'video do canhoto' in inl, 'caixinha_tira': inl_off is None},
+            'prazos': {'status_saiu': not any('Seed Status' in c for c in cards1), 'video_sem_arquivo': any('Seed Video' in c and 'o arquivo foi removido' in c and 'video velho' in c for c in cards1), 'foto_ficou': any('Seed Foto' in c and 'Ver a foto inteira' in c for c in cards1), 'reserva_velha_saiu': pre_vel == 0},
+            'limpeza': {'sem_botao_de_arquivo': not any(('Ver a foto inteira' in c or 'Assistir' in c or 'Ouvir' in c or 'Baixar' in c) for c in cards2), 'arq_vazio': arqs == 0, 'espaco_zero': 'total 0.00 MB' in esp}}
+        if os.environ.get('AZ_PARAR_APOS_RECUPERAR'):
+            print(json.dumps(res, ensure_ascii=False, default=str)); raise SystemExit(0)
         await sw.evaluate("chrome.storage.local.set({ recuperarCfg: { ligado: false, aceitou: false, dias: 7, grupos: true, midia: false, maxMB: 3 } })"); await page.evaluate("window.__origs = {}"); await page.wait_for_timeout(500)
         # v1.42: EXPORTAR CONVERSA — 21/10/2026 das 18:00 às 19:30: só o que está no período, com a mídia, num .zip que abre em outro programa (zipfile do Python)
         CHAT_EX = '558599990000@c.us'
@@ -2076,6 +2144,7 @@ async def main():
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
             'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.sharedworker', 'rede.websocket', 'rede.worker', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'origem': True, 'abertura': True, 'desligou': True},   # v1.56.0
             'recado_musica': lambda v: all(v.values()) and len(v) == 11,   # v1.59.0
+            'recuperar_v161': lambda v: v == {'video': {'botao': True, 'player': True, 'legenda': True}, 'documento': {'botao': True, 'nome': 'Canhoto 123.pdf'}, 'status': {'rotulo': True, 'fica_24h': True, 'texto': True}, 'ao_chegar': {'reserva': 1, 'usou_reserva': True, 'reserva_vazia_depois': True}, 'dentro_da_conversa': {'inseriu': True, 'caixinha_tira': True}, 'prazos': {'status_saiu': True, 'video_sem_arquivo': True, 'foto_ficou': True, 'reserva_velha_saiu': True}, 'limpeza': {'sem_botao_de_arquivo': True, 'arq_vazio': True, 'espaco_zero': True}},   # v1.61.0
             'apagadas_botao': lambda v: v == {'opcao_desligada': {'tip': 'Apagadas desta conversa (a opção de guardar está desligada: toque para ligar)', 'n': None}, 'sem_copia': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'outra_conversa': {'tip': 'Apagadas desta conversa (nenhuma guardada)', 'n': None}, 'com_copia': {'tip': 'Apagadas desta conversa (1)', 'n': '1'}, 'abriu': {'titulo': 'Mensagens apagadas pelos contatos', 'so_desta': True, 'texto': True}, 'caixinha_esconde': True, 'caixinha_mostra': True},   # v1.60.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
@@ -2186,7 +2255,7 @@ async def main():
             'rcp_grupos': lambda v: v == {'entrou': True, 'depois_de_desligar': True, 'ponte_grupos': False},
             'rcp_sem_aviso': lambda v: v == {'guardou': True, 'aviso': False},   # v1.55.2
             'rcp_lid': lambda v: v == {'achou': True, 'sonda': 1},   # v1.55.1
-            'rcp_audio': lambda v: v == {'ponte_midia': True, 'tocavel': True}, 'rcp_esquecer': lambda v: v == {'uma': True, 'tudo': True, 'desligou_ponte': True},
+            'rcp_audio': lambda v: v == {'ponte_midia': True, 'botao_ouvir': True, 'tocavel': True}, 'rcp_esquecer': lambda v: v == {'uma': True, 'tudo': True, 'desligou_ponte': True},
             'ap_lista': lambda v: v == {'n': 3, 'ordem': ['Bom dia, tudo b', 'Foto do canhoto', 'Preço 4200 para'], 'fora_do_prazo': [False, False, True], 'sem_cliente_nem_apagadas': True},
             'ap_apagou': lambda v: v == {'resultado': True, 'ids': ['true_A', 'true_B'], 'paraTodos': True, 'restam': ['Foto do canhoto']},
             'ap_recusa': lambda v: v == {'explica': True, 'tentou': 1, 'continua_na_lista': 1},

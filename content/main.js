@@ -151,6 +151,7 @@
       if (d.type === 'msg_apagada') recuperarRecebeu(d);
       if (d.type === 'ligacao') ligacaoRecebeu(d);
       if (d.type === 'msg_apagada_midia') recuperarRecebeuMidia(d);
+      if (d.type === 'msg_pre_midia') recuperarPre(d);
       if (d.type === 'active_chat') {
         S.active = d.chat; renderHead();
         if (d.chat?.id && eqAtivo()) eqAoAbrir(d.chat.id);   // v1.52: de quem é este cliente
@@ -180,6 +181,8 @@
     if (ligado('recuperar') && recCfg().ligado) recuperarCarregar(true);   // v1.60.0: o botão do topo precisa saber quantas apagadas há em cada conversa
     atendMigrar(); atendBatida(); setInterval(atendBatida, 60000);
     acessoCiclo(); setInterval(acessoCiclo, 30000);
+    setInterval(recuperarPurgar, 10 * 60000); quandoSossegar(() => setTimeout(recuperarPurgar, 60000));   // v1.61.0: prazos (status 24 h, vídeo/áudio horas) e teto de espaço
+    setInterval(inlineVarre, 2000);   // v1.61.0: a apagada dentro da conversa (só trabalha se a conversa aberta tem apagadas guardadas)
     setInterval(recadoTick, 5000);   // v1.59.0: só faz algo com o módulo liberado e a opção ligada; v1.60.0: bate a cada 5 s e lê o Spotify no intervalo escolhido (padrão 10 s)
     quandoSossegar(() => autoDiag('WhatsApp aberto'));
     quandoSossegar(() => setTimeout(() => pacoteParaPlanilha(false), 5 * 60000)); setInterval(() => quandoSossegar(() => pacoteParaPlanilha(false)), 60 * 60000);   // v1.52.1
@@ -2523,38 +2526,80 @@
   // ----- Recuperar mensagens apagadas (v1.38) -----
   // A wa-js avisa ANTES de o WhatsApp apagar: a ponte tira uma "foto" da mensagem (texto, legenda, miniatura) e manda para cá. Guardamos no IndexedDB DESTE computador, só das mensagens
   // que forem apagadas (nada é arquivado antes), por N dias. Nada disto vai para a IA, a planilha, o relatório ou o administrador (o relatório leva só contagens).
-  const rec = { lista: null, carregado: false, novas: 0, solo: false, urls: [], db: null };
+  const rec = { lista: null, carregado: false, novas: 0, solo: false, db: null, preN: 0, pres: [], espaco: null, purgando: false };
   const recSync = { ult: '' };
   const recCfg = () => AZREC.normalizarCfg(S.recuperarCfg);
   const recNaoVistas = () => (rec.lista || []).filter((r) => r.apagadaEm > (Number(S.recuperarVisto) || 0)).length;   // apagadas guardadas que você ainda não viu (some ao abrir a aba)
-  const recAbrir = () => (rec.db = rec.db || new Promise((res, rej) => { try { const q = indexedDB.open('atendezap-recuperar', 1); q.onupgradeneeded = () => q.result.createObjectStore('rec', { keyPath: 'id' }); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); } catch (e) { rej(e); } }).catch((e) => { rec.db = null; throw e; }));   // falhou uma vez: tenta abrir de novo na próxima
-  const recReq = async (modo, fn) => { const db = await recAbrir(); return new Promise((res, rej) => { const tx = db.transaction('rec', modo), rq = fn(tx.objectStore('rec')); tx.oncomplete = () => res(rq ? rq.result : undefined); tx.onerror = tx.onabort = () => rej(tx.error); }); };
+  // v1.61.0: o ARQUIVO (foto, vídeo, áudio, documento) fica numa loja à parte do aviso: assim listar as apagadas não carrega centenas de MB. 
+  // rec = os registros (texto, rótulo, miniatura, tamanho); arq = o arquivo de cada registro; pre = dados da mídia guardada ao chegar; preb = o conteúdo dela.
+  const recAbrir = () => (rec.db = rec.db || new Promise((res, rej) => { try {
+    const q = indexedDB.open('atendezap-recuperar', 2);
+    q.onupgradeneeded = () => { const db = q.result; for (const n of ['rec', 'arq', 'pre', 'preb']) if (!db.objectStoreNames.contains(n)) { const st = db.createObjectStore(n, { keyPath: 'id' }); if (n === 'pre') st.createIndex('cod', 'cod'); } };
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); } catch (e) { rej(e); } }).catch((e) => { rec.db = null; throw e; }));   // falhou uma vez: tenta abrir de novo na próxima
+  const recReq = async (modo, fn, loja = 'rec') => { const db = await recAbrir(); return new Promise((res, rej) => { const tx = db.transaction(loja, modo), rq = fn(tx.objectStore(loja)); tx.oncomplete = () => res(rq ? rq.result : undefined); tx.onerror = tx.onabort = () => rej(tx.error); }); };
   const recTodas = async () => ((await recReq('readonly', (st) => st.getAll())) || []).sort((a, b) => b.apagadaEm - a.apagadaEm);
-  const recPut = (r) => recReq('readwrite', (st) => st.put(r)), recGet = (id) => recReq('readonly', (st) => st.get(id)), recDel = (id) => recReq('readwrite', (st) => st.delete(id)), recLimpar = () => recReq('readwrite', (st) => st.clear());
+  const recPut = (r) => recReq('readwrite', (st) => st.put(r)), recGet = (id) => recReq('readonly', (st) => st.get(id));
+  const arqGet = (id) => recReq('readonly', (st) => st.get(id), 'arq'), arqPut = (id, b64) => recReq('readwrite', (st) => st.put({ id, b64 }), 'arq'), arqDel = (id) => recReq('readwrite', (st) => st.delete(id), 'arq');
+  const recDel = async (id) => { await recReq('readwrite', (st) => st.delete(id)); await arqDel(id); };
+  const recLimpar = async () => { await recReq('readwrite', (st) => st.clear()); await recReq('readwrite', (st) => st.clear(), 'arq'); };
+  const preMetas = () => recReq('readonly', (st) => st.getAll(), 'pre'), preConteudo = (id) => recReq('readonly', (st) => st.get(id), 'preb');
+  const preAchar = async (id, cod) => (await recReq('readonly', (st) => st.get(id), 'pre')) || (cod ? await recReq('readonly', (st) => st.index('cod').get(cod), 'pre') : null) || null;
+  const prePut = async (meta, b64) => { await recReq('readwrite', (st) => st.put(meta), 'pre'); await recReq('readwrite', (st) => st.put({ id: meta.id, b64 }), 'preb'); };
+  const preDel = async (id) => { await recReq('readwrite', (st) => st.delete(id), 'pre'); await recReq('readwrite', (st) => st.delete(id), 'preb'); };
+  const preLimpar = async () => { await recReq('readwrite', (st) => st.clear(), 'pre'); await recReq('readwrite', (st) => st.clear(), 'preb'); };
+  // grava o registro SEM o conteúdo do arquivo (que vai para a loja "arq"); registros antigos (1.38–1.60) ainda trazem o arquivo dentro e continuam abrindo
+  const recSalvar = async (r) => { if (r.midia?.b64) { await arqPut(r.id, r.midia.b64); const { b64, ...resto } = r.midia; r = { ...r, midia: resto }; } await recPut(r); return r; };
+  const codDe = (id) => String(id || '').split('_').filter((p) => !/@/.test(p) && p !== 'true' && p !== 'false')[0] || '';
   function recuperarSincronizar() {
     ligacaoSincronizar(); // diz à ponte se deve (e como) guardar; só quando a parte está liberada/ligada E a pessoa ligou lá dentro
     if (!S.ready) return;
-    const c = recCfg(), arg = ligado('recuperar') && c.ligado ? { grupos: c.grupos, midia: c.midia, maxMB: c.maxMB } : null, sig = JSON.stringify(arg);
+    const c = recCfg(), arg = ligado('recuperar') && c.ligado ? { grupos: c.grupos, midia: c.midia, maxMB: c.maxMB, antecipar: c.antecipar && c.aceitouAntecipar } : null, sig = JSON.stringify(arg);
     if (sig === recSync.ult) return; recSync.ult = sig;
     call('recuperarAtivo', arg).catch(() => { recSync.ult = ''; });
   }
   async function recuperarRecebeu(d) {
     const c = recCfg(); if (!ligado('recuperar') || !c.ligado) return;
-    const r = AZREC.montarRegistro(d.snap, d.ev, c, Date.now()); if (!r) return;
-    try { await recPut(r); } catch (e) { logErr('recuperar', e.message || String(e)); return; }
+    let r = AZREC.montarRegistro(d.snap, d.ev, c, Date.now()); if (!r) return;
+    try {
+      const ant = c.antecipar ? await preAchar(r.id, codDe(r.id)).catch(() => null) : null;   // a mídia guardada ao chegar entra agora no registro (e sai da reserva)
+      const arq = ant ? await preConteudo(ant.id).catch(() => null) : null;
+      if (ant && arq?.b64) { const novo = AZREC.anexarMidia(r, { mime: ant.mime, b64: arq.b64, nome: ant.nome }, 16); if (novo !== r) r = novo; }
+      r = await recSalvar(r); if (ant) await preDel(ant.id).catch(() => {});
+    } catch (e) { logErr('recuperar', e.message || String(e)); return; }
     rec.novas++; rec.carregado = false; rec.lista = [r, ...(rec.lista || []).filter((x) => x.id !== r.id)];
     if (c.avisar) toast(`${r.deNome || r.chatNome || 'Alguém'} apagou uma mensagem${r.indisponivel ? ' (conteúdo indisponível)' : ': “' + (r.texto || r.rotulo || '').slice(0, 60) + '”'}. Toque em Ver.`, 12000, { rotulo: 'Ver', fn: () => { rec.solo = false; openPanel('recuperar'); } });
     if (ui.sec === 'recuperar') recuperarCarregar(); else if (ui.open) renderPanel();   // aba aberta: recarrega; senão só atualiza a contagem do ícone
     renderHead();
   }
   async function recuperarRecebeuMidia(d) { // a foto/áudio inteiro chegou depois do texto
-    try { const r = await recGet(d.id); if (!r) return; const novo = AZREC.anexarMidia(r, d.midia, recCfg().maxMB); if (novo === r) return; await recPut(novo); if (ui.sec === 'recuperar') recuperarCarregar(); } catch { /* sem armazenamento */ }
+    try { const r = await recGet(d.id); if (!r || r.midia) return; const novo = AZREC.anexarMidia(r, d.midia, recCfg().maxMB); if (novo === r) return; await recSalvar(novo); if (ui.sec === 'recuperar') recuperarCarregar(); } catch { /* sem armazenamento */ }
   }
+  async function recuperarPre(d) {   // um arquivo chegou da ponte: guarda na reserva (só com a opção ligada e confirmada)
+    const c = recCfg(), p = d.pre; if (!ligado('recuperar') || !c.ligado || !c.antecipar || !c.aceitouAntecipar || !p?.id || !p.b64) return;
+    try { await prePut({ id: String(p.id).slice(0, 160), cod: String(p.cod || '').slice(0, 60), chatId: String(p.chatId || '').slice(0, 80), tipo: String(p.tipo || ''), status: !!p.status, mime: String(p.mime || '').slice(0, 80), nome: AZREC.trecho(p.nome, 120), bytes: Number(p.bytes) || Math.floor(p.b64.length * 3 / 4), em: Date.now() }, String(p.b64)); }
+    catch (e) { logErr('recuperar', 'reserva: ' + (e.message || String(e))); return; }
+    if (++rec.preN % 25 === 0) recuperarPurgar();
+  }
+  // Limpeza por prazo e por teto de espaço (a cada 10 min e ao mudar uma opção): status 24 h, vídeo/áudio horas, o resto os dias; passou do teto, sai o mais antigo.
   async function recuperarPurgar() {
-    try { const p = AZREC.purgar(await recTodas(), recCfg().dias); for (const id of p.removidos) await recDel(id); if (p.removidos.length) rec.carregado = false; } catch { /* sem armazenamento */ }
+    if (rec.purgando) return; rec.purgando = true;
+    try {
+      const c = recCfg(), lista = await recTodas(), p = AZREC.purgar(lista, c);
+      for (const id of p.removidos) await recDel(id);
+      for (const r of p.soltos) { await recPut(r); await arqDel(r.id); }
+      let pres = await preMetas(); const fora = AZREC.purgarPre(pres, c); for (const id of fora) await preDel(id);
+      pres = pres.filter((x) => !fora.includes(x.id));
+      const t = AZREC.tetoGeral(p.manter, pres, c);
+      for (const id of t.pre) await preDel(id);
+      for (const id of t.soltar) { const r = await recGet(id); if (r) { await recPut(AZREC.soltar(r)); await arqDel(id); } }
+      if (p.removidos.length || p.soltos.length || fora.length || t.pre.length || t.soltar.length) { rec.carregado = false; if (ui.sec === 'recuperar') recuperarCarregar(); }
+    } catch { /* sem armazenamento */ } finally { rec.purgando = false; }
   }
-  async function recuperarCarregar(silencioso) { rec.carregado = true; try { rec.lista = await recTodas(); } catch { rec.lista = []; } if (!silencioso) renderPanel(); renderHead(); }
-  const recuperarResumo = () => ({ ligado: ligado('recuperar') && recCfg().ligado, dias: recCfg().dias, grupos: recCfg().grupos, midia: recCfg().midia, ...AZREC.resumo(rec.lista) });
+  // limpeza MANUAL: só os arquivos (os avisos e textos ficam), só a reserva, ou tudo
+  async function recuperarLimparArquivos() { for (const r of await recTodas()) if (r.midia) { await recPut(AZREC.soltar(r)); await arqDel(r.id); } rec.carregado = false; await recuperarCarregar(); }
+  async function recuperarLimparReserva() { await preLimpar(); rec.carregado = false; await recuperarCarregar(); }
+  async function recuperarCarregar(silencioso) { rec.carregado = true; try { rec.lista = await recTodas(); rec.pres = await preMetas(); } catch { rec.lista = []; rec.pres = []; } rec.espaco = AZREC.espaco(rec.lista, rec.pres); if (!silencioso) renderPanel(); renderHead(); }
+  const recuperarResumo = () => ({ ligado: ligado('recuperar') && recCfg().ligado, dias: recCfg().dias, horasMidia: recCfg().horasMidia, tetoMB: recCfg().tetoMB, grupos: recCfg().grupos, midia: recCfg().midia, antecipar: recCfg().antecipar && recCfg().aceitouAntecipar, inline: recCfg().inline, espaco: rec.espaco || null, ...AZREC.resumo(rec.lista) });   // só contagens e tamanhos
   async function recuperarCfgSalvar(mud) { S.recuperarCfg = { ...recCfg(), ...mud }; await save('recuperarCfg'); recuperarSincronizar(); renderPanel(); }
   async function recuperarLigar(on) {
     if (on && !recCfg().aceitou) {
@@ -2695,46 +2740,112 @@
         return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: limp.selG.has(g.id), disabled: !!r, onchange: (e) => { e.target.checked ? limp.selG.add(g.id) : limp.selG.delete(g.id); renderPanel(); } }), (g.nome || 'Grupo') + cont); })));
     return [topo, progresso, limp.erro ? h('small', { class: 'dan' }, 'Não consegui ler a lista: ' + limp.erro) : null, individuais, grupos.length ? gruposSec : null];
   }
+  // ----- o conteúdo de uma apagada (usado no painel e dentro da conversa) -----
+  // Texto e miniatura aparecem direto; o ARQUIVO (foto inteira, vídeo, áudio, documento) abre sob demanda, para listar dezenas de apagadas não carregar centenas de MB.
+  const recFmt = (ms) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  const recAbertos = new Map();   // id → { mime, url }: arquivos já abertos (foto inteira ou player)
+  const recArquivo = async (r) => { const m = r.midia; if (!m) return null; if (m.b64) return m; const a = await arqGet(r.id).catch(() => null); return a?.b64 ? { ...m, b64: a.b64 } : null; };   // registros antigos trazem o arquivo dentro
+  const recBlob = (m) => new Blob([Uint8Array.from(atob(m.b64), (ch) => ch.charCodeAt(0))], { type: m.mime });
+  async function recAbrirArquivo(r, redesenha) {
+    const m = await recArquivo(r); if (!m) return toast('O arquivo não está mais guardado (passou do prazo ou foi limpo).');
+    const url = URL.createObjectURL(recBlob(m));
+    if (/^(image|audio|video)\//.test(m.mime)) { const ant = recAbertos.get(r.id); if (ant) URL.revokeObjectURL(ant.url); recAbertos.set(r.id, { mime: m.mime, url }); }
+    else { const a = document.createElement('a'); a.href = url; a.download = m.nome || r.nome || 'arquivo'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); }
+    redesenha();
+  }
+  const recSoltaAbertos = () => { for (const a of recAbertos.values()) URL.revokeObjectURL(a.url); recAbertos.clear(); };
+  function recConteudo(r, redesenha) {
+    const aberto = recAbertos.get(r.id), m = r.midia, thumb = r.thumb ? `data:image/jpeg;base64,${r.thumb}` : '', ESTILO = 'max-width:100%;border-radius:8px;margin-top:6px';
+    const duracao = r.dur ? ` (${Math.floor(r.dur / 60)}:${String(r.dur % 60).padStart(2, '0')})` : '';
+    const tipoAr = (mime) => (mime.startsWith('image/') ? 'foto' : mime.startsWith('video/') ? 'vídeo' : mime.startsWith('audio/') ? 'áudio' : 'arquivo');
+    const out = [];
+    if (aberto?.mime.startsWith('image/')) out.push(h('img', { src: aberto.url, alt: 'Foto apagada', style: ESTILO }));
+    else if (aberto?.mime.startsWith('video/')) out.push(h('video', { controls: true, src: aberto.url, style: ESTILO }));
+    else if (aberto?.mime.startsWith('audio/')) out.push(h('audio', { controls: true, src: aberto.url, style: 'max-width:100%' }));
+    else if (thumb) out.push(h('img', { src: thumb, alt: 'Miniatura', style: ESTILO }));
+    if (r.indisponivel) out.push(h('p', { class: 'hint dan' }, 'Apagou uma mensagem, mas o conteúdo já não estava na memória do WhatsApp (não deu para guardar).'));
+    if (m && !aberto) out.push(h('div', { class: 'rowf' }, h('button', { class: 'gbtn sm', onclick: () => recAbrirArquivo(r, redesenha) }, m.mime.startsWith('image/') ? 'Ver a foto inteira' : m.mime.startsWith('video/') ? 'Assistir' : m.mime.startsWith('audio/') ? 'Ouvir' : 'Baixar ' + (m.nome || r.nome || 'o arquivo')), h('small', { class: 'hint' }, `${tipoAr(m.mime)} guardado · ${(m.bytes / 1e6).toFixed(m.bytes < 1e5 ? 2 : 1)} MB`)));
+    else if (r.midiaRemovida) out.push(h('p', { class: 'hint' }, `${r.rotulo || '[arquivo]'}${duracao}: o arquivo foi removido (passou do prazo, estourou o espaço ou foi limpo). O aviso e o texto ficam.`));
+    else if (!m && r.rotulo && r.tipo !== 'chat') out.push(h('p', { class: 'hint' }, `${r.rotulo}${duracao}${r.nome ? ' ' + r.nome : ''}: só ficou ${thumb ? 'a miniatura' : 'o aviso'}; o WhatsApp já não tinha o arquivo quando foi apagado.`));
+    if (r.texto) out.push(h('p', { style: 'white-space:pre-wrap' }, r.texto));
+    return out;
+  }
+  const recQuem = (r) => (r.status ? `Status de ${r.deNome || r.chatNome || 'contato'}` : r.grupo ? `${r.deNome || 'Alguém'} · ${r.chatNome || 'grupo'}` : r.chatNome || r.deNome || 'Contato') + (r.por === 'admin' ? ' (apagada por um admin)' : '');
+  const recMB = (b) => ((b || 0) / 1e6).toFixed((b || 0) < 1e6 ? 2 : 1);
+  async function recuperarLigarAntecipar(on) {
+    const c = recCfg();
+    if (on && !c.aceitouAntecipar) {
+      if (!await confirmar(`Guardar também a mídia assim que chega?\n\nO AtendeZap vai baixar e guardar NESTE computador as fotos, vídeos, áudios, documentos e figurinhas que chegarem (até ${c.maxMB} MB cada, um por vez), por pouco tempo: vídeo e áudio ${c.horasMidia} h, status 24 h, o resto ${c.dias} dia(s), e no máximo ${c.tetoMB} MB no total. É o único jeito de ver o arquivo inteiro se o contato apagar antes de você abrir.\n\nOcupa espaço e faz o WhatsApp Web baixar mais arquivos. Nada vai para a IA, a planilha nem o administrador. Dá para limpar tudo quando quiser.`, { ok: 'Ligar' })) return renderPanel();
+      return recuperarCfgSalvar({ antecipar: true, aceitouAntecipar: true });
+    }
+    return recuperarCfgSalvar({ antecipar: !!on });
+  }
   function recuperarView() {
     if (!rec.carregado) recuperarCarregar();
     if (rec.lista && recNaoVistas() > 0) { S.recuperarVisto = Date.now(); save('recuperarVisto'); }   // abriu a aba: tudo o que há aqui passa a "visto"
-    { const velhas = rec.urls; rec.urls = []; setTimeout(() => velhas.forEach((u) => URL.revokeObjectURL(u)), 5000); }   // v1.55.3: soltar na hora dava "arquivo não encontrado" no console quando a lista redesenhava com um áudio ainda carregando
-    const c = recCfg(), act = S.active?.id, lista = (rec.lista || []).filter((r) => !rec.solo || r.chatId === act), fmt2 = (ms) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-    const cartao = (r) => {
-      const midia = r.midia, img = midia?.mime.startsWith('image/') ? `data:${midia.mime};base64,${midia.b64}` : r.thumb ? `data:image/jpeg;base64,${r.thumb}` : '';
-      let audio = null;
-      if (midia && /^(audio|video)\//.test(midia.mime)) { const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(midia.b64), (ch) => ch.charCodeAt(0))], { type: midia.mime })); rec.urls.push(u); audio = h(midia.mime.startsWith('video/') ? 'video' : 'audio', { controls: true, src: u, style: 'max-width:100%' }); }
-      return h('div', { class: 'card' },
-        h('div', { class: 'grow' },
-          h('b', null, (r.grupo ? `${r.deNome || 'Alguém'} · ${r.chatNome || 'grupo'}` : r.chatNome || r.deNome || 'Contato') + (r.por === 'admin' ? ' (apagada por um admin)' : '')),
-          h('small', { class: 'hint' }, (r.enviadaEm ? `enviada ${fmt2(r.enviadaEm)} · ` : '') + `apagada ${fmt2(r.apagadaEm)}`),
-          r.indisponivel ? h('p', { class: 'hint dan' }, 'Apagou uma mensagem, mas o conteúdo já não estava na memória do WhatsApp (não deu para guardar).') : null,
-          img ? h('img', { src: img, alt: 'Foto apagada', style: 'max-width:100%;border-radius:8px;margin-top:6px' }) : null, audio,
-          r.rotulo && !img && !audio ? h('p', null, r.rotulo + (r.dur ? ` (${Math.floor(r.dur / 60)}:${String(r.dur % 60).padStart(2, '0')})` : '') + (r.nome ? ' ' + r.nome : '') + (r.tipo === 'ptt' || r.tipo === 'audio' ? ' — o áudio não foi guardado' : '')) : null,
-          r.texto ? h('p', { style: 'white-space:pre-wrap' }, r.texto) : null,
-          h('div', { class: 'rowf' },
-            r.texto ? h('button', { class: 'obtn', onclick: () => navigator.clipboard.writeText(r.texto).then(() => toast('Texto copiado.')) }, 'Copiar texto') : null,
-            r.chatId ? h('button', { class: 'obtn', onclick: () => call('openChat', r.chatId) }, 'Abrir conversa') : null,
-            h('button', { class: 'obtn', onclick: async () => { await recDel(r.id); recuperarCarregar(); } }, 'Esquecer'))));
-    };
+    const c = recCfg(), act = S.active?.id, lista = (rec.lista || []).filter((r) => !rec.solo || r.chatId === act), sp = rec.espaco;
+    const cartao = (r) => h('div', { class: 'card' },
+      h('div', { class: 'grow' },
+        h('b', null, recQuem(r)),
+        h('small', { class: 'hint' }, (r.enviadaEm ? `enviada ${recFmt(r.enviadaEm)} · ` : '') + `apagada ${recFmt(r.apagadaEm)}` + (r.status ? ' · fica 24 h' : '')),
+        recConteudo(r, renderPanel),
+        h('div', { class: 'rowf' },
+          r.texto ? h('button', { class: 'obtn', onclick: () => navigator.clipboard.writeText(r.texto).then(() => toast('Texto copiado.')) }, 'Copiar texto') : null,
+          r.chatId && !r.status ? h('button', { class: 'obtn', onclick: () => call('openChat', r.chatId) }, 'Abrir conversa') : null,
+          h('button', { class: 'obtn', onclick: async () => { await recDel(r.id); const a = recAbertos.get(r.id); if (a) { URL.revokeObjectURL(a.url); recAbertos.delete(r.id); } recuperarCarregar(); } }, 'Esquecer'))));
+    const sel = (valor, opcoes, chave) => h('select', { class: 'in', onchange: (e) => { recuperarCfgSalvar({ [chave]: +e.target.value }); recuperarPurgar(); } }, opcoes.map(([v, t]) => h('option', { value: v, selected: valor === v }, t)));
     return [
       h('div', { class: 'eh' }, h('b', null, 'Mensagens apagadas pelos contatos')),
       h('div', { class: 'sec' },
         h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.ligado, onchange: (e) => recuperarLigar(e.target.checked) }), 'Guardar uma cópia, neste computador, das mensagens que os contatos apagarem'),
-        h('p', { class: 'hint' }, 'Só as apagadas são guardadas (nada é arquivado antes), só neste computador, e só com o WhatsApp Web aberto: apagadas com a página fechada não dá para pegar. Não vai para a IA, nem para a planilha, nem para o administrador.'),
+        h('p', { class: 'hint' }, 'Só neste computador, e só com o WhatsApp Web aberto: apagadas com a página fechada não dá para pegar. Não vai para a IA, nem para a planilha, nem para o administrador. Inclui os status que o contato apagar.'),
         c.ligado ? [
-          h('label', { class: 'lb' }, 'Guardar por', h('select', { class: 'in', onchange: (e) => { recuperarCfgSalvar({ dias: +e.target.value }); recuperarPurgar(); } }, [[1, '1 dia'], [3, '3 dias'], [7, '7 dias'], [15, '15 dias'], [30, '30 dias']].map(([v, t]) => h('option', { value: v, selected: c.dias === v }, t)))),
+          h('label', { class: 'lb' }, 'Guardar texto e fotos por', sel(c.dias, [[1, '1 dia'], [3, '3 dias'], [7, '7 dias'], [15, '15 dias'], [30, '30 dias']], 'dias')),
+          h('label', { class: 'lb' }, 'Vídeos e áudios duram', sel(c.horasMidia, [[1, '1 hora'], [8, '8 horas'], [24, '24 horas'], [72, '3 dias']], 'horasMidia')),
+          h('p', { class: 'hint' }, 'Status apagado dura 24 horas, o mesmo que no WhatsApp. Passou do prazo, o arquivo sai e o aviso fica.'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.avisar, onchange: (e) => recuperarCfgSalvar({ avisar: e.target.checked }) }), 'Mostrar um aviso na tela quando alguém apagar (desligado: só o número no ícone)'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: ligado('apagadasBotao'), disabled: !!acessoTrava('apagadasBotao'), onchange: async (e) => { S.mods = { ...S.mods, apagadasBotao: e.target.checked }; await save('modulos'); renderHead(); renderPanel(); } }), 'Mostrar o botão ↩ no topo da conversa, para ver as apagadas daquela conversa'),
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.inline, disabled: !ligado('apagadasBotao'), onchange: (e) => recuperarCfgSalvar({ inline: e.target.checked }) }), 'Mostrar a mensagem recuperada dentro da conversa, abaixo de "Mensagem apagada" (só na sua tela)'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.grupos, onchange: (e) => recuperarCfgSalvar({ grupos: e.target.checked }) }), 'Incluir grupos'),
-          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.midia, onchange: (e) => recuperarCfgSalvar({ midia: e.target.checked }) }), `Tentar guardar também fotos e áudios (até ${c.maxMB} MB cada)`),
-          h('p', { class: 'hint' }, 'Fotos e áudios só são guardados se o WhatsApp ainda tiver o arquivo no instante em que a mensagem é apagada; senão fica só a miniatura e o texto. Visualização única nunca é guardada.'),
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.midia, onchange: (e) => recuperarCfgSalvar({ midia: e.target.checked }) }), 'Tentar guardar também o arquivo (foto, vídeo, áudio, documento, figurinha) na hora em que for apagado'),
+          c.midia ? h('label', { class: 'lb' }, 'Tamanho máximo de cada arquivo', sel(c.maxMB, [[3, '3 MB'], [8, '8 MB'], [16, '16 MB']], 'maxMB')) : null,
+          h('p', { class: 'hint' }, 'O arquivo só é guardado se o WhatsApp ainda o tiver no instante em que a mensagem é apagada; senão fica só a miniatura e o texto. Visualização única nunca é guardada.'),
+          h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.antecipar && c.aceitouAntecipar, onchange: (e) => recuperarLigarAntecipar(e.target.checked) }), 'Guardar também a mídia assim que chega (antes de qualquer exclusão) — ocupa espaço'),
+          h('label', { class: 'lb' }, 'Espaço máximo dos arquivos guardados', sel(c.tetoMB, [[100, '100 MB'], [300, '300 MB'], [600, '600 MB'], [1000, '1 GB']], 'tetoMB')),
         ] : null),
+      c.ligado ? h('div', { class: 'sec' }, h('b', null, 'Espaço usado'),
+        h('p', { class: 'hint' }, sp ? `${sp.mensagens} mensagem(ns) guardada(s) · arquivos das apagadas: ${recMB(sp.bytesRec)} MB em ${sp.comArquivo} · guardados ao chegar: ${recMB(sp.bytesPre)} MB em ${sp.antecipados} · total ${recMB(sp.total)} MB de ${c.tetoMB} MB` : 'Calculando…'),
+        h('div', { class: 'rowf' },
+          h('button', { class: 'obtn', disabled: !sp || !sp.comArquivo, onclick: async () => { if (await confirmar(`Limpar os arquivos guardados das apagadas?\n\nLibera ${recMB(sp?.bytesRec)} MB. Os avisos, textos e miniaturas ficam.`, { ok: 'Limpar arquivos' })) { recSoltaAbertos(); await recuperarLimparArquivos(); } } }, 'Limpar arquivos guardados'),
+          h('button', { class: 'obtn', disabled: !sp || !sp.antecipados, onclick: async () => { if (await confirmar(`Limpar a mídia guardada ao chegar?\n\nLibera ${recMB(sp?.bytesPre)} MB. Não mexe no que já foi apagado.`, { ok: 'Limpar mídia' })) await recuperarLimparReserva(); } }, 'Limpar mídia antecipada'))) : null,
       c.ligado ? h('div', { class: 'rowf' }, h('span', { class: 'hint grow' }, `${(rec.lista || []).length} mensagem(ns) guardada(s)`),
         h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: rec.solo, onchange: (e) => { rec.solo = e.target.checked; renderPanel(); } }), 'Só desta conversa'),
-        (rec.lista || []).length ? h('button', { class: 'obtn dan', onclick: async () => { if (await confirmar('Apagar TUDO o que foi guardado aqui?\n\nIsto não apaga nada no WhatsApp: só esquece as cópias guardadas pelo AtendeZap.', { ok: 'Apagar tudo' })) { await recLimpar(); recuperarCarregar(); } } }, 'Esquecer tudo') : null) : null,
+        (rec.lista || []).length ? h('button', { class: 'obtn dan', onclick: async () => { if (await confirmar('Apagar TUDO o que foi guardado aqui?\n\nIsto não apaga nada no WhatsApp: só esquece as cópias guardadas pelo AtendeZap.', { ok: 'Apagar tudo' })) { recSoltaAbertos(); await recLimpar(); await preLimpar(); recuperarCarregar(); } } }, 'Esquecer tudo') : null) : null,
       c.ligado ? h('div', { class: 'col' }, lista.length ? lista.map(cartao) : [h('p', { class: 'empty' }, rec.solo ? 'Nenhuma apagada guardada desta conversa.' : 'Nada apagado ainda. Quando um contato apagar uma mensagem, ela aparece aqui.')]) : null,
     ];
+  }
+
+  // ----- v1.61.0: a apagada DENTRO da conversa -----
+  // Abaixo da bolha "Mensagem apagada" (só na sua tela) aparece o que foi recuperado. Procura, entre as mensagens da conversa aberta, a que tem o código de uma apagada guardada
+  // (atributo data-id do WhatsApp). Nada do WhatsApp é mudado: só se acrescenta um bloco. Controlado pelo recurso apagadasBotao e por uma caixinha na aba Recuperar.
+  const inl = { linhas: 0, casadas: 0, inseridas: 0 };
+  function inlineRedesenha() { document.querySelectorAll('.az-inl').forEach((e) => e.remove()); inlineVarre(); }
+  function inlineVarre() {
+    try {
+      const c = recCfg(), ativo = ligado('apagadasBotao') && ligado('recuperar') && c.ligado && c.inline, act = S.active?.id, lista = ativo ? apagadasDaConversa(act) : [];
+      if (!lista.length) { if (document.querySelector('.az-inl')) document.querySelectorAll('.az-inl').forEach((e) => e.remove()); return; }
+      const porCod = new Map(lista.map((r) => [codDe(r.id), r])), linhas = [...document.querySelectorAll('#main [data-id]')];
+      inl.linhas = linhas.length; inl.casadas = 0;
+      for (const row of linhas) {
+        const r = porCod.get(codDe(row.getAttribute('data-id'))); if (!r) continue;
+        const dono = row.parentElement?.closest('[data-az-apg]'); if (dono) continue;   // mensagens aninhadas: só a de fora recebe o bloco
+        inl.casadas++; row.setAttribute('data-az-apg', '1');
+        if (row.querySelector(':scope > .az-inl')) continue;
+        const [host, root] = mkHost(''); host.className = 'az-inl'; host.style.cssText = 'display:block;box-sizing:border-box;width:100%;max-width:460px;padding:4px 12px;flex-basis:100%';
+        root.append(h('div', { class: 'card', style: 'display:block' }, h('small', { class: 'hint' }, '↩ Recuperada pelo AtendeZap · apagada ' + recFmt(r.apagadaEm)), ...recConteudo(r, inlineRedesenha)));
+        row.append(host); inl.inseridas++;
+      }
+    } catch (e) { logErr('recuperar', 'na conversa: ' + String(e?.message || e).slice(0, 120)); }
   }
 
   // ----- Contato do cliente: aparelho provável (v1.43) -----

@@ -467,6 +467,50 @@
     catch (e) { recadoUlt = { t: Date.now(), ok: false, erro: String(e?.message || e).slice(0, 200) }; return { erro: 'chamada', msg: String(e?.message || e).slice(0, 200) }; }
     finally { recadoNosso = false; }
   };
+  // ===== v1.61.0 — guardar a mídia ASSIM QUE CHEGA (opção "Guardar também ao chegar", DESLIGADA de fábrica) =====
+  // O WhatsApp Web só tem o arquivo inteiro de uma foto, vídeo ou áudio depois que ele é aberto; se o contato apaga antes, só sobra a miniatura. Aqui o arquivo é baixado
+  // quando a mensagem chega e entregue ao painel (que guarda neste computador, por prazo). Um de cada vez, com pausa, e só o que cabe no limite: nunca em rajada.
+  const PRE_TIPOS = /^(image|video|ptt|audio|document|sticker)$/, preFila = [], preVistos = new Set();
+  let preRodando = false, preUltimo = 0;
+  const b64De = async (blob) => { const b = new Uint8Array(await blob.arrayBuffer()); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); };
+  const preEnfileira = (msg, status) => {
+    const cfg = window.__azRecuperar; if (!cfg?.antecipar || !msg?.id) return;
+    const tipo = String(msg.type || ''), idStr = msg.id._serialized || '';
+    if (!PRE_TIPOS.test(tipo) || !idStr || msg.id.fromMe || msg.isViewOnce === true || msg.viewOnce === true || preVistos.has(idStr)) return;
+    const chatId = sid(msg.id.remote) || '', grupo = /@g\.us$/.test(chatId);
+    if ((grupo && !cfg.grupos) || (Number(msg.size) || 0) > cfg.maxBytes) return;
+    preVistos.add(idStr); if (preVistos.size > 5000) preVistos.clear();
+    if (preFila.length >= 40) return;                                       // fila cheia: descarta (nunca acumula atrás do WhatsApp)
+    preFila.push({ id: idStr, cod: msg.id.id || '', chatId, tipo, status: !!status, mime: String(msg.mimetype || ''), nome: String(msg.filename || '').slice(0, 120) });
+    preRoda();
+  };
+  const preRoda = async () => {
+    if (preRodando) return; preRodando = true;
+    try {
+      while (preFila.length && window.__azRecuperar?.antecipar) {
+        const it = preFila.shift(), espera = 1500 - (Date.now() - preUltimo); if (espera > 0) await new Promise((r) => setTimeout(r, espera));
+        preUltimo = Date.now();
+        try {
+          const blob = await WPP.chat.downloadMedia(it.id); if (!blob || blob.size > window.__azRecuperar.maxBytes) continue;
+          post({ kind: 'evt', type: 'msg_pre_midia', pre: { ...it, mime: blob.type || it.mime || '', bytes: blob.size, b64: await b64De(blob) } });
+        } catch { /* o WhatsApp não devolveu o arquivo: fica sem cópia antecipada */ }
+      }
+    } finally { preRodando = false; }
+  };
+  // Status: o WhatsApp não avisa cada status novo pelo mesmo caminho; confere a lista de status carregados de tempos em tempos. Na 1ª conferência só marca os que já existiam.
+  let preStatusIniciado = false;
+  const preStatusVarre = () => {
+    try {
+      if (!window.__azRecuperar?.antecipar) return;
+      const lista = WPP.whatsapp.StatusV3Store?.getModelsArray?.() || [], primeira = !preStatusIniciado; preStatusIniciado = true; let n = 0;
+      for (const s of lista) for (const m of s.msgs?.getModelsArray?.() || []) {
+        const idStr = m?.id?._serialized; if (!idStr || preVistos.has(idStr)) continue;
+        if (primeira) { preVistos.add(idStr); continue; }
+        if (n++ < 10) preEnfileira(m, true);
+      }
+    } catch { /* sem a lista de status */ }
+  };
+  setInterval(preStatusVarre, 45000);
   const api = {
     // Recado com música: estado (para o painel e para o pacote), escrever e limpar. Só escreve com exemplo aprendido.
     recadoEstado: (instalar = true) => {
@@ -1166,7 +1210,7 @@
     // Só avisamos o painel de mensagens novas quando o Atendente está ligado (sem isso, nenhum evento é repassado).
     atendAtivo: (on) => { window.__azAtend = !!on; return true; },
     // v1.38 — liga/desliga o "Recuperar apagadas" (cfg = { grupos, midia, maxMB } ou null). Desligado, o ouvinte de apagadas não faz nada.
-    recuperarAtivo: (cfg) => { window.__azRecuperar = cfg ? { grupos: cfg.grupos !== false, midia: cfg.midia === true, maxBytes: Math.min(8e6, Math.max(1e6, (Number(cfg.maxMB) || 3) * 1e6)) } : null; return true; },
+    recuperarAtivo: (cfg) => { window.__azRecuperar = cfg ? { grupos: cfg.grupos !== false, midia: cfg.midia === true, antecipar: cfg.antecipar === true, maxBytes: Math.min(16e6, Math.max(1e6, (Number(cfg.maxMB) || 3) * 1e6)) } : null; if (!cfg || !cfg.antecipar) preFila.length = 0; return true; },
     // Últimas mensagens da conversa em texto (mídias viram [áudio], [imagem]…). Fica só na memória do painel.
     historicoChat: async (chatId, n = 16) => {
       const msgs = await WPP.chat.getMessages(chatId, { count: Math.min(40, n + 4) });
@@ -1693,6 +1737,7 @@
     };
     WPP.on('chat.new_message', (msg) => {
       try { reafirmaGrupos(msg); } catch { /* mensagem estranha: ignora */ }
+      try { if (msg && msg.isNewMsg !== false) preEnfileira(msg, false); } catch { /* só reserva */ }
       try {
         if (!window.__azAtend || !msg || msg.isNewMsg === false) return;
         const id = msg.id, chatId = sid(id?.remote);
@@ -1738,13 +1783,13 @@
           mime: m?.mimetype || '', nome: m?.filename || '', dur: Number(m?.duration) || 0, viewOnce: !!(m && (m.isViewOnce === true || m.viewOnce === true)),
           deNome: String(m?.senderObj?.pushname || m?.senderObj?.formattedName || m?.notifyName || (grupo ? '' : chatNome) || '').slice(0, 80) };
         post({ kind: 'evt', type: 'msg_apagada', snap, ev: { fromMe: false, tipo: ev.type } });
-        if (cfg.midia && m && !snap.viewOnce && ['image', 'ptt', 'audio'].includes(tipo) && refId && (grupo ? cfg.grupos : true)) {
+        if (cfg.midia && m && !snap.viewOnce && ['image', 'ptt', 'audio', 'video', 'document', 'sticker'].includes(tipo) && refId && (grupo ? cfg.grupos : true)) {
           (async () => {
             try {
               const blob = await WPP.chat.downloadMedia(refId); if (!blob || blob.size > cfg.maxBytes) return;
               const bytes = new Uint8Array(await blob.arrayBuffer()); let bin = '';
               for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-              post({ kind: 'evt', type: 'msg_apagada_midia', id: snap.id, midia: { mime: blob.type || m.mimetype || (tipo === 'image' ? 'image/jpeg' : 'audio/ogg'), b64: btoa(bin) } });
+              post({ kind: 'evt', type: 'msg_apagada_midia', id: snap.id, midia: { mime: blob.type || m.mimetype || (tipo === 'image' ? 'image/jpeg' : tipo === 'video' ? 'video/mp4' : tipo === 'sticker' ? 'image/webp' : tipo === 'document' ? 'application/octet-stream' : 'audio/ogg'), nome: m.filename || '', b64: btoa(bin) } });
             } catch { /* o WhatsApp já descartou o arquivo: fica só a miniatura/texto */ }
           })();
         }
