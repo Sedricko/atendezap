@@ -1489,7 +1489,7 @@ async def main():
         d_nome = (await dld.value).suggested_filename
         # status: aparece como "Status de …" e fica 24 h
         await REV('false_ST1', 'status@broadcast'); await page.wait_for_timeout(1200); cards0 = await page.evaluate(CARDS)
-        st = [c for c in cards0 if 'Status de Zé Motorista' in c]
+        st_cards = [c for c in cards0 if 'Status de Zé Motorista' in c]
         # guardar ao chegar: confirma, o arquivo vai para a reserva ao chegar; se o download falhar na hora de apagar, o registro usa a reserva
         await dlg_next(page); await marca('assim que chega').check(); await page.wait_for_timeout(900)
         await page.evaluate("window.__blobTipo = 'image/png'")
@@ -1523,7 +1523,7 @@ async def main():
         res['recuperar_v161'] = {
             'video': {'botao': v_botao == 1, 'player': v_player, 'legenda': any('video do canhoto' in c for c in cards0)},
             'documento': {'botao': d_botao == 1, 'nome': d_nome},
-            'status': {'rotulo': len(st) == 1, 'fica_24h': bool(st) and 'fica 24 h' in st[0], 'texto': bool(st) and 'bom dia, carga liberada' in st[0]},
+            'status': {'rotulo': len(st_cards) == 1, 'fica_24h': bool(st_cards) and 'fica 24 h' in st_cards[0], 'texto': bool(st_cards) and 'bom dia, carga liberada' in st_cards[0]},
             'ao_chegar': {'reserva': reserva, 'usou_reserva': usou == 1, 'reserva_vazia_depois': reserva_dep == 0},
             'dentro_da_conversa': {'inseriu': bool(inl) and 'Recuperada pelo AtendeZap' in inl and 'video do canhoto' in inl, 'caixinha_tira': inl_off is None},
             'prazos': {'status_saiu': not any('Seed Status' in c for c in cards1), 'video_sem_arquivo': any('Seed Video' in c and 'o arquivo foi removido' in c and 'video velho' in c for c in cards1), 'foto_ficou': any('Seed Foto' in c and 'Ver a foto inteira' in c for c in cards1), 'reserva_velha_saiu': pre_vel == 0},
