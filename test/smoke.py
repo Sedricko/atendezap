@@ -324,7 +324,7 @@ async def main():
         txt0 = await page.evaluate(PB)
         rc['spotify_lido'] = 'Tocando: Whoopty — Robert Cristian' in txt0 and 'Conectado ao Spotify' in txt0 and 'Prévia: Estou ouvindo: Whoopty — Robert Cristian' in txt0
         rc['pede_exemplo'] = 'teste' in txt0 and await page.locator('#az-panel .obtn', has_text='Testar agora').is_disabled()
-        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').check(); await page.wait_for_timeout(600)
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').click(); await page.wait_for_timeout(600)
         rc['nao_liga_sem_exemplo'] = not await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').is_checked()
         await page.evaluate("window.__fakeCom.WAWebTextStatusAction.setMyTextStatus('teste', 3600)")   # a pessoa salva o Recado à mão
         await page.locator('#az-panel .obtn', has_text='Já salvei').click(); await page.wait_for_timeout(1200)
@@ -344,10 +344,10 @@ async def main():
         rc['objeto'] = await page.evaluate("window.__recadoArgs") == [[{'text': 'Estou ouvindo: Whoopty — Robert Cristian', 'emoji': '', 'ephemeralDurationSeconds': 3600, 'extra': {'x': 1}}]]
         # ligado: o laço (a cada 20 s) lê o Spotify e troca o Recado sozinho; ao desligar não escreve mais
         await page.evaluate("window.__recadoArgs.length = 0")
-        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').check(); await page.wait_for_timeout(23000)
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').click(); await page.wait_for_timeout(23000)
         rc['laco_escreveu'] = await page.evaluate("window.__recadoArgs") == [[{'text': 'Estou ouvindo: Whoopty — Robert Cristian', 'emoji': '', 'ephemeralDurationSeconds': 3600, 'extra': {'x': 1}}]]
         rc['ligou_guardado'] = await sw.evaluate("chrome.storage.local.get('recadoCfg').then((d) => d.recadoCfg.ativo === true && d.recadoCfg.intervaloMin === 5)")
-        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').uncheck(); await page.wait_for_timeout(500)
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').click(); await page.wait_for_timeout(500)
         await sw.evaluate("(async () => { self.fetch = self.__fetch0; await chrome.storage.local.remove(['spotifyTok', 'recadoCfg']); })()")
         res['recado_musica'] = rc
         # v1.15: foto da estrutura da tela (sem conteúdo)
