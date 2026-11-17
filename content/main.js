@@ -2989,7 +2989,7 @@
       rcd.msg ? h('p', { class: 'hint dan' }, rcd.msg) : null,
       passo(1, conectado, 'Conectar o Spotify',
         h('p', { class: 'hint' }, 'Em developer.spotify.com › Dashboard › Create app (grátis): em "Redirect URIs" cole o endereço abaixo, marque "Web API" e salve. Depois copie o "Client ID" e cole aqui. O AtendeZap só lê o que está tocando; não guarda senha.'),
-        h('div', { class: 'rowf' }, h('span', { class: 'hint grow' }, rcd.sp?.redirect || '…'), rcd.sp?.redirect ? copia(rcd.sp.redirect) : null),
+        h('div', { class: 'rowf' }, h('span', { class: 'hint grow endereco' }, rcd.sp?.redirect || '…'), rcd.sp?.redirect ? copia(rcd.sp.redirect) : null),
         h('label', { class: 'lb' }, 'Client ID do aplicativo', h('input', { class: 'in', value: c.clienteId, placeholder: '32 letras e números', onchange: (e) => upd({ clienteId: e.target.value.trim() }) })),
         h('div', { class: 'rowf' }, conectado
           ? [h('span', { class: 'hint grow' }, 'Conectado ao Spotify.'), h('button', { class: 'obtn', onclick: async () => { await spMsg('sair'); rcd.sp = null; rcd.tocando = null; upd({ ativo: false }); } }, 'Desconectar')]

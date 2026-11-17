@@ -61,6 +61,7 @@ textarea.in { resize: vertical; }
 .inl span { flex: 1; }
 .rowf { display: flex; gap: 8px; align-items: center; }
 .grow { flex: 1; min-width: 0; }
+.endereco { overflow-wrap: anywhere; user-select: all; }   /* v1.59.1: o endereço do Spotify é uma palavra só e passava por baixo do botão Copiar */
 .col { display: flex; flex-direction: column; gap: 6px; }
 .center { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .hint { margin: 0; font-size: 12px; color: var(--mut); }
