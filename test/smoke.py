@@ -350,6 +350,7 @@ async def main():
         await page.locator('#az-panel label.tog', has_text='Trocar o Recado').click(); await page.wait_for_timeout(500)
         await sw.evaluate("(async () => { self.fetch = self.__fetch0; await chrome.storage.local.remove(['spotifyTok', 'recadoCfg']); })()")
         res['recado_musica'] = rc
+        await ir(page, 'Diagnóstico'); await page.wait_for_timeout(800)   # volta para onde o teste seguinte espera estar
         # v1.15: foto da estrutura da tela (sem conteúdo)
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(150)  # v1.18: botões raros ficam em "Mais opções"
         async with page.expect_download() as dle:
