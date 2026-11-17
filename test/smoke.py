@@ -1529,7 +1529,7 @@ async def main():
             'documento': {'botao': d_botao == 1, 'nome': d_nome},
             'status': {'rotulo': len(st_cards) == 1, 'fica_24h': bool(st_cards) and 'fica 24 h' in st_cards[0], 'texto': bool(st_cards) and 'bom dia, carga liberada' in st_cards[0]},
             'ao_chegar': {'reserva': reserva, 'usou_reserva': usou == 1, 'reserva_vazia_depois': reserva_dep == 0},
-            'dentro_da_conversa': {'inseriu': bool(inl) and 'Recuperada pelo AtendeZap' in inl and 'video do canhoto' in inl, 'caixinha_tira': inl_off is None, 'pela_hora': bool(inl_hora) and 'Recuperada pelo AtendeZap' in inl_hora},
+            'dentro_da_conversa': {'inseriu': bool(inl) and '🚫 apagada' in inl and 'video do canhoto' in inl, 'caixinha_tira': inl_off is None, 'pela_hora': bool(inl_hora) and '🚫 apagada' in inl_hora},
             'prazos': {'status_saiu': not any('Seed Status' in c for c in cards1), 'video_sem_arquivo': any('Seed Video' in c and 'o arquivo foi removido' in c and 'video velho' in c for c in cards1), 'foto_ficou': any('Seed Foto' in c and 'Ver a foto inteira' in c for c in cards1), 'reserva_velha_saiu': pre_vel == 0},
             'limpeza': {'sem_botao_de_arquivo': not any(('Ver a foto inteira' in c or 'Assistir' in c or 'Ouvir' in c or 'Baixar' in c) for c in cards2), 'arq_vazio': arqs == 0, 'espaco_zero': 'total 0.00 MB' in esp}}
         if os.environ.get('AZ_PARAR_APOS_RECUPERAR'):

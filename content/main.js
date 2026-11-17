@@ -2833,20 +2833,28 @@
   // (atributo data-id do WhatsApp). Nada do WhatsApp é mudado: só se acrescenta um bloco. Controlado pelo recurso apagadasBotao e por uma caixinha na aba Recuperar.
   const inl = { linhas: 0, casadas: 0, inseridas: 0, porHora: 0 };
   const RX_APAGADA = /mensagem apagada|apagou esta mensagem|mensagem foi apagada|message was deleted|this message was deleted/i;
+  const apgOcultas = new Set();   // as bolhas "Mensagem apagada" escondidas enquanto o conteúdo recuperado aparece no lugar
+  // A mensagem recuperada com a cara de uma mensagem recebida do WhatsApp; só uma marcação "apagada" a distingue.
+  function inlineBolha(r) {
+    const esc = document.body.classList.contains('dark') || document.documentElement.classList.contains('dark'), d = new Date(r.enviadaEm || r.apagadaEm), hora = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return h('div', { style: `display:inline-block;max-width:100%;box-sizing:border-box;padding:6px 8px 4px;border-radius:0 8px 8px 8px;box-shadow:0 1px .5px rgba(11,20,26,.13);font:14.2px/19px Segoe UI,Helvetica Neue,Helvetica,Arial,sans-serif;background:${esc ? '#202c33' : '#fff'};color:${esc ? '#e9edef' : '#111b21'}` },
+      ...recConteudo(r, inlineRedesenha),
+      h('div', { style: `display:flex;justify-content:flex-end;gap:6px;font-size:11px;line-height:15px;font-style:italic;color:${esc ? '#8696a0' : '#667781'}` }, '🚫 apagada', hora));
+  }
   function inlineRedesenha() { document.querySelectorAll('.az-inl').forEach((e) => e.remove()); inlineVarre(); }
   function inlineVarre() {
     try {
       const c = recCfg(), ativo = ligado('apagadasBotao') && ligado('recuperar') && c.ligado && c.inline, act = S.active?.id, lista = ativo ? apagadasDaConversa(act).filter((r) => r.restaurada) : [];   // só as que a pessoa restaurou pelo botão ↩
-      if (!lista.length) { if (document.querySelector('.az-inl')) document.querySelectorAll('.az-inl').forEach((e) => e.remove()); return; }
+      if (!lista.length) { document.querySelectorAll('.az-inl').forEach((e) => e.remove()); for (const a of apgOcultas) a.style.display = ''; apgOcultas.clear(); return; }
       const cods = lista.map((r) => [codDe(r.id), r]), linhas = [...document.querySelectorAll('#main [data-id]')], usadas = new Set(), vivos = new Set();
       inl.linhas = linhas.length; inl.casadas = 0; inl.porHora = 0;
       // O bloco entra como IRMÃO logo depois da linha da mensagem (dentro da linha o WhatsApp redesenha e apaga o que não é dele).
       const poe = (row, r) => {
-        const alvo = row.closest('[role="row"]') || row; alvo.__azRec = r.id; usadas.add(r); inl.casadas++;
+        const alvo = row.closest('[role="row"]') || row; alvo.__azRec = r.id; alvo.style.display = 'none'; apgOcultas.add(alvo); usadas.add(r); inl.casadas++;
         let host = alvo.nextElementSibling; if (!host?.classList?.contains('az-inl') || host.__azRec !== r.id) {
           host?.classList?.contains('az-inl') && host.remove();
           [host] = mkHost(''); const raiz = host.shadowRoot; host.className = 'az-inl'; host.__azRec = r.id; host.style.cssText = 'display:block;box-sizing:border-box;width:100%;max-width:460px;padding:4px 12px;flex-basis:100%';
-          raiz.append(h('div', { class: 'card', style: 'display:block' }, h('small', { class: 'hint' }, '↩ Recuperada pelo AtendeZap · apagada ' + recFmt(r.apagadaEm)), ...recConteudo(r, inlineRedesenha)));
+          raiz.append(inlineBolha(r));
           alvo.after(host); inl.inseridas++;
         }
         vivos.add(host);
@@ -2864,6 +2872,7 @@
         if (r && !usadas.has(r)) { poe(row, r); inl.porHora++; }
       }
       document.querySelectorAll('.az-inl').forEach((e) => { if (!vivos.has(e)) e.remove(); });
+      for (const a of apgOcultas) if (!a.nextElementSibling?.classList?.contains('az-inl')) { a.style.display = ''; apgOcultas.delete(a); }   // sem bloco ao lado, a bolha original volta
     } catch (e) { logErr('recuperar', 'na conversa: ' + String(e?.message || e).slice(0, 120)); }
   }
 
