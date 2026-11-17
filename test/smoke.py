@@ -2225,7 +2225,7 @@ async def main():
             'ac_aviso': lambda v: v is True, 'ac_emergencia': lambda v: v == {'banner': True, 'enviou': 0, 'sugestoes': 0},
             'ac_desativado': lambda v: v == {'banner': True, 'respostas_na_barra': 0, 'config_abre': True}, 'ac_reativado': lambda v: v == 1,
             'ac_offline': lambda v: v == {'erro': True, 'config_mantida': True, 'lab_continua_bloqueado': True}, 'ac_expirou': lambda v: v == {'banner': True, 'sugestoes': 0}, 'ac_voltou': lambda v: v is True,
-            'rcp_desligado': lambda v: v == {'ponte': None, 'opcao_visivel': True, 'ligou': {'grupos': True, 'midia': False, 'maxBytes': 3000000}, 'nada_guardado_antes': True},
+            'rcp_desligado': lambda v: v == {'ponte': None, 'opcao_visivel': True, 'ligou': {'grupos': True, 'midia': False, 'antecipar': False, 'maxBytes': 3000000}, 'nada_guardado_antes': True},
             'cc_comecar': lambda v: v == {'aparece': True, 'titulo': True, 'pendentes': True, 'cartoes_da_tela': True, 'some': True, 'guardou': True},
             'ie_envios': lambda v: v == {'tem_resumo': True, 'mascarado': True, 'sem_chave': True, 'limpou': True},
             'va_auto': lambda v: v == {'rodou': True, 'guardou': True, 'numero_na_aba': True, 'numero_no_icone': True},
