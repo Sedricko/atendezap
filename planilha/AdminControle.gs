@@ -36,7 +36,7 @@
  * Mudou só células da planilha? Vale na hora: nada a reimplantar.
  */
 
-var ADM_VERSAO = '1.55.0';   // v1.53.5: muda SÓ quando este script muda (aí recebe o número da extensão daquela entrega). A extensão avisa se for mais velho que AC.SCRIPT_MIN.admin
+var ADM_VERSAO = '1.59.0';   // v1.53.5: muda SÓ quando este script muda (aí recebe o número da extensão daquela entrega). A extensão avisa se for mais velho que AC.SCRIPT_MIN.admin
 var ADM_ABA = { usuarios: 'Usuarios', perfis: 'Perfis', excecoes: 'Excecoes', global: 'Global', saude: 'Saude', computadores: 'Computadores', legenda: 'Legenda', equipe: 'Equipe', pacotes: 'Pacotes', monitor: 'Monitor', dados: 'Dados' };
 // v1.52.1: MONITOR — uma linha por computador, atualizada a cada resumo de saúde; o vigia marca quem sumiu e manda e-mail quando fica 🔴.
 var ADM_CAB_MONITOR = ['Situação', 'Pessoa', 'Computador', 'Último resumo', 'Versão', 'WhatsApp', 'Autoteste (ok / avisos / problemas)', 'Risco hoje', 'Msgs hoje', 'Pronto (s)', 'Atraso msgs (s)', 'Memória (MB)', 'Último pacote', 'Alertado', 'O WhatsApp diz', 'Motivos'];   // v1.52.2: textos grandes no fim
@@ -60,7 +60,7 @@ var ADM_LIMITES_VAL = { roboModoMax: ['desligado', 'sugerir', 'automatico'], rob
 var ADM_GRUPOS = [
   ['▸ ATENDIMENTO', 'Responder clientes: respostas, fila de espera, assinatura, o robô (Atendente IA), a transcrição de áudios e a Lista de frete', ['replies', 'fila', 'sig', 'atendente', 'memoria', 'iaAudio', 'escuta', 'resumo', 'ligacao', 'cargas', 'equipeCentral']],
   ['▸ GRUPOS', 'Tudo de grupos: pedidos para entrar, vagas e "grupos só na aba Grupos"', ['pedidos', 'unicos', 'vagas', 'gruposSo']],
-  ['▸ FERRAMENTAS', 'Iniciar conversa, enviar para vários, fixar conversas, exportar conversa e backup', ['start', 'lote', 'pins', 'contato', 'exportar', 'backup']],
+  ['▸ FERRAMENTAS', 'Iniciar conversa, enviar para vários, fixar conversas, exportar conversa, Recado com música e backup', ['start', 'lote', 'pins', 'contato', 'exportar', 'recado', 'backup']],
   ['▸ PRIVACIDADE', 'Ocultar conversas, apagar as suas mensagens para todos e recuperar o que os contatos apagarem', ['ocultas', 'apagar', 'recuperar', 'limpeza']],
   ['▸ DIAGNÓSTICO', 'Saúde das funções, limites do WhatsApp, Laboratório (recursos escondidos) e arquivos para suporte (o autoteste roda mesmo com a aba escondida)', ['diag', 'cfgLimites', 'avaliacao', 'iaenvios', 'lab', 'diagAvancado']],
   ['▸ CONFIGURAÇÕES', 'Os cartões da tela de Configurações: posição do painel, partes do painel e a chave do Gemini (o "Acesso da equipe" sempre aparece)', ['cfgPosicao', 'cfgPartes', 'cfgIA']],
@@ -86,6 +86,7 @@ var ADM_RECURSOS = [
   ['contato', '[Em teste] Ferramentas › Contato: dados do contato aberto e o aparelho provável dele (Android, iPhone ou Web)'], ['resumo', '[Em teste] Atendimento › Resumo: a IA resume as mensagens não lidas das conversas individuais e sugere o que fazer primeiro (só resume, não responde a ninguém)'], ['ligacao', '[Em teste] Atendimento › Aguardando: responde com UMA mensagem curta quem ligar e não foi atendido (nunca em grupo, nunca atende nem recusa a chamada; a pessoa liga lá dentro)'], ['avaliacao', '[Em teste] Diagnóstico › Avaliação: confere o que a pessoa respondeu contra a memória aprendida, quem ficou sem resposta e o tempo de resposta (sem IA, sem nota para ninguém)'],
   ['escuta', '[Em teste] Atendimento › Memória IA › Banco de conhecimento: lê as conversas de tempos em tempos e guarda o conhecimento (sem dados pessoais); a pessoa liga lá dentro e a IA só propõe, ela aprova'],
   ['memoria', 'Atendimento › Memória IA (o que a IA aprendeu; a escuta automática fica aqui dentro)'], ['unicos', 'Grupos › Conjuntos de grupos (sem duplicar quem já está em grupo igual)'], ['iaenvios', 'Diagnóstico › Envios à IA (quantos pedidos foram à IA, tempo e erros)'],
+  ['recado', '[Em teste] Ferramentas › Recado: troca o seu Recado do WhatsApp pela música que está tocando no Spotify (vem desligado; só muda enquanto o WhatsApp Web está aberto neste computador)'],
   ['equipeCentral', '[Em teste] Atendimento › Equipe: "este cliente é da Maria" e passar cliente para um colega (a planilha guarda só a impressão digital do cliente, nunca o telefone; preencha a coluna WhatsApp do atendente em Usuarios)'],
   ['limpeza', '[Em teste] Privacidade › Limpar conversas: apaga as conversas paradas há mais de 30 a 360 dias (fixadas, com etiqueta e não lidas ficam) e, nos grupos, só PARA A PESSOA as mensagens antigas']
 ];
@@ -111,7 +112,7 @@ var ADM_PERFIS_EXEMPLO = {
   atendente: ['', 'bloqueado', 'ligado', 'ligado'], vagas: ['', 'ligado', 'ligado', 'ligado'], pedidos: ['', 'desligado', 'desligado', 'ligado'], cargas: ['', 'ligado', 'ligado', 'ligado'],
   iaAudio: ['', 'bloqueado', 'desligado', 'ligado'], diagAvancado: ['', 'bloqueado', 'bloqueado', 'ligado'],
   diag: ['', 'bloqueado', 'bloqueado', 'ligado'], cfgPosicao: ['', 'ligado', 'ligado', 'ligado'], cfgIA: ['', 'bloqueado', 'ligado', 'ligado'], cfgPartes: ['', 'bloqueado', 'bloqueado', 'ligado'], cfgLimites: ['', 'bloqueado', 'bloqueado', 'ligado'],
-  memoria: ['', 'bloqueado', 'ligado', 'ligado'], unicos: ['', 'desligado', 'desligado', 'ligado'], iaenvios: ['', 'bloqueado', 'bloqueado', 'ligado'], limpeza: ['', 'bloqueado', 'bloqueado', 'ligado'], equipeCentral: ['', 'bloqueado', 'bloqueado', 'ligado'],
+  memoria: ['', 'bloqueado', 'ligado', 'ligado'], unicos: ['', 'desligado', 'desligado', 'ligado'], iaenvios: ['', 'bloqueado', 'bloqueado', 'ligado'], limpeza: ['', 'bloqueado', 'bloqueado', 'ligado'], equipeCentral: ['', 'bloqueado', 'bloqueado', 'ligado'], recado: ['', 'bloqueado', 'bloqueado', 'desligado'],
   'limite:roboModoMax': ['', 'desligado', 'sugerir', 'automatico'], 'limite:roboMaxPorContatoDia': ['', '', '15', ''], 'limite:roboMaxPorHora': ['', '', '40', ''], 'limite:chavesMax': ['', '1', '2', '6'], 'limite:retencaoMaxDias': ['', '90', '90', '']
 };
 var ADM_NOMES_PERFIS = ['Novo', 'Básico', 'Com robô', 'Administrador'];   // "Novo" fica em branco: quem entra sem perfil (ou com perfil que não existe) só vê o "Acesso da equipe"

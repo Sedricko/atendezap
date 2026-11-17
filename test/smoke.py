@@ -100,7 +100,7 @@ WPP.whatsapp.Cmd = { sendRevokeMsgs: async (chat, { list }) => { for (const m of
 # v1.11: coluna enxuta — "Conversas" (Fixadas|Ocultas) e "Configurações" (Geral|Backup|Diagnóstico) são grupos com abas
 ABA_DE = {'Respostas rápidas': ('Atendimento', 'Respostas'), 'Aguardando resposta': ('Atendimento', 'Aguardando'), 'Assinatura': ('Atendimento', 'Assinatura'), 'Atendente IA': ('Atendimento', 'Atendente IA'), 'Memória IA': ('Atendimento', 'Memória IA'), 'Lista de frete': ('Atendimento', 'Lista de frete'),
           'Pedidos': ('Grupos', 'Pedidos'), 'Conjuntos': ('Grupos', 'Conjuntos'), 'Sem duplicar': ('Grupos', 'Conjuntos'), 'Ajustes dos grupos': ('Grupos', 'Ajustes'),
-          'Iniciar conversa': ('Ferramentas', 'Iniciar conversa'), 'Enviar para vários': ('Ferramentas', 'Enviar para vários'), 'Conversas fixadas': ('Ferramentas', 'Fixadas'), 'Exportar conversa': ('Ferramentas', 'Exportar'), 'Contato do cliente': ('Ferramentas', 'Contato'), 'Resumo do que perdi': ('Atendimento', 'Resumo'), 'Avaliação do atendimento': ('Diagnóstico', 'Avaliação'), 'Envios à IA': ('Diagnóstico', 'Envios à IA'), 'Backup': ('Ferramentas', 'Backup'),
+          'Iniciar conversa': ('Ferramentas', 'Iniciar conversa'), 'Enviar para vários': ('Ferramentas', 'Enviar para vários'), 'Conversas fixadas': ('Ferramentas', 'Fixadas'), 'Exportar conversa': ('Ferramentas', 'Exportar'), 'Recado com música': ('Ferramentas', 'Recado'), 'Contato do cliente': ('Ferramentas', 'Contato'), 'Resumo do que perdi': ('Atendimento', 'Resumo'), 'Avaliação do atendimento': ('Diagnóstico', 'Avaliação'), 'Envios à IA': ('Diagnóstico', 'Envios à IA'), 'Backup': ('Ferramentas', 'Backup'),
           'Conversas ocultas': ('Privacidade', 'Ocultas'), 'Apagar mensagens': ('Privacidade', 'Apagar'), 'Recuperar apagadas': ('Privacidade', 'Recuperar'), 'Equipe': ('Atendimento', 'Equipe'), 'Limpar conversas': ('Privacidade', 'Limpar'),
           'Diagnóstico': ('Diagnóstico', 'Saúde'), 'Limites': ('Diagnóstico', 'Limites'), 'Laboratório': ('Diagnóstico', 'Laboratório'), 'Configurações': ('Configurações', None)}
 async def ir(page, nome):
@@ -314,6 +314,42 @@ async def main():
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(150)
         await page.locator('#az-panel label.chk', has_text='Sonda do servidor').locator('input').uncheck(); await page.wait_for_timeout(800)
         res['sonda_servidor']['desligou'] = await page.evaluate("!window.__fakeCom.WAComms.comms().sendIq.__azOrig")
+        # v1.59.0: RECADO COM MÚSICA — aprende o exemplo do WhatsApp, escreve igual trocando só texto e validade, não aprende com a própria escrita, e o laço troca o Recado sozinho
+        PB = "document.querySelector('#az-panel').shadowRoot.querySelector('.pb').innerText"
+        await sw.evaluate("""(async () => { await chrome.storage.local.set({ spotifyTok: { clienteId: 'a'.repeat(32), refresh: 'r', access: 'a', exp: Date.now() + 3600e3 } });
+          self.__fetch0 = self.__fetch0 || self.fetch; self.fetch = async (u, o) => (String(u).includes('currently-playing') ? new Response(JSON.stringify({ is_playing: true, currently_playing_type: 'track', item: { id: 'i1', name: 'Whoopty', artists: [{ name: 'Robert Cristian' }] } }), { status: 200 }) : self.__fetch0(u, o)); })()""")
+        await page.evaluate("""() => { window.__recadoArgs = []; window.__fakeCom.WAWebTextStatusAction = { setMyTextStatus: function (...a) { window.__recadoArgs.push(JSON.parse(JSON.stringify(a))); return Promise.resolve({ ok: 1 }); } }; localStorage.removeItem('az-recado-molde'); }""")
+        await ir(page, 'Recado com música'); await page.wait_for_timeout(2500)
+        rc = {'padrao_desligado': not await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').is_checked()}
+        txt0 = await page.evaluate(PB)
+        rc['spotify_lido'] = 'Tocando: Whoopty — Robert Cristian' in txt0 and 'Conectado ao Spotify' in txt0 and 'Prévia: Estou ouvindo: Whoopty — Robert Cristian' in txt0
+        rc['pede_exemplo'] = 'teste' in txt0 and await page.locator('#az-panel .obtn', has_text='Testar agora').is_disabled()
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').check(); await page.wait_for_timeout(600)
+        rc['nao_liga_sem_exemplo'] = not await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').is_checked()
+        await page.evaluate("window.__fakeCom.WAWebTextStatusAction.setMyTextStatus('teste', 3600)")   # a pessoa salva o Recado à mão
+        await page.locator('#az-panel .obtn', has_text='Já salvei').click(); await page.wait_for_timeout(1200)
+        rc['aprendeu'] = 'Exemplo guardado' in await page.evaluate(PB) and not await page.locator('#az-panel .obtn', has_text='Testar agora').is_disabled()
+        await page.evaluate("window.__recadoArgs.length = 0")
+        await page.locator('#az-panel .obtn', has_text='Testar agora').click(); await page.wait_for_timeout(1500)
+        escrito = await page.evaluate("window.__recadoArgs")
+        rc['escreveu_igual'] = escrito == [['Estou ouvindo: Whoopty — Robert Cristian', 3600]]
+        rc['nao_aprende_com_a_propria'] = await page.evaluate("JSON.parse(localStorage.getItem('az-recado-molde')).args") == ['teste', 3600]
+        await page.evaluate("window.__recadoArgs.length = 0")
+        await page.locator('#az-panel .obtn', has_text='Limpar o Recado agora').click(); await page.wait_for_timeout(1200)
+        rc['limpou'] = await page.evaluate("window.__recadoArgs") == [['', 3600]]
+        # o WhatsApp pode receber um objeto em vez de valores soltos: só o texto e a validade mudam
+        await page.evaluate("""() => { localStorage.setItem('az-recado-molde', JSON.stringify({ t: Date.now(), args: [{ text: 'teste', emoji: '', ephemeralDurationSeconds: 3600, extra: { x: 1 } }] })); window.__recadoArgs.length = 0; }""")
+        await page.locator('#az-panel .obtn', has_text='Já salvei').click(); await page.wait_for_timeout(900)
+        await page.locator('#az-panel .obtn', has_text='Testar agora').click(); await page.wait_for_timeout(1500)
+        rc['objeto'] = await page.evaluate("window.__recadoArgs") == [[{'text': 'Estou ouvindo: Whoopty — Robert Cristian', 'emoji': '', 'ephemeralDurationSeconds': 3600, 'extra': {'x': 1}}]]
+        # ligado: o laço (a cada 20 s) lê o Spotify e troca o Recado sozinho; ao desligar não escreve mais
+        await page.evaluate("window.__recadoArgs.length = 0")
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').check(); await page.wait_for_timeout(23000)
+        rc['laco_escreveu'] = await page.evaluate("window.__recadoArgs") == [[{'text': 'Estou ouvindo: Whoopty — Robert Cristian', 'emoji': '', 'ephemeralDurationSeconds': 3600, 'extra': {'x': 1}}]]
+        rc['ligou_guardado'] = await sw.evaluate("chrome.storage.local.get('recadoCfg').then((d) => d.recadoCfg.ativo === true && d.recadoCfg.intervaloMin === 5)")
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').uncheck(); await page.wait_for_timeout(500)
+        await sw.evaluate("(async () => { self.fetch = self.__fetch0; await chrome.storage.local.remove(['spotifyTok', 'recadoCfg']); })()")
+        res['recado_musica'] = rc
         # v1.15: foto da estrutura da tela (sem conteúdo)
         await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('details.maisdiag').open = true"); await page.wait_for_timeout(150)  # v1.18: botões raros ficam em "Mais opções"
         async with page.expect_download() as dle:
@@ -1250,7 +1286,7 @@ async def main():
         res['lista_largura'] = {'controle': tem, 'mudou': abs(w1 - 520) <= 2, 'alca': alca, 'arrastou': abs(w_arr - 420) <= 12, 'voltou': abs(w2 - 380) <= 2, 'gaveta_acompanha': abs(g1 - w1) <= 2 and abs(g2 - 381) <= 2}   # ±2: a borda de 1 px
         await sw.evaluate("chrome.storage.local.set({ acessoExigir: false, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, modulos: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [] }); self.__admin = {}"); await page.wait_for_timeout(1200)
         # v1.35.1: perfil ADMINISTRADOR com os 21 recursos ligados — TUDO o que a planilha oferece tem de aparecer e funcionar na extensão (era o caso do Laboratório que não aparecia)
-        TODOS = {k: 'ligado' for k in ['replies', 'fila', 'sig', 'start', 'lote', 'pins', 'ocultas', 'apagar', 'recuperar', 'exportar', 'contato', 'escuta', 'resumo', 'ligacao', 'avaliacao', 'backup', 'lab', 'gruposSo', 'atendente', 'vagas', 'pedidos', 'cargas', 'iaAudio', 'diagAvancado', 'diag', 'cfgPosicao', 'cfgIA', 'cfgPartes', 'cfgLimites', 'memoria', 'unicos', 'iaenvios', 'limpeza', 'equipeCentral']}
+        TODOS = {k: 'ligado' for k in ['replies', 'fila', 'sig', 'start', 'lote', 'pins', 'ocultas', 'apagar', 'recuperar', 'exportar', 'contato', 'escuta', 'resumo', 'ligacao', 'avaliacao', 'backup', 'lab', 'gruposSo', 'atendente', 'vagas', 'pedidos', 'cargas', 'iaAudio', 'diagAvancado', 'diag', 'cfgPosicao', 'cfgIA', 'cfgPartes', 'cfgLimites', 'memoria', 'unicos', 'iaenvios', 'limpeza', 'equipeCentral', 'recado']}
         await sw.evaluate("chrome.storage.local.set({ acessoExigir: true, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, modulos: {}, atendCfg: %s, atendEst: {}, atendLog: [], atendSug: [] }); self.__adminLog = []" % json.dumps(cfgA)); await admin({'recursos': TODOS, 'limites': {'roboModoMax': 'automatico', 'chavesMax': '6'}, 'global': G1}); await page.wait_for_timeout(1500)
         await conectar(conv(ADM, COD)); await page.wait_for_timeout(1200); await ir(page, 'Configurações'); await page.wait_for_timeout(800)
         res['ac_todos_config'] = await page.evaluate("""(() => { const r = document.querySelector('#az-panel').shadowRoot; return { cartoes: [...r.querySelectorAll('.pb .sec')].map((x) => (x.querySelector('.sh b') || {}).innerText), abas: [...r.querySelectorAll('.hubtabs .ht')].map((b) => b.innerText.replace(/\\d+$/, '').trim()), mais_chave: r.querySelector('.pb').innerText.includes('+ Adicionar outra chave') }; })()""")
@@ -2020,6 +2056,7 @@ async def main():
             'equipe_sem_conversa': lambda v: v['pede_conversa'] and v['sem_erro'] and v['colegas_visiveis'],   # v1.52.5
             'st_apagado_oculto': lambda v: v == {'confirmado_saiu_da_memoria': True, 'sem_confirmacao_fica': True},   # v1.55.5
             'sonda_servidor': lambda v: v == {'ligada_por_padrao': True, 'ligou': True, 'ganchos': ['CommsHandleLoggedInStanza.handleStanza', 'comms.castStanza', 'comms.sendIq', 'rede.fetch', 'rede.sharedworker', 'rede.websocket', 'rede.worker', 'rede.xhr'], 'nao_muda_o_retorno': True, 'pedido': True, 'chegada': True, 'contagem_curta': True, 'sem_numero': True, 'comunicacao': True, 'atividade_com_forma': True, 'erro_do_servidor': True, 'http': True, 'por_acao': True, 'origem': True, 'abertura': True, 'desligou': True},   # v1.56.0
+            'recado_musica': lambda v: all(v.values()) and len(v) == 11,   # v1.59.0
             'copia_planilha': lambda v: v == {'app': 'AtendeZap', 'tem_respostas': True, 'sem_segredo': True, 'lista': 2, 'este': True, 'data': True, 'origem': True},   # v1.55.0
             'pacote_planilha': lambda v: v['partes'] and v['formato'] == 'atendezap-pacote-1' and {'mapa.json', 'relatorio.html', 'erros.json', 'ponte.json', 'estrutura.json'} <= set(v['arquivos']),   # v1.52.1
             'modo_leve': lambda v: v == [True, False],   # v1.52.1
@@ -2138,7 +2175,7 @@ async def main():
             'ac_pc_desconectado': lambda v: v == {'banner': True, 'motivo': True, 'respostas_na_barra': 0},
             'ac_pc_volta': lambda v: v == {'conectou': True, 'conectar': True, 'respostas_na_barra': 1, 'mantem_escolha': True, 'sem_novo_aviso': True},
             'ac_todos_config': lambda v: v == {'cartoes': ['Posição do painel', 'Acesso da equipe', 'Assistente de IA (Gemini)', 'Partes do painel'], 'abas': [], 'mais_chave': True},
-            'ac_todos_barra': lambda v: v == {'icones': ['Atendimento', 'Grupos', 'Ferramentas', 'Privacidade', 'Diagnóstico', 'Configurações'], 'abas': {'Atendimento': ['Respostas', 'Aguardando', 'Assinatura', 'Atendente IA', 'Memória IA', 'Lista de frete', 'Resumo 🧪', 'Equipe'], 'Grupos': ['Pedidos', 'Conjuntos', 'Ajustes'], 'Ferramentas': ['Iniciar conversa', 'Enviar para vários', 'Fixadas', 'Contato 🧪', 'Exportar 🧪', 'Backup'], 'Privacidade': ['Ocultas', 'Apagar 🧪', 'Recuperar 🧪', 'Limpar 🧪'], 'Diagnóstico': ['Saúde', 'Limites', 'Avaliação 🧪', 'Envios à IA', 'Laboratório 🧪'], 'Configurações': []}, 'cartoes': {'Ajustes dos grupos': ['Vagas nos grupos', 'Grupos só na aba Grupos'], 'Lista de frete': ['Lista de frete (planilha Google)'], 'Limites': ['Risco de banimento (hoje)', 'Limites do WhatsApp', 'Monitor de limitações']}},
+            'ac_todos_barra': lambda v: v == {'icones': ['Atendimento', 'Grupos', 'Ferramentas', 'Privacidade', 'Diagnóstico', 'Configurações'], 'abas': {'Atendimento': ['Respostas', 'Aguardando', 'Assinatura', 'Atendente IA', 'Memória IA', 'Lista de frete', 'Resumo 🧪', 'Equipe'], 'Grupos': ['Pedidos', 'Conjuntos', 'Ajustes'], 'Ferramentas': ['Iniciar conversa', 'Enviar para vários', 'Fixadas', 'Contato 🧪', 'Exportar 🧪', 'Recado 🧪', 'Backup'], 'Privacidade': ['Ocultas', 'Apagar 🧪', 'Recuperar 🧪', 'Limpar 🧪'], 'Diagnóstico': ['Saúde', 'Limites', 'Avaliação 🧪', 'Envios à IA', 'Laboratório 🧪'], 'Configurações': []}, 'cartoes': {'Ajustes dos grupos': ['Vagas nos grupos', 'Grupos só na aba Grupos'], 'Lista de frete': ['Lista de frete (planilha Google)'], 'Limites': ['Risco de banimento (hoje)', 'Limites do WhatsApp', 'Monitor de limitações']}},
             'ac_todos_diag': lambda v: v == {'laboratorio': True, 'avancado': True}, 'ac_todos_robo': lambda v: v == {'audio': True, 'automatico_livre': True},
             'ac_vazio_tela': lambda v: v == {'cartoes': ['Acesso da equipe'], 'sem_diag_nem_backup': True, 'aberto': True, 'aviso': True, 'respostas_na_barra': 0, 'config_na_barra': 1},
             'ac_vazio_libera': lambda v: v == {'cartoes': ['Posição do painel', 'Acesso da equipe'], 'respostas_na_barra': 1, 'aviso_sumiu': True},

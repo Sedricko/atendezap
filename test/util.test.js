@@ -835,7 +835,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.equal(A.liberado(A.avaliar(ac, est(A.normalizar({ recursos: { replies: 'ligado' } })), T0, true), 'replies', undefined), true);
   // NADA VEM LIBERADO DE FÁBRICA: perfil vazio = só o Acesso da equipe; o administrador libera item a item
   const vz = A.avaliar(ac, est(A.normalizar({})), T0);
-  assert.equal(A.RECURSOS.length, 34); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, undefined), false, k); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, true), false, k + ' (mesmo se a pessoa quiser)');
+  assert.equal(A.RECURSOS.length, 35); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, undefined), false, k); for (const k of A.RECURSOS) assert.equal(A.liberado(vz, k, true), false, k + ' (mesmo se a pessoa quiser)');
   for (const k of ['diag', 'cfgPosicao', 'cfgIA', 'cfgPartes', 'cfgLimites']) assert.ok(A.RECURSOS.includes(k), k);                      // as partes da tela de Configurações e o Diagnóstico são controladas
   assert.equal(A.estado(vz, 'replies'), 'bloqueado'); assert.equal(A.estado(livre, 'replies'), 'livre'); assert.equal(A.estado(livre, 'diag'), 'livre'); assert.equal(A.estado(vz, 'config'), 'livre'); assert.equal(A.estado(des, 'replies'), 'bloqueado'); assert.equal(A.estado(lg, 'cfgIA'), 'bloqueado');
   assert.equal(A.estado(A.avaliar(ac, est(A.normalizar({ recursos: { cfgIA: 'desligado' } })), T0), 'cfgIA'), 'desligado');
@@ -1127,7 +1127,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.deepEqual(U.backupKeys(dados, ['ajustes']).sort(), ['avCfg', 'conhecCfg', 'ligCfg']);                                  // marcou só "Configurações": o banco NÃO vai junto
   assert.deepEqual(U.backupKeys(dados, ['ajustes', 'conhecimento']).sort(), ['avCfg', 'conhecBanco', 'conhecCfg', 'conhecEstado', 'conhecVistos', 'ligCfg']);
   assert.ok(!U.backupKeys(dados, G.map(([g]) => g)).includes('acessoCfg') && !U.backupKeys(dados, G.map(([g]) => g)).includes('memDemanda'));   // o que não é de grupo nunca sai
-  for (const k of ['iaCfg', 'iaUso', 'acessoCfg', 'acessoInst', 'acessoEstado', 'acessoAplicado']) assert.ok(U.BACKUP_NUNCA.includes(k), k);
+  for (const k of ['iaCfg', 'iaUso', 'acessoCfg', 'acessoInst', 'acessoEstado', 'acessoAplicado', 'spotifyTok']) assert.ok(U.BACKUP_NUNCA.includes(k), k);
   assert.ok(!G.flatMap((g) => g[2]).some((k) => U.BACKUP_NUNCA.includes(k)));                                                     // nenhum grupo tem segredo
   // registro de envios à IA
   assert.equal(R.rotulo('Você aprende com conversas reais: analisa trocas'), 'Banco de conhecimento (consolidar)'); assert.equal(R.rotulo('Você resume o que o atendente perdeu: são conversas'), 'Resumo do que perdi'); assert.equal(R.rotulo('Você é o assistente virtual de atendimento'), 'Atendente IA (decisão)');

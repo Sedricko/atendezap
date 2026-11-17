@@ -48,5 +48,5 @@ PARA QUEM DESENVOLVE
  docs/SKILL.md (passagem de bastão: estado, regras, testes, armadilhas) · docs/NOVA-CONVERSA.md (como retomar em outra conversa ou IA) · docs/ARQUITETURA.md (mapa do main.js) · docs/FUNCOES.md · docs/ROTEIRO.md
  docs/TESTE-REAL.md · docs/AUDITORIA.md (revisão de segurança e limpeza) · docs/HISTORICO.txt (diário por versão do usuário) · docs/SKILL-HISTORICO.md (diário técnico completo)
  tools/teste/README.md (como rodar os testes e as armadilhas) · tools/auditoria.py (revisão automática do código) · tools/mapa_main.py (gera o mapa do main.js)
- Testes: node test/util.test.js · node test/admin.test.js · node test/planilha.test.js · test/smoke.py (ponta a ponta, ~20 min)
+ Testes: node test/util.test.js · node test/admin.test.js · node test/planilha.test.js · node test/spotify.test.js · test/smoke.py (ponta a ponta, ~20 min)
  Licença: a wa-js (lib/wppconnect-wa.js) é de terceiros, veja lib/NOTICE-wa-js.txt.

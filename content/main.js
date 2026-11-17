@@ -23,11 +23,12 @@
   const KEYS = {
     respostasRapidas: 'replies', categorias: 'cats', assinatura: 'sig',
     pinChat: 'pins', backupAutomatico: 'backup', loteDestinos: 'loteDest', conversasOcultas: 'ocultas', modulos: 'mods', listaCargasUrl: 'cargasUrl', vagasCfg: 'vagasCfg', iaCfg: 'iaCfg', iaUso: 'iaUso', atendCfg: 'atendCfg', atendEst: 'atendEst', atendLog: 'atendLog', atendSug: 'atendSug', memFatos: 'memFatos', memSug: 'memSug', memDemanda: 'memDemanda', memPerfis: 'memPerfis', memFila: 'memFila', memPend: 'memPend', atendVida: 'atendVida', memTempos: 'memTempos', iaChaveEstado: 'iaChaveEstado', gruposSoCfg: 'gruposSoCfg', acessoCfg: 'acessoCfg', acessoEstado: 'acessoEstado', acessoAplicado: 'acessoAplicado', acessoExigir: 'acessoExigir', recuperarCfg: 'recuperarCfg', recuperarVisto: 'recuperarVisto', conhecCfg: 'conhecCfg', conhecBanco: 'conhecBanco', conhecVistos: 'conhecVistos', conhecEstado: 'conhecEstado', atendEnv: 'atendEnv', ligCfg: 'ligCfg', ligEstado: 'ligEstado', resumoAceitou: 'resumoAceitou', avCfg: 'avCfg', avUltimo: 'avUltimo', comecarOculto: 'comecarOculto', modoLeve: 'modoLeve', instId: 'instId', arqFora: 'arqFora',
-    sondaServidor: 'sondaServidor', nuvemCopia: 'nuvem', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
+    sondaServidor: 'sondaServidor', recadoCfg: 'recado', nuvemCopia: 'nuvem', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
   };
   const SIG_DEFAULT = { ativo: false, nome: '', estilo: 'negrito', posicao: 'linha' };
+  const RECADO_DEFAULT = { ativo: false, clienteId: '', modelo: 'Estou ouvindo: {musica} — {artista}', intervaloMin: 5, aoParar: 'limpar' };   // v1.59.0: desligado de fábrica
   const S = {
-    replies: [], cats: [], sig: { ...SIG_DEFAULT }, pins: [], loteDest: [], ocultas: [], mods: {}, cargasUrl: '', pinAbas: {}, unicos: [], vagasCfg: { ate: 0 }, iaCfg: { chave: '', modelo: '', limiteDia: 100 }, iaUso: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [], memFatos: [], memSug: [], memDemanda: [], memPerfis: {}, memFila: [], memPend: {}, atendVida: {}, memTempos: [], iaChaveEstado: {}, gruposSoCfg: { janela: 'escolher' }, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, acessoExigir: globalThis.AZACESSO.EXIGIR_CONVITE, recuperarCfg: globalThis.AZREC.cfgPadrao(), recuperarVisto: 0, conhecCfg: { ligado: false, aceitou: false, intervaloMin: 60, auto: true, aprovacao: 'manual', minVezes: 3 }, conhecBanco: [], conhecVistos: [], conhecEstado: {}, atendEnv: [], ligCfg: globalThis.AZLIG.cfgPadrao(), ligEstado: { ult: {}, enviadas: 0, motivo: '' }, resumoAceitou: false, avCfg: { auto: false }, avUltimo: null, comecarOculto: false, modoLeve: false, instId: '', arqFora: null,
+    replies: [], cats: [], sig: { ...SIG_DEFAULT }, recado: { ...RECADO_DEFAULT }, pins: [], loteDest: [], ocultas: [], mods: {}, cargasUrl: '', pinAbas: {}, unicos: [], vagasCfg: { ate: 0 }, iaCfg: { chave: '', modelo: '', limiteDia: 100 }, iaUso: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [], memFatos: [], memSug: [], memDemanda: [], memPerfis: {}, memFila: [], memPend: {}, atendVida: {}, memTempos: [], iaChaveEstado: {}, gruposSoCfg: { janela: 'escolher' }, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, acessoExigir: globalThis.AZACESSO.EXIGIR_CONVITE, recuperarCfg: globalThis.AZREC.cfgPadrao(), recuperarVisto: 0, conhecCfg: { ligado: false, aceitou: false, intervaloMin: 60, auto: true, aprovacao: 'manual', minVezes: 3 }, conhecBanco: [], conhecVistos: [], conhecEstado: {}, atendEnv: [], ligCfg: globalThis.AZLIG.cfgPadrao(), ligEstado: { ult: {}, enviadas: 0, motivo: '' }, resumoAceitou: false, avCfg: { auto: false }, avUltimo: null, comecarOculto: false, modoLeve: false, instId: '', arqFora: null,
     backup: { ativo: true, recorrencia: 'diario', hora: '10:30', ultimo: null },
     nuvem: { ativo: true, hash: '', t: 0, semMidia: false, ofertou: false },   // v1.55.0: cópia das configurações na planilha do administrador
     ready: false, active: null, labels: [],
@@ -38,7 +39,7 @@
   async function load() {
     const d = await chrome.storage.local.get(Object.keys(KEYS));
     for (const [k, p] of Object.entries(KEYS)) if (d[k] !== undefined) S[p] = d[k];
-    S.sig = { ...SIG_DEFAULT, ...S.sig };
+    S.sig = { ...SIG_DEFAULT, ...S.sig }; S.recado = { ...RECADO_DEFAULT, ...S.recado };
     lote.sel = new Map(S.loteDest || []);
     esconderLinhas(); // já na abertura: o CSS esconde a faixa "Arquivadas" com o valor guardado, antes de o WhatsApp desenhar a lista
   }
@@ -49,7 +50,7 @@
     let hit = false;
     for (const [k, p] of Object.entries(KEYS)) if (k in ch) { S[p] = ch[k].newValue ?? S[p]; hit = true; }
     if (!hit) return;
-    S.sig = { ...SIG_DEFAULT, ...S.sig };
+    S.sig = { ...SIG_DEFAULT, ...S.sig }; S.recado = { ...RECADO_DEFAULT, ...S.recado };
     if ('pinChat' in ch || 'pinAbas' in ch) applyPins();
     if ('conversasOcultas' in ch) esconderLinhas();
     if ('modulos' in ch) { esconderLinhas(); closePop(); renderHead(); renderPanel(); applyPins(); }
@@ -178,6 +179,7 @@
     quandoSossegar(checkBackup);
     atendMigrar(); atendBatida(); setInterval(atendBatida, 60000);
     acessoCiclo(); setInterval(acessoCiclo, 30000);
+    setInterval(recadoTick, 20000);   // v1.59.0: só faz algo com o módulo liberado e a opção ligada
     quandoSossegar(() => autoDiag('WhatsApp aberto'));
     quandoSossegar(() => setTimeout(() => pacoteParaPlanilha(false), 5 * 60000)); setInterval(() => quandoSossegar(() => pacoteParaPlanilha(false)), 60 * 60000);   // v1.52.1
     quandoSossegar(() => setTimeout(async () => { await nuvemOferecer(); nuvemSalvar(false); }, 2 * 60000)); setInterval(() => quandoSossegar(() => nuvemSalvar(false)), 60 * 60000);   // v1.55.0
@@ -302,6 +304,7 @@
   }
   // Ícones de linha (24x24)
   const ICONS = {
+    music: [['path', { d: 'M9 18V5l12-2v13' }], ['circle', { cx: 6, cy: 18, r: 3 }], ['circle', { cx: 18, cy: 16, r: 3 }]],
     zap: [['polygon', { points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }]],
     pen: [['path', { d: 'M12 20h9' }], ['path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }]],
     chat: [['path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }], ['path', { d: 'M12 7v6M9 10h6' }]],
@@ -890,7 +893,7 @@
 
   // ---------- Painel lateral recolhível ----------
   const view = { diagOnly: false, diagClosed: new Set(), restore: null, bkSel: null, editing: null, q: '', modo: 'tudo', tipo: '', cat: '', closed: new Set(), menu: null, prev: null, addMenu: false, addGroup: 'msg' };
-  const SECTIONS = [['replies', 'zap', 'Respostas rápidas'], ['atendente', 'zap', 'Atendente IA'], ['memoria', 'zap', 'Memória IA'], ['fila', 'clock', 'Aguardando resposta'], ['sig', 'pen', 'Assinatura'], ['frete', 'truck', 'Lista de frete'], ['equipe', 'users', 'Equipe'], ['pedidos', 'users', 'Pedidos de grupos'], ['unicos', 'users', 'Conjuntos de grupos'], ['gruposAj', 'users', 'Ajustes dos grupos'], ['start', 'chat', 'Iniciar conversa'], ['lote', 'layers', 'Enviar para vários'], ['pins', 'pin', 'Conversas fixadas'], ['resumo', 'layers', 'Resumo do que perdi'], ['contato', 'users', 'Contato do cliente'], ['exportar', 'download', 'Exportar conversa'], ['backup', 'save', 'Backup'], ['ocultas', 'eyeoff', 'Conversas ocultas'], ['apagar', 'trash', 'Apagar mensagens'], ['recuperar', 'eye', 'Recuperar apagadas'], ['limpeza', 'trash', 'Limpar conversas'], ['diag', 'pulse', 'Diagnóstico'], ['limites', 'pulse', 'Limites do WhatsApp'], ['iaenvios', 'pulse', 'Envios à IA'], ['avaliacao', 'pulse', 'Avaliação do atendimento'], ['lab', 'flask', 'Laboratório'], ['config', 'gear', 'Configurações']];
+  const SECTIONS = [['replies', 'zap', 'Respostas rápidas'], ['atendente', 'zap', 'Atendente IA'], ['memoria', 'zap', 'Memória IA'], ['fila', 'clock', 'Aguardando resposta'], ['sig', 'pen', 'Assinatura'], ['frete', 'truck', 'Lista de frete'], ['equipe', 'users', 'Equipe'], ['pedidos', 'users', 'Pedidos de grupos'], ['unicos', 'users', 'Conjuntos de grupos'], ['gruposAj', 'users', 'Ajustes dos grupos'], ['start', 'chat', 'Iniciar conversa'], ['lote', 'layers', 'Enviar para vários'], ['pins', 'pin', 'Conversas fixadas'], ['resumo', 'layers', 'Resumo do que perdi'], ['contato', 'users', 'Contato do cliente'], ['exportar', 'download', 'Exportar conversa'], ['recado', 'music', 'Recado com música'], ['backup', 'save', 'Backup'], ['ocultas', 'eyeoff', 'Conversas ocultas'], ['apagar', 'trash', 'Apagar mensagens'], ['recuperar', 'eye', 'Recuperar apagadas'], ['limpeza', 'trash', 'Limpar conversas'], ['diag', 'pulse', 'Diagnóstico'], ['limites', 'pulse', 'Limites do WhatsApp'], ['iaenvios', 'pulse', 'Envios à IA'], ['avaliacao', 'pulse', 'Avaliação do atendimento'], ['lab', 'flask', 'Laboratório'], ['config', 'gear', 'Configurações']];
   // Barra do painel em grupos: atendimento | envio | conversas | sistema
   const visiveis = () => SECTIONS.filter(([k]) => ligado(k));
   const GRUPO = { respostas: 0, grupos: 1, ferramentas: 1, privacidade: 2, diagnostico: 3, config: 3 }; // separadores: Atendimento | Grupos + Ferramentas | Privacidade | Diagnóstico + Configurações
@@ -900,12 +903,12 @@
   const HUBS = {
     respostas: { icone: 'zap', titulo: 'Atendimento', abas: [['replies', 'Respostas'], ['fila', 'Aguardando'], ['sig', 'Assinatura'], ['atendente', 'Atendente IA'], ['memoria', 'Memória IA'], ['frete', 'Lista de frete'], ['resumo', 'Resumo'], ['equipe', 'Equipe']] },
     grupos: { icone: 'users', titulo: 'Grupos', abas: [['pedidos', 'Pedidos'], ['unicos', 'Conjuntos'], ['gruposAj', 'Ajustes']] },
-    ferramentas: { icone: 'wrench', titulo: 'Ferramentas', abas: [['start', 'Iniciar conversa'], ['lote', 'Enviar para vários'], ['pins', 'Fixadas'], ['contato', 'Contato'], ['exportar', 'Exportar'], ['backup', 'Backup']] },
+    ferramentas: { icone: 'wrench', titulo: 'Ferramentas', abas: [['start', 'Iniciar conversa'], ['lote', 'Enviar para vários'], ['pins', 'Fixadas'], ['contato', 'Contato'], ['exportar', 'Exportar'], ['recado', 'Recado'], ['backup', 'Backup']] },
     privacidade: { icone: 'lock', titulo: 'Privacidade', abas: [['ocultas', 'Ocultas'], ['apagar', 'Apagar'], ['recuperar', 'Recuperar'], ['limpeza', 'Limpar']] },
     diagnostico: { icone: 'pulse', titulo: 'Diagnóstico', abas: [['diag', 'Saúde'], ['limites', 'Limites'], ['avaliacao', 'Avaliação'], ['iaenvios', 'Envios à IA'], ['lab', 'Laboratório']] },
     config: { icone: 'gear', titulo: 'Configurações', abas: [['config', 'Geral']] },
   };
-  const HUB_DE = { replies: 'respostas', fila: 'respostas', sig: 'respostas', atendente: 'respostas', memoria: 'respostas', frete: 'respostas', resumo: 'respostas', equipe: 'respostas', pedidos: 'grupos', unicos: 'grupos', gruposAj: 'grupos', start: 'ferramentas', lote: 'ferramentas', pins: 'ferramentas', contato: 'ferramentas', exportar: 'ferramentas', backup: 'ferramentas', ocultas: 'privacidade', apagar: 'privacidade', recuperar: 'privacidade', limpeza: 'privacidade', diag: 'diagnostico', limites: 'diagnostico', iaenvios: 'diagnostico', avaliacao: 'diagnostico', lab: 'diagnostico', config: 'config' };
+  const HUB_DE = { replies: 'respostas', fila: 'respostas', sig: 'respostas', atendente: 'respostas', memoria: 'respostas', frete: 'respostas', resumo: 'respostas', equipe: 'respostas', pedidos: 'grupos', unicos: 'grupos', gruposAj: 'grupos', start: 'ferramentas', lote: 'ferramentas', pins: 'ferramentas', contato: 'ferramentas', exportar: 'ferramentas', recado: 'ferramentas', backup: 'ferramentas', ocultas: 'privacidade', apagar: 'privacidade', recuperar: 'privacidade', limpeza: 'privacidade', diag: 'diagnostico', limites: 'diagnostico', iaenvios: 'diagnostico', avaliacao: 'diagnostico', lab: 'diagnostico', config: 'config' };
   const emTeste = (k) => MODULOS.some((m) => m[0] === k && m[3] === 'teste');
   const railKey = (k) => HUB_DE[k] || k;
   const abasDe = (hub) => HUBS[hub].abas.filter(([k]) => ligado(k));
@@ -983,7 +986,7 @@
       return;
     }
     if (!ligado(ui.sec)) ui.sec = visiveis()[0][0];
-    let body; try { body = { memoria: memoriaView, atendente: atendView, config: configView, replies: view.editing ? editorView : repliesView, sig: sigView, start: startView, lote: loteView, pedidos: pedidosView, unicos: unicosView, fila: filaView, pins: pinsView, ocultas: ocultasView, apagar: apagarView, recuperar: recuperarView, limpeza: limpezaView, equipe: equipeView, lab: () => [h('div', { class: 'eh' }, h('b', null, 'Laboratório')), labView()], gruposAj: gruposAjView, frete: freteView, limites: limitesSecaoView, resumo: resumoView, avaliacao: avaliacaoView, iaenvios: iaEnviosView, contato: contatoView, exportar: exportarView, backup: backupView, diag: diagView }[ui.sec](); } catch (e) {   // v1.52.3: tela com erro não apaga o painel inteiro (antes ficava só a faixa escura)
+    let body; try { body = { memoria: memoriaView, atendente: atendView, config: configView, replies: view.editing ? editorView : repliesView, sig: sigView, start: startView, lote: loteView, pedidos: pedidosView, unicos: unicosView, fila: filaView, pins: pinsView, ocultas: ocultasView, apagar: apagarView, recuperar: recuperarView, limpeza: limpezaView, equipe: equipeView, lab: () => [h('div', { class: 'eh' }, h('b', null, 'Laboratório')), labView()], gruposAj: gruposAjView, frete: freteView, limites: limitesSecaoView, resumo: resumoView, avaliacao: avaliacaoView, iaenvios: iaEnviosView, contato: contatoView, exportar: exportarView, recado: recadoView, backup: backupView, diag: diagView }[ui.sec](); } catch (e) {   // v1.52.3: tela com erro não apaga o painel inteiro (antes ficava só a faixa escura)
       logErr('tela ' + ui.sec, (e && e.stack || e).toString().split('\n').slice(0, 3).join(' | '));
       body = [h('div', { class: 'eh' }, h('b', null, 'Esta tela deu erro')), h('p', { class: 'dan' }, String(e && e.message || e)), h('p', { class: 'hint' }, 'O erro foi guardado e vai no próximo pacote de diagnóstico. Use outra tela enquanto isso.'), h('div', { class: 'rowf' }, h('button', { class: 'gbtn sm', onclick: () => { ui.sec = visiveis()[0][0]; renderPanel(); } }, 'Voltar ao início'))]; }
     panelRoot.prepend(h('div', { class: 'panel ' + lado, style: lado === 'topo' ? '' : `width:${painelW()}px` },
@@ -1722,6 +1725,7 @@
     ['avaliacao', 'Avaliação do atendimento', 'Confere o que você respondeu nas conversas contra a memória aprendida, mostra quem ficou sem resposta e o tempo de resposta. Sem IA e sem nota para ninguém. Fica em Diagnóstico › Avaliação.', 'teste'],
     ['limpeza', 'Limpar conversas', 'Mostra quantas conversas estão paradas há mais de 30, 60, 90, 180 ou 360 dias e apaga de uma vez (fixadas, com etiqueta e não lidas ficam). Nos grupos, apaga só PARA VOCÊ as mensagens antigas. Fica em Privacidade › Limpar.', 'teste'],
     ['equipeCentral', 'Central da equipe', 'Mostra de quem é o cliente ("este cliente é da Maria") e passa o cliente para um colega, com motivo. Usa a planilha do administrador, que guarda só uma impressão digital do cliente, nunca o telefone. Fica em Atendimento › Equipe.', 'teste'],
+    ['recado', 'Recado com música', 'Troca o seu Recado do WhatsApp pela música que está tocando no Spotify (ex.: "Estou ouvindo: música — artista"), enquanto o WhatsApp Web estiver aberto neste computador. Vem desligado; só muda no intervalo que você escolher. Fica em Ferramentas › Recado.', 'teste'],
   ];
 
   // ----- Pedidos para entrar nos grupos (v1.12) -----
@@ -2044,7 +2048,7 @@
     ];
   }
 
-  const MOD_ICONE = { replies: 'zap', fila: 'clock', sig: 'pen', start: 'chat', lote: 'layers', pins: 'pin', ocultas: 'eyeoff', apagar: 'trash', recuperar: 'eye', limpeza: 'trash', equipeCentral: 'users', backup: 'save', lab: 'flask', exportar: 'download', contato: 'users', escuta: 'zap', resumo: 'layers', avaliacao: 'pulse', ligacao: 'clock', cargas: 'truck', pedidos: 'users', vagas: 'users' };
+  const MOD_ICONE = { replies: 'zap', fila: 'clock', sig: 'pen', start: 'chat', lote: 'layers', pins: 'pin', ocultas: 'eyeoff', apagar: 'trash', recuperar: 'eye', limpeza: 'trash', equipeCentral: 'users', backup: 'save', lab: 'flask', exportar: 'download', recado: 'music', contato: 'users', escuta: 'zap', resumo: 'layers', avaliacao: 'pulse', ligacao: 'clock', cargas: 'truck', pedidos: 'users', vagas: 'users' };
   const limW = { dados: null, lendo: false };
   function limitesView() {
     if (!limW.dados && !limW.lendo && S.ready) {
@@ -2939,6 +2943,79 @@
     } catch (e) { exp.resultado = { erro: e && e.message === 'cancelado' ? 'Exportação cancelada.' : 'Não deu certo: ' + String((e && e.message) || e).slice(0, 160) }; }
     finally { exp.fazendo = false; exp.status = ''; renderPanel(); }
   }
+  // ----- Recado com música (v1.59.0) -----
+  // Lê o que toca na CONTA do Spotify (service worker, login PKCE) e troca o Recado do WhatsApp pelo texto do modelo. Só escreve com um exemplo
+  // aprendido (a pessoa salva o Recado uma vez à mão) e só no intervalo escolhido. Falhou 3 vezes seguidas: desliga sozinho e avisa.
+  const rcd = { sp: null, br: null, tocando: null, est: null, msg: '', falhas: 0, busy: false, pausaAte: 0, conectando: false, testando: false };
+  const SPOT = () => globalThis.AZSPOTIFY;
+  const spMsg = (op, extra = {}) => chrome.runtime.sendMessage({ tipo: 'spotify', op, ...extra }).catch((e) => ({ erro: e?.message || String(e) }));
+  async function recadoLer() {
+    rcd.sp = await spMsg('estado'); rcd.br = await call('recadoEstado').catch((e) => ({ erro: e.message }));
+    if (rcd.sp?.conectado) { const l = await spMsg('agora'); rcd.tocando = l?.erro && l.erro !== 'naoConectado' ? { tocando: false, motivo: l.erro } : l; }
+    renderPanel();
+  }
+  async function recadoTick() {
+    if (!S.ready || !ligado('recado') || !S.recado.ativo || rcd.busy || Date.now() < rcd.pausaAte) return;
+    rcd.busy = true;
+    try {
+      const lido = await spMsg('agora');
+      if (lido?.erro) { if (lido.erro === 'limite') rcd.pausaAte = Date.now() + (lido.espere || 30) * 1000; rcd.msg = lido.erro === 'naoConectado' ? 'O Spotify não está conectado.' : lido.erro === 'limite' ? 'O Spotify pediu para esperar.' : lido.erro; return; }
+      rcd.tocando = lido;
+      const antes = rcd.est, r = SPOT().decidir(rcd.est, Date.now(), S.recado, lido); rcd.est = r.est;
+      if (r.acao === 'nada') return;
+      const x = r.acao === 'escrever' ? await call('recadoTexto', r.texto, SPOT().VALIDADE).catch((e) => ({ erro: 'chamada', msg: e.message })) : await call('recadoLimpar').catch((e) => ({ erro: 'chamada', msg: e.message }));
+      if (x?.erro) {
+        rcd.est = { ...antes, em: Date.now() };   // não insiste antes do intervalo
+        rcd.msg = x.msg || x.erro;
+        if (++rcd.falhas >= 3) { S.recado = { ...S.recado, ativo: false }; save('recadoCfg'); toast('Recado com música desligado: não consegui escrever 3 vezes seguidas. ' + rcd.msg, 9000); renderPanel(); }
+      } else { rcd.falhas = 0; rcd.msg = ''; }
+    } finally { rcd.busy = false; if (ui.open && ui.sec === 'recado') renderPanel(); }
+  }
+  function recadoView() {
+    const c = S.recado, SP = SPOT(), upd = (patch) => { S.recado = { ...S.recado, ...patch }; save('recadoCfg'); renderPanel(); };
+    if (!rcd.sp && !rcd.lendo) { rcd.lendo = true; recadoLer().finally(() => { rcd.lendo = false; }); }
+    const conectado = !!rcd.sp?.conectado, exemplo = !!rcd.br?.exemplo, modulo = rcd.br ? rcd.br.modulo !== false : true;
+    const prev = SP.texto(c.modelo, { titulo: rcd.tocando?.tocando ? rcd.tocando.titulo : 'Whoopty', artista: rcd.tocando?.tocando ? rcd.tocando.artista : 'Robert Cristian' });
+    const passo = (n, ok, titulo, ...filhos) => h('div', { class: 'sec' }, h('b', null, `${ok ? '✔' : n + '.'} ${titulo}`), ...filhos);
+    const copia = (txt) => h('button', { class: 'obtn', onclick: () => { navigator.clipboard?.writeText(txt).then(() => toast('Copiado'), () => toast('Não consegui copiar: selecione e copie à mão')); } }, 'Copiar');
+    return [
+      h('div', { class: 'eh' }, h('b', null, 'Recado com música')),
+      h('p', { class: 'hint' }, 'O seu Recado do WhatsApp passa a mostrar a música que está tocando no Spotify (no aplicativo do PC, no celular, em qualquer aparelho da sua conta) e muda quando a música muda. Quem vê é quem a sua privacidade do Recado permite. Só muda enquanto o WhatsApp Web estiver aberto neste computador.'),
+      h('label', { class: 'tog big' }, h('span', null, 'Trocar o Recado pela música que estou ouvindo'),
+        h('input', { type: 'checkbox', checked: c.ativo, onchange: (e) => {
+          if (e.target.checked && !(conectado && exemplo)) { e.target.checked = false; toast('Antes, faça os passos 1 e 2 abaixo.'); return; }
+          rcd.falhas = 0; rcd.est = null; upd({ ativo: e.target.checked }); } }), h('i')),
+      !modulo ? h('p', { class: 'hint dan' }, 'Esta versão do WhatsApp não tem o Recado novo: a opção não funciona nela.') : null,
+      rcd.msg ? h('p', { class: 'hint dan' }, rcd.msg) : null,
+      passo(1, conectado, 'Conectar o Spotify',
+        h('p', { class: 'hint' }, 'Em developer.spotify.com › Dashboard › Create app (grátis): em "Redirect URIs" cole o endereço abaixo, marque "Web API" e salve. Depois copie o "Client ID" e cole aqui. O AtendeZap só lê o que está tocando; não guarda senha.'),
+        h('div', { class: 'rowf' }, h('span', { class: 'hint grow' }, rcd.sp?.redirect || '…'), rcd.sp?.redirect ? copia(rcd.sp.redirect) : null),
+        h('label', { class: 'lb' }, 'Client ID do aplicativo', h('input', { class: 'in', value: c.clienteId, placeholder: '32 letras e números', onchange: (e) => upd({ clienteId: e.target.value.trim() }) })),
+        h('div', { class: 'rowf' }, conectado
+          ? [h('span', { class: 'hint grow' }, 'Conectado ao Spotify.'), h('button', { class: 'obtn', onclick: async () => { await spMsg('sair'); rcd.sp = null; rcd.tocando = null; upd({ ativo: false }); } }, 'Desconectar')]
+          : h('button', { class: 'gbtn', disabled: rcd.conectando, onclick: async () => {
+              rcd.conectando = true; renderPanel(); const r = await spMsg('conectar', { clienteId: c.clienteId }); rcd.conectando = false;
+              if (r?.erro) toast(r.erro, 9000); else toast('Spotify conectado'); rcd.sp = null; renderPanel(); } }, rcd.conectando ? 'Aguardando o login…' : 'Conectar com o Spotify'))),
+      passo(2, exemplo, 'Mostrar ao AtendeZap como o WhatsApp salva o Recado',
+        h('p', { class: 'hint' }, exemplo ? `Exemplo guardado (${rcd.br.molde?.quando || ''}).` : 'No WhatsApp Web: seu perfil › Recado. Escreva a palavra teste, escolha a validade 1 hora e salve. O AtendeZap anota como o WhatsApp faz e repete igual, trocando só o texto. Depois toque em "Já salvei".'),
+        h('div', { class: 'rowf' }, h('button', { class: 'obtn', onclick: () => { rcd.br = null; recadoLer(); } }, 'Já salvei, conferir'))),
+      passo(3, false, 'Como o texto aparece',
+        h('label', { class: 'lb' }, 'Modelo (use {musica} e {artista}; no máximo 50 letras)', h('input', { class: 'in', value: c.modelo, onchange: (e) => upd({ modelo: e.target.value.trim() || SP.MODELO }) })),
+        h('p', { class: 'hint' }, 'Prévia: ' + prev),
+        h('label', { class: 'lb' }, 'No mínimo, esperar entre uma mudança e outra', h('select', { class: 'in', onchange: (e) => upd({ intervaloMin: +e.target.value }) }, SP.INTERVALOS.map((m) => h('option', { value: m, selected: c.intervaloMin === m }, m + ' minutos')))),
+        h('label', { class: 'lb' }, 'Quando eu parar de ouvir', h('select', { class: 'in', onchange: (e) => upd({ aoParar: e.target.value }) }, [['limpar', 'Limpar o Recado (depois de 2 minutos)'], ['deixar', 'Deixar a última música até ele expirar (1 hora)']].map(([v, t]) => h('option', { value: v, selected: c.aoParar === v }, t)))),
+        h('p', { class: 'hint' }, 'O Recado dura 1 hora e some sozinho se o computador desligar. Mudar o Recado toda hora é comportamento automático; por isso o intervalo mínimo é de 3 minutos e o padrão, 5.')),
+      h('div', { class: 'sec' }, h('b', null, 'Agora'),
+        h('p', { class: 'hint' }, rcd.tocando?.tocando ? `Tocando: ${rcd.tocando.titulo} — ${rcd.tocando.artista}` : conectado ? `Nada para mostrar (${rcd.tocando?.motivo || 'sem leitura ainda'}).` : 'Conecte o Spotify (passo 1).'),
+        rcd.br?.ultimo ? h('p', { class: 'hint' }, `Última escrita no WhatsApp: ${new Date(rcd.br.ultimo.t).toLocaleTimeString('pt-BR')} — ${rcd.br.ultimo.ok ? 'ok' : 'ERRO: ' + rcd.br.ultimo.erro}`) : null,
+        h('div', { class: 'rowf' },
+          h('button', { class: 'obtn', disabled: !(conectado && exemplo) || rcd.testando, onclick: async () => {
+            rcd.testando = true; renderPanel(); const x = await call('recadoTexto', prev, SPOT().VALIDADE).catch((e) => ({ erro: 'chamada', msg: e.message })); rcd.testando = false;
+            toast(x?.ok ? 'Recado escrito: confira no WhatsApp (seu perfil › Recado)' : 'Não consegui: ' + (x?.msg || x?.erro), 8000); rcd.br = null; recadoLer(); } }, 'Testar agora'),
+          h('button', { class: 'obtn', disabled: !exemplo, onclick: async () => { const x = await call('recadoLimpar').catch((e) => ({ erro: 'chamada', msg: e.message })); toast(x?.ok ? 'Recado limpo' : 'Não consegui limpar: ' + (x?.msg || x?.erro), 8000); rcd.br = null; recadoLer(); } }, 'Limpar o Recado agora'))),
+    ];
+  }
+
   function exportarView() {
     if (!exp.de || !exp.ate) { const n = new Date(); exp.de = exp.de || expF(n, 0, 0); exp.ate = exp.ate || expF(n, n.getHours(), n.getMinutes()); }
     const r = exp.resultado, fmtD = (ms) => `${AZEXP.dataBR(ms)} ${AZEXP.horaBR(ms, false)}`;
@@ -5049,7 +5126,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       const texto = JSON.stringify({ atendezap: chrome.runtime.getManifest().version, data: new Date().toISOString(), resumo: data.resumo, novidades: hist,
         referencias: ref?.stats ? { stats: ref.stats, indices: ref.ref, portoes: ref.portoes } : { erro: ref?.erro || 'não gerado' }, mapa,
         sondaLimites: await Promise.race([call('sondaLimites'), sleep(45000).then(() => ({ erro: 'demorou demais' }))]).then((s) => ({ ...s, tela: avisosNaTela() })).catch((e) => ({ erro: e.message })),   // v1.50
-        tetoOficial: await call('tetoOficial').catch((e) => ({ erro: e.message })), restricoes: await call('restricoes').catch((e) => ({ erro: e.message })),   // v1.51
+        tetoOficial: await call('tetoOficial').catch((e) => ({ erro: e.message })), recado: await call('recadoEstado', false).catch((e) => ({ erro: e.message })), restricoes: await call('restricoes').catch((e) => ({ erro: e.message })),   // v1.51
         explorar: await Promise.race([call('explorar'), sleep(60000).then(() => ({ erro: 'demorou demais' }))]).catch((e) => ({ erro: e.message })),   // v1.50: o mapa completo por tema
         ...(await diagnosticoExtra(mapa)) });
       if (retornar === true) return texto;

@@ -2,7 +2,7 @@
 const bgErro = (m) => { try { chrome.storage.local.get('logBg').then((d) => chrome.storage.local.set({ logBg: [{ ts: Date.now(), msg: String(m).replace(/\d{6,}/g, '#').slice(0, 300) }, ...(d.logBg || [])].slice(0, 20) })).catch(() => {}); } catch (e) { /* sem storage */ } };
 self.addEventListener('error', (e) => bgErro(e.message || e));
 self.addEventListener('unhandledrejection', (e) => bgErro(e.reason?.message || e.reason));
-importScripts('lib/iaerro.js', 'lib/acesso.js'); // classificação dos erros do Gemini (pura, também testada em Node)
+importScripts('lib/iaerro.js', 'lib/acesso.js', 'lib/spotify.js'); // classificação dos erros do Gemini (pura, também testada em Node)
 // Clique no ícone: foca a aba do WhatsApp Web ou abre uma nova.
 chrome.action.onClicked.addListener(async () => {
   const [tab] = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' });
@@ -172,4 +172,57 @@ chrome.runtime.onMessage.addListener((msg, sender, responder) => {
     if (sender?.tab?.id != null) chrome.tabs.update(sender.tab.id, { autoDiscardable: !msg.on }).catch(() => {});
     responder({ ok: true });
   } catch (e) { responder({ erro: e?.message || String(e) }); }
+});
+
+// ---- Recado com música (v1.59.0) ----
+// Lê o que está tocando na CONTA do Spotify (vale para o aplicativo do PC, o celular, qualquer aparelho) pela API oficial, com login PKCE:
+// guardamos só o código do aplicativo (Client ID, que não é segredo) e o token de renovação, só neste navegador (fora do backup e da cópia na planilha).
+// Fica aqui no service worker porque só ele tem permissão para falar com o Spotify e porque o token não pode ficar na página do WhatsApp.
+const spTokenLer = async () => (await chrome.storage.local.get('spotifyTok')).spotifyTok || null;
+async function spToken(forcar) {
+  const t = await spTokenLer(); if (!t?.refresh) return null;
+  if (!forcar && t.access && t.exp - 60000 > Date.now()) return t.access;
+  const r = await iaChamar('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: AZSPOTIFY.corpoToken({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: t.clienteId }) }, 15000);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) { if (r.status === 400 || r.status === 401) await chrome.storage.local.remove('spotifyTok'); throw new Error('o Spotify recusou renovar o acesso (' + r.status + '): conecte de novo'); }
+  await chrome.storage.local.set({ spotifyTok: { clienteId: t.clienteId, refresh: j.refresh_token || t.refresh, access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 } });
+  return j.access_token;
+}
+async function spConectar(clienteId) {
+  clienteId = String(clienteId || '').trim(); if (!/^[a-f0-9]{32}$/i.test(clienteId)) return { erro: 'O código do aplicativo (Client ID) tem 32 letras e números.' };
+  const redirect = chrome.identity.getRedirectURL(), ver = AZSPOTIFY.aleatorio(64), estado = AZSPOTIFY.aleatorio(16);
+  const url = AZSPOTIFY.urlAutorizar({ clienteId, redirect, desafio: await AZSPOTIFY.desafio(ver), estado });
+  let volta; try { volta = await chrome.identity.launchWebAuthFlow({ url, interactive: true }); } catch (e) { return { erro: 'Login cancelado ou recusado: ' + (e?.message || e) + '. Confira se o endereço de retorno está cadastrado no aplicativo do Spotify.' }; }
+  const q = new URL(volta).searchParams;
+  if (q.get('state') !== estado || !q.get('code')) return { erro: 'O Spotify não autorizou' + (q.get('error') ? ' (' + q.get('error') + ')' : '') + '.' };
+  const r = await iaChamar('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: AZSPOTIFY.corpoToken({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: redirect, client_id: clienteId, code_verifier: ver }) }, 15000);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.refresh_token) return { erro: 'O Spotify recusou o login (' + r.status + (j.error_description ? ': ' + j.error_description : '') + ').' };
+  await chrome.storage.local.set({ spotifyTok: { clienteId, refresh: j.refresh_token, access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 } });
+  return { ok: true };
+}
+async function spAgora() {
+  let tok = await spToken(false); if (!tok) return { erro: 'naoConectado' };
+  for (let i = 0; i < 2; i++) {
+    const r = await iaChamar('https://api.spotify.com/v1/me/player/currently-playing', { headers: { authorization: 'Bearer ' + tok } }, 15000);
+    if (r.status === 401 && i === 0) { tok = await spToken(true); if (!tok) return { erro: 'naoConectado' }; continue; }
+    if (r.status === 429) return { erro: 'limite', espere: Number(r.headers.get('retry-after')) || 30 };
+    if (r.status === 403) return { erro: 'O Spotify recusou a leitura (403). Se o aplicativo está em modo de desenvolvimento, sua conta precisa estar na lista de usuários dele.' };
+    if (!r.ok && r.status !== 204) return { erro: 'O Spotify respondeu ' + r.status + '.' };
+    return AZSPOTIFY.lerAgora(r.status, r.status === 204 ? null : await r.json().catch(() => null));
+  }
+  return { erro: 'O Spotify recusou o acesso: conecte de novo.' };
+}
+chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
+  if (msg?.tipo !== 'spotify') return;
+  (async () => {
+    if (msg.op === 'estado') { const t = await spTokenLer(); return { conectado: !!t?.refresh, redirect: chrome.identity.getRedirectURL() }; }
+    if (msg.op === 'conectar') return spConectar(msg.clienteId);
+    if (msg.op === 'sair') { await chrome.storage.local.remove('spotifyTok'); return { ok: true }; }
+    if (msg.op === 'agora') return spAgora();
+    return { erro: 'operação desconhecida' };
+  })().then(responder, (e) => responder({ erro: e?.name === 'AbortError' ? 'O Spotify demorou demais para responder.' : (e?.message || String(e)) }));
+  return true; // resposta assíncrona
 });

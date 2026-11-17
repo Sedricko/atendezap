@@ -243,7 +243,7 @@
   const SENSIVEIS = new Set(['sendText', 'sendFile', 'sendContact', 'sendStatus', 'removeStatus', 'block', 'enviarConvite', 'enviarConvites', 'pedidosPlano', 'padronizar', 'sendEspecial', 'removerDuplicados',
     'apagarParaTodos', 'minhasMsgs', 'recuperarAtivo', 'exportarLer', 'exportarMidia', 'contatoAparelho', 'conversasParaTreino', 'naoLidas', 'ligacaoAtivo', 'ligacaoContexto',
     'sendActive', 'historicoChat', 'baixarAudio', 'aguardando', 'votosEnquete', 'limpezaListar', 'limpezaApagar', 'limpezaGrupoVelhas', 'limpezaGrupoApagar',
-    'sondaServidor', 'labSet', 'labReset', 'atendAtivo', 'ocultar', 'archive', 'markUnread', 'label', 'startChat', 'conviteGrupo', 'duplicadosConjunto', 'rascunho', 'setInputText', 'tetoOficial', 'setTheme', 'recarregar', 'listChats']);   // v1.42/v1.47.3/v1.52.6: o que envia, apaga, muda a conversa (sincroniza com o celular), lê conversa/mídia ou entrega dado só obedece ao painel
+    'recadoTexto', 'recadoLimpar', 'sondaServidor', 'labSet', 'labReset', 'atendAtivo', 'ocultar', 'archive', 'markUnread', 'label', 'startChat', 'conviteGrupo', 'duplicadosConjunto', 'rascunho', 'setInputText', 'tetoOficial', 'setTheme', 'recarregar', 'listChats']);   // v1.42/v1.47.3/v1.52.6: o que envia, apaga, muda a conversa (sincroniza com o celular), lê conversa/mídia ou entrega dado só obedece ao painel
   let tkOk = null, externas = 0, recusadas = 0; const auditoria = [], pinSemChat = new Map();
   // v1.52.7: as telas de restrição (banimento, teto, timelock…) e quais já estão na memória. As sondas do AtendeZap (mapa, referências, sonda,
   // explorador, teto) carregam módulos e, junto, as dependências deles — inclusive o código dessas telas. O que entrou durante uma leitura nossa
@@ -323,7 +323,7 @@
   const emCurso = new Map();
   // Funções que rodam sozinhas o tempo todo (ler a tela, fixadas…): não "assinam" o tráfego, senão tudo pareceria delas.
   const PASSIVAS = new Set(['applyPins', 'marcarLinhas', 'gruposSo', 'diag', 'probe', 'mapa', 'inventario', 'monitorLer', 'referencias', 'ligacaoAtivo', 'recuperarAtivo', 'atendAtivo', 'aguardando',
-    'ocultar', 'arquivadasFora', 'myStatus', 'ready', 'chatInfo', 'amostraLinhas', 'labList', 'sondaServidor', 'limitesWA', 'labels']);
+    'ocultar', 'arquivadasFora', 'myStatus', 'ready', 'chatInfo', 'amostraLinhas', 'labList', 'sondaServidor', 'limitesWA', 'labels', 'recadoEstado']);
   const acaoAgora = () => [...emCurso.keys()].filter((m) => !PASSIVAS.has(m)).slice(0, 3).join(' + ');
   const RX_ERRO = /type=error|\berror\[|[\[ ,]error=|stream:error|\bfailure\b|code=[45]\d\d|^erro:|overlimit|forbidden|not-authorized|not-acceptable|not-allowed|item-not-found|locked|blocklist|\bban|capp|restrict|timelock|bad-request|service-unavailable|resource-limit|conflict|gone\b/i;
   const contaAcao = (acao, campo, n = 1) => { const k = acao || '(WhatsApp, sem ação da extensão)'; const x = (srv.porAcao[k] ||= { pedidos: 0, erros: 0, ms: 0, codigos: {} }); x[campo] += n; return x; };
@@ -433,7 +433,50 @@
     if (typeof m.comms === 'function') { try { const c = m.comms(); o[id + '.comms()'] = c ? [...new Set([...Object.keys(c), ...Object.getOwnPropertyNames(Object.getPrototypeOf(c) || {})])].filter((k) => typeof c[k] === 'function').slice(0, 60) : null; } catch (e) { o[id + '.comms()'] = 'erro: ' + limpo(e?.message || e); } } }
     return o; };
 
+  // ===== v1.59.0 — RECADO (o texto de perfil novo, com validade) =====
+  // A wa-js 4.7.1 só escreve o "Info" antigo. O Recado novo tem módulo próprio do WhatsApp (TextStatusAction.setMyTextStatus), cujos argumentos não são
+  // públicos. Por isso a extensão APRENDE com um exemplo real: a pessoa salva o Recado uma vez à mão (texto "teste", validade 1 hora) e o gancho guarda a forma
+  // dos argumentos. Depois repetimos a mesma chamada trocando só o texto e a validade. Sem exemplo, nada é escrito (nunca um palpite).
+  const RECADO_MOD = 'WAWebTextStatusAction', RECADO_MOLDE = 'az-recado-molde';
+  let recadoNosso = false, recadoUlt = null;
+  const snapArg = (v, d = 0) => {
+    if (v == null || ['string', 'number', 'boolean'].includes(typeof v)) return v;
+    if (typeof v === 'function' || d > 2) return null;
+    if (Array.isArray(v)) return v.slice(0, 10).map((x) => snapArg(x, d + 1));
+    try { const o = {}; for (const k of Object.keys(v).slice(0, 20)) { const x = snapArg(v[k], d + 1); if (x !== null || v[k] === null) o[k] = x; } return o; } catch { return null; }
+  };
+  const recadoGancho = () => {
+    const m = loadMod(RECADO_MOD), orig = m?.setMyTextStatus;
+    if (typeof orig !== 'function' || orig.__azRecado) return !!orig;
+    const w = function (...a) { if (!recadoNosso) { try { ls.set(RECADO_MOLDE, JSON.stringify({ t: Date.now(), args: a.map((x) => snapArg(x)) })); } catch { /* só aprendizado */ } } return orig.apply(this, a); };
+    try { for (const p of Object.keys(orig)) w[p] = orig[p]; w.__azRecado = orig; m.setMyTextStatus = w; return m.setMyTextStatus === w; } catch { return false; }
+  };
+  const recadoMolde = () => { try { return JSON.parse(ls.get(RECADO_MOLDE) || 'null'); } catch { return null; } };
+  const EXEMPLO_TEXTO = 'teste', EXEMPLO_SEG = 3600;
+  // O exemplo vale se tem o texto "teste" e (se o WhatsApp usa número para a validade) o número 3600: assim sabemos onde trocar.
+  const achaTexto = (v) => (typeof v === 'string' ? v.trim().toLowerCase() === EXEMPLO_TEXTO : v && typeof v === 'object' ? Object.values(v).some(achaTexto) : false);
+  const troca = (v, texto, seg) => (typeof v === 'string' ? (v.trim().toLowerCase() === EXEMPLO_TEXTO ? texto : v) : typeof v === 'number' ? (v === EXEMPLO_SEG ? seg : v)
+    : Array.isArray(v) ? v.map((x) => troca(x, texto, seg)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, troca(x, texto, seg)])) : v);
+  const recadoEscreve = async (texto, seg) => {
+    const m = loadMod(RECADO_MOD); if (typeof m?.setMyTextStatus !== 'function') return { erro: 'modulo', msg: 'Esta versão do WhatsApp não tem o Recado novo.' };
+    recadoGancho();
+    const mol = recadoMolde(); if (!mol?.args || !mol.args.some(achaTexto)) return { erro: 'molde', msg: 'Falta o exemplo: salve o Recado uma vez à mão com o texto "teste" e validade de 1 hora.' };
+    const orig = m.setMyTextStatus.__azRecado || m.setMyTextStatus, args = mol.args.map((a) => troca(a, texto, seg));
+    recadoNosso = true;
+    try { const r = await orig.apply(m, args); recadoUlt = { t: Date.now(), ok: true, texto: texto.length, seg }; return { ok: true, volta: forma(r) }; }
+    catch (e) { recadoUlt = { t: Date.now(), ok: false, erro: String(e?.message || e).slice(0, 200) }; return { erro: 'chamada', msg: String(e?.message || e).slice(0, 200) }; }
+    finally { recadoNosso = false; }
+  };
   const api = {
+    // Recado com música: estado (para o painel e para o pacote), escrever e limpar. Só escreve com exemplo aprendido.
+    recadoEstado: (instalar = true) => {
+      const m = loadMod(RECADO_MOD), f = m?.setMyTextStatus, ok = typeof f === 'function', mol = recadoMolde();
+      if (ok && instalar) recadoGancho();
+      return { modulo: ok, exporta: ok ? Object.keys(m).slice(0, 12) : [], assinatura: ok ? String(f.__azRecado || f).replace(/\s+/g, ' ').slice(0, 700) : '', exemplo: !!mol?.args?.some(achaTexto),
+        molde: mol ? { quando: new Date(mol.t).toLocaleString('pt-BR'), args: mol.args } : null, ultimo: recadoUlt };
+    },
+    recadoTexto: (texto, seg = EXEMPLO_SEG) => recadoEscreve(String(texto || '').slice(0, 50), Number(seg) || EXEMPLO_SEG),
+    recadoLimpar: () => recadoEscreve('', EXEMPLO_SEG),
     // Liga/desliga a sonda do servidor (fica guardado neste navegador; ligada, entra sozinha a cada abertura do WhatsApp)
     sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.set(SRV, '0'); ls.del('az-sonda-antes'); srvTira(); } return srvEstado(); },
     ready: () => isReady(),
