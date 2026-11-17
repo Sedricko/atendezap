@@ -1454,7 +1454,9 @@ async def main():
         hb1 = await page.evaluate(HB)
         await ir(page, 'Respostas rápidas'); await page.wait_for_timeout(400)
         await page.evaluate("document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip^=\"Apagadas desta conversa\"]').click()"); await page.wait_for_timeout(1000)
-        abriu = {'titulo': await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('.eh b')?.innerText"), 'so_desta': await marca('Só desta conversa').is_checked(), 'texto': 'Texto apagado do botão' in await page.evaluate(PBTXT)}
+        solo = marca('Só desta conversa'); tem_solo = await solo.count()
+        abriu = {'titulo': await page.evaluate("document.querySelector('#az-panel').shadowRoot.querySelector('.eh b')?.innerText"), 'so_desta': bool(tem_solo) and await solo.first.is_checked(), 'texto': 'Texto apagado do botão' in await page.evaluate(PBTXT)}
+        res['apagadas_botao_dbg'] = {'hb0': hb0, 'hb1': hb1, 'tem_solo': tem_solo, 'toasts': await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.toast')].map((t) => t.innerText).join(' | ')"), 'painel': (await page.evaluate(PBTXT))[:160]}
         await marca('Mostrar o botão').uncheck(); await page.wait_for_timeout(700); hb2 = await page.evaluate(HB)
         await marca('Mostrar o botão').check(); await page.wait_for_timeout(700); hb3 = await page.evaluate(HB)
         await page.evaluate("""() => new Promise((ok) => { const q = indexedDB.open('atendezap-recuperar', 1); q.onsuccess = () => { const t = q.result.transaction('rec', 'readwrite'); t.objectStore('rec').delete('false_SEED1'); t.oncomplete = ok; }; })""")
