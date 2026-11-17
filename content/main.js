@@ -2836,31 +2836,34 @@
   function inlineRedesenha() { document.querySelectorAll('.az-inl').forEach((e) => e.remove()); inlineVarre(); }
   function inlineVarre() {
     try {
-      const c = recCfg(), ativo = ligado('apagadasBotao') && ligado('recuperar') && c.ligado && c.inline, act = S.active?.id, lista = ativo ? apagadasDaConversa(act).filter((r) => r.restaurada) : [];   // só aparecem as que a pessoa restaurou pelo botão ↩
+      const c = recCfg(), ativo = ligado('apagadasBotao') && ligado('recuperar') && c.ligado && c.inline, act = S.active?.id, lista = ativo ? apagadasDaConversa(act).filter((r) => r.restaurada) : [];   // só as que a pessoa restaurou pelo botão ↩
       if (!lista.length) { if (document.querySelector('.az-inl')) document.querySelectorAll('.az-inl').forEach((e) => e.remove()); return; }
-      const cods = lista.map((r) => [codDe(r.id), r]), linhas = [...document.querySelectorAll('#main [data-id]')], usadas = new Set();
+      const cods = lista.map((r) => [codDe(r.id), r]), linhas = [...document.querySelectorAll('#main [data-id]')], usadas = new Set(), vivos = new Set();
       inl.linhas = linhas.length; inl.casadas = 0; inl.porHora = 0;
+      // O bloco entra como IRMÃO logo depois da linha da mensagem (dentro da linha o WhatsApp redesenha e apaga o que não é dele).
       const poe = (row, r) => {
-        usadas.add(r); inl.casadas++; row.setAttribute('data-az-apg', '1');
-        if (row.querySelector(':scope > .az-inl')) return;
-        const [host, root] = mkHost(''); host.className = 'az-inl'; host.style.cssText = 'display:block;box-sizing:border-box;width:100%;max-width:460px;padding:4px 12px;flex-basis:100%';
-        root.append(h('div', { class: 'card', style: 'display:block' }, h('small', { class: 'hint' }, '↩ Recuperada pelo AtendeZap · apagada ' + recFmt(r.apagadaEm)), ...recConteudo(r, inlineRedesenha)));
-        row.append(host); inl.inseridas++;
+        const alvo = row.closest('[role="row"]') || row; alvo.__azRec = r.id; usadas.add(r); inl.casadas++;
+        let host = alvo.nextElementSibling; if (!host?.classList?.contains('az-inl') || host.__azRec !== r.id) {
+          host?.classList?.contains('az-inl') && host.remove();
+          [host] = mkHost(''); const raiz = host.shadowRoot; host.className = 'az-inl'; host.__azRec = r.id; host.style.cssText = 'display:block;box-sizing:border-box;width:100%;max-width:460px;padding:4px 12px;flex-basis:100%';
+          raiz.append(h('div', { class: 'card', style: 'display:block' }, h('small', { class: 'hint' }, '↩ Recuperada pelo AtendeZap · apagada ' + recFmt(r.apagadaEm)), ...recConteudo(r, inlineRedesenha)));
+          alvo.after(host); inl.inseridas++;
+        }
+        vivos.add(host);
       };
       for (const row of linhas) {   // 1º: pelo código da mensagem (data-id contém o código)
-        const id = row.getAttribute('data-id') || '', par = cods.find(([k]) => k && id.includes(k)); if (!par) continue;
-        if (row.parentElement?.closest('[data-az-apg]')) continue;   // mensagens aninhadas: só a de fora recebe o bloco
-        poe(row, par[1]);
+        const id = row.getAttribute('data-id') || '', par = cods.find(([k]) => k && id.includes(k)); if (par && !usadas.has(par[1])) poe(row, par[1]);
       }
-      // 2º (o WhatsApp muda esse atributo de tempos em tempos): a bolha "Mensagem apagada" cuja hora é a da mensagem guardada
-      const sobra = lista.filter((r) => !usadas.has(r) && r.enviadaEm);
-      if (sobra.length) for (const row of document.querySelectorAll('#main [role="row"]')) {
-        if (row.matches('[data-az-apg]') || row.querySelector('[data-az-apg]') || row.closest('[data-az-apg]')) continue;
+      // 2º (o código nem sempre bate): as bolhas "Mensagem apagada" ainda sem bloco, casadas pela HORA (HH:MM) com as guardadas, na ordem em que foram enviadas
+      const minDe = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes(), sobra = lista.filter((r) => !usadas.has(r) && r.enviadaEm).sort((a, b) => a.enviadaEm - b.enviadaEm), porMin = new Map();
+      for (const row of document.querySelectorAll('#main [role="row"]')) {
+        if (row.__azRec) { const r = lista.find((x) => x.id === row.__azRec); if (r && !usadas.has(r)) { poe(row, r); inl.porHora++; } continue; }   // já casada antes: se o WhatsApp apagou o bloco, volta
         const tx = row.textContent || ''; if (tx.length > 90 || !RX_APAGADA.test(tx)) continue;
         const m = tx.match(/(\d{1,2}):(\d{2})\s*$/); if (!m) continue;
-        const r = sobra.find((x) => !usadas.has(x) && new Date(x.enviadaEm).getHours() * 60 + new Date(x.enviadaEm).getMinutes() === (+m[1]) * 60 + (+m[2]));
-        if (r) { poe(row, r); inl.porHora++; }
+        const k = (+m[1]) * 60 + (+m[2]), cand = (porMin.get(k) || sobra.filter((x) => minDe(x.enviadaEm) === k)), r = cand.shift(); porMin.set(k, cand);
+        if (r && !usadas.has(r)) { poe(row, r); inl.porHora++; }
       }
+      document.querySelectorAll('.az-inl').forEach((e) => { if (!vivos.has(e)) e.remove(); });
     } catch (e) { logErr('recuperar', 'na conversa: ' + String(e?.message || e).slice(0, 120)); }
   }
 

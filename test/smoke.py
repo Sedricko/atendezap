@@ -1502,7 +1502,7 @@ async def main():
         await page.evaluate("document.querySelector('#az-head').shadowRoot.querySelector('.hb[data-tip*=\"pagadas desta conversa\"]').click()"); await page.wait_for_timeout(700)   # restaura as apagadas desta conversa
         await page.evaluate("() => { const row = document.createElement('div'); row.id = 'fake-row'; row.setAttribute('data-id', 'false_5511999990001@c.us_VID1'); row.textContent = 'Mensagem apagada'; document.querySelector('#main').append(row); }")
         await page.wait_for_timeout(3000)
-        INL = "(() => { const h = document.querySelector('#fake-row .az-inl'); return h ? h.shadowRoot.textContent.replace(/\\s+/g, ' ') : null; })()"
+        INL = "(() => { const h = document.querySelector('#fake-row + .az-inl'); return h ? h.shadowRoot.textContent.replace(/\\s+/g, ' ') : null; })()"
         inl = await page.evaluate(INL)
         # sem o data-id (o WhatsApp mudou o atributo): casa pela bolha "Mensagem apagada" com a hora da mensagem
         await page.evaluate("() => { document.getElementById('fake-row').removeAttribute('data-id'); document.getElementById('fake-row').remove(); const d = new Date(window.__origs.false_VID1.t * 1000), r = document.createElement('div'); r.id = 'fake-row'; r.setAttribute('role', 'row'); r.textContent = 'Mensagem apagada' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); document.querySelector('#main').append(r); }")
