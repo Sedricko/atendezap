@@ -81,9 +81,6 @@
     return r === OK || String(r).toUpperCase() === 'OK';
   };
   const esperaVolta = () => (typeof window.__azEsperaVolta === 'number' ? window.__azEsperaVolta : 3000); // gancho de teste; padrão 3 s
-  // v1.61.7: pedidos que o WhatsApp responde com error=500 na aprovação (pacote de 18/11: as mesmas 4 pessoas, 3 vezes seguidas): não insiste por 6 h
-  const TRAVADOS = 'az-aprov-travados', TRAVA_MS = 6 * 3600000, chaveWid = (w) => String(w?._serialized || w?.id?._serialized || w);
-  const travados = () => { try { const o = JSON.parse(ls.get(TRAVADOS) || '{}'), agora = Date.now(); for (const k of Object.keys(o)) if (agora - o[k] > TRAVA_MS) delete o[k]; return o; } catch { return {}; } };
   const PAUSA_ADD = 'az-pausa-adicionar', NIVEL_ADD = 'az-pausa-nivel', PAUSAS_MIN = [30, 120, 360, 1440];   // 1ª vez 30 min; se o WhatsApp insistir, 2 h, 6 h e 24 h   // v1.54.8: até quando não adicionar ninguém em grupo (o WhatsApp respondeu rate-overlimit)
   const naoPersistiu = new Set(); // caminhos que "apagaram" mas o status voltou sozinho: ficam por último
   // Outras funções de revogar/apagar que os módulos de status do WhatsApp exportam (descobertas em tempo de execução)
@@ -931,7 +928,6 @@
         try { reqs = (await WPP.group.getMembershipRequests(g)) || []; } catch (e) { item.erro = 'ler pedidos: ' + (e?.message || String(e)); out.push(item); continue; }
         item.pedidos = reqs.length;
         const ok = [], dups = [];
-        const trav = travados();
         const os = irmaos(g), od = ondeDup(g);
         const meu = (os.length || od.length) ? await membros(g) : null;
         for (const r of reqs) {
@@ -939,7 +935,7 @@
           const f = await formas(wid);
           let dup = null;
           for (const o of od) { const m = await membros(o); if ([...f.set].some((u) => m.has(u))) { dup = o; break; } }
-          if (dup) { item.duplicados.push({ quem: f.rotulo, ja: nomeDe[dup] || dup }); dups.push(wid); } else if (trav[chaveWid(wid)]) item.travados = (item.travados || 0) + 1; else ok.push({ wid, f });
+          if (dup) { item.duplicados.push({ quem: f.rotulo, ja: nomeDe[dup] || dup }); dups.push(wid); } else ok.push({ wid, f });
         }
         // v1.19: aprova só até caber (o WhatsApp recusa o que passa do limite) e distribui o excedente
         const membrosAntes = await ocup(g);
@@ -960,10 +956,6 @@
         }
         if (executar && entram.length) {
           const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid)); item.aprovados = r.ok; item.falhas += r.falhas;
-          if (r.falhas) { try {   // quem continua na fila depois de aprovar o WhatsApp recusou: não insiste por 6 h
-            const ainda = new Set(((await WPP.group.getMembershipRequests(g)) || []).map((q) => chaveWid(q?.id ?? q))), o = travados(); let n = 0;
-            for (const x of entram) if (ainda.has(chaveWid(x.wid))) { o[chaveWid(x.wid)] = Date.now(); n++; }
-            ls.set(TRAVADOS, JSON.stringify(o)); item.travados = (item.travados || 0) + n; } catch { /* só memória */ } }
           // v1.62.4: evidência do limite — o que o servidor devolveu para este grupo (tamanho antes, limite informado, quantos entraram, códigos)
           evLimite({ membrosAntes, informado: lim, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods });
           if (r.falhas && Object.keys(r.cods).some((k) => /\b419\b|resource-limit/i.test(k))) ls.set('az-limite-observado', String(membrosAntes + r.ok));
