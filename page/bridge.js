@@ -448,7 +448,8 @@
   // O essencial desta sessão fica guardado para a PRÓXIMA abertura (recarregou, travou, caiu): erros, contagens, conexões e marcos. Sem o registro longo.
   const srvGuarda = () => { if (ls.get(SRV) === '0' || !cedo) return; try {
     ls.set('az-sonda-antes', JSON.stringify({ de: new Date(cedo.desde).toLocaleString('pt-BR'), ate: new Date().toLocaleString('pt-BR'), marcos: cedo.marcos.slice(-120), conexoes: cedo.socket.slice(-20), processos: cedo.workers.slice(-10),
-      errosDaPagina: cedo.erros.slice(-60), erros: srv.erros.slice(0, 80), errosConta: srvEstado().errosConta.slice(0, 80), porAcao: srvEstado().porAcao, naoReconhecidas: srvEstado().naoReconhecidas.slice(0, 40) }).slice(0, 400000)); } catch { /* sem espaço: fica sem */ } };
+      errosDaPagina: cedo.erros.slice(-60), erros: srv.erros.slice(0, 80), errosConta: srvEstado().errosConta.slice(0, 80), porAcao: srvEstado().porAcao, naoReconhecidas: srvEstado().naoReconhecidas.slice(0, 40),
+      tracoAcoes: srv.traco.filter((x) => x.acao || x.motivo).slice(0, 200).map((x) => ({ ...x, pede: String(x.pede || '').slice(0, 800), volta: String(x.volta || '').slice(0, 800) })) }).slice(0, 900000)); /* v1.62.3: o traço das ações e dos erros sobrevive à recarga (o pacote de 18/11 perdeu a aprovação) */ } catch { /* sem espaço: fica sem */ } };
   setInterval(srvGuarda, 60000); window.addEventListener('pagehide', srvGuarda);
   // Entra o mais cedo possível: tenta a cada 300 ms desde já (até 3 min) e de novo quando o WhatsApp fica pronto.
   { let n = 0; const cedoT = setInterval(() => { if (++n > 600 || announced) return clearInterval(cedoT); try { if (window.WPP?.loader?.loadModule) srvInstala(true); } catch { /* tenta de novo */ } }, 300); }
@@ -880,7 +881,7 @@
           try {
             const res = await fn(lote);
             const ruins = Array.isArray(res) ? res.filter((x) => x && (x.error || x.code >= 400)) : [];
-            for (const x of ruins) { const k = String(x.error?.message || x.error || x.code).slice(0, 40); cods[k] = (cods[k] || 0) + 1; }
+            for (const x of ruins) { const e = x.error?.message || x.error || x.code; let k; try { k = (typeof e === 'object' ? JSON.stringify(e) : String(e)).slice(0, 80); } catch { k = '?'; } cods[k] = (cods[k] || 0) + 1; }   // v1.62.3: objeto de erro virava "[object Object]"
             const f = ruins.length; ok += lote.length - f; falhas += f;
           } catch (e) { falhas += lote.length; erro = e?.message || String(e); }
           if (i + 20 < widsList.length) await espera(1200);
