@@ -80,7 +80,7 @@
     return r === OK || String(r).toUpperCase() === 'OK';
   };
   const esperaVolta = () => (typeof window.__azEsperaVolta === 'number' ? window.__azEsperaVolta : 3000); // gancho de teste; padrão 3 s
-  const PAUSA_ADD = 'az-pausa-adicionar';   // v1.54.8: até quando não adicionar ninguém em grupo (o WhatsApp respondeu rate-overlimit)
+  const PAUSA_ADD = 'az-pausa-adicionar', NIVEL_ADD = 'az-pausa-nivel', PAUSAS_MIN = [30, 120, 360, 1440];   // 1ª vez 30 min; se o WhatsApp insistir, 2 h, 6 h e 24 h   // v1.54.8: até quando não adicionar ninguém em grupo (o WhatsApp respondeu rate-overlimit)
   const naoPersistiu = new Set(); // caminhos que "apagaram" mas o status voltou sozinho: ficam por último
   // Outras funções de revogar/apagar que os módulos de status do WhatsApp exportam (descobertas em tempo de execução)
   const MODS_STATUS = ['WAWebSendStatusMsgAction', 'WAWebStatusPostingUtils', 'WAWebStatusCollection', 'WAWebResendStatusMsg', 'WAWebPostSendStatusFailure'];
@@ -847,17 +847,18 @@
       const ondeDup = (g) => (meusGrupos ? meusGrupos.filter((x) => x !== g) : irmaos(g));
       const espera = (ms) => new Promise((r) => setTimeout(r, ms));
       const lotes = async (fn, widsList) => {
-        let ok = 0, falhas = 0, erro = null;
+        let ok = 0, falhas = 0, erro = null; const cods = {};   // cods: motivo da falha → quantas (só códigos/nomes de erro, sem dados de pessoas)
         for (let i = 0; i < widsList.length; i += 20) {
           const lote = widsList.slice(i, i + 20);
           try {
             const res = await fn(lote);
-            const f = Array.isArray(res) ? res.filter((x) => x && (x.error || x.code >= 400)).length : 0;
-            ok += lote.length - f; falhas += f;
+            const ruins = Array.isArray(res) ? res.filter((x) => x && (x.error || x.code >= 400)) : [];
+            for (const x of ruins) { const k = String(x.error?.message || x.error || x.code).slice(0, 40); cods[k] = (cods[k] || 0) + 1; }
+            const f = ruins.length; ok += lote.length - f; falhas += f;
           } catch (e) { falhas += lote.length; erro = e?.message || String(e); }
           if (i + 20 < widsList.length) await espera(1200);
         }
-        return { ok, falhas, erro };
+        return { ok, falhas, erro, cods };
       };
       // v1.54.1: adicionar chamando o WhatsApp direto (sendAddParticipants), com o telefone e o código @lid que ele espera.
       const adicionarDireto = async (grupo, tel, lid) => {
@@ -921,6 +922,7 @@
         }
         if (executar && entram.length) {
           const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid)); item.aprovados = r.ok; item.falhas += r.falhas;
+          if (!r.erro && r.falhas) item.erro = `aprovar: o WhatsApp recusou ${r.falhas} (motivo: ${Object.entries(r.cods).map(([k, v]) => k + ' ×' + v).join(', ') || 'sem motivo'})`;
           // v1.53.9: sonda — a etapa e o formato do pedido (sem números), para achar a causa do "Data passed to getter…"
           if (r.erro) { const p0 = reqs[0], w0 = entram[0]?.wid; item.erro = 'aprovar: ' + r.erro + ' · pedido: ' + (p0 && typeof p0 === 'object' ? Object.keys(p0).slice(0, 8).join(',') : typeof p0) + ' · id: ' + (w0 && typeof w0 === 'object' ? 'objeto ' + (w0.server || '?') : typeof w0); }
         }
@@ -947,13 +949,13 @@
               if (ultErro) ultErro.pilhas = pilhas;
               if (ultErro && !res) throw ultErro;
               const r = Object.values(res || {})[0] || {}, cod = Number(r.code);
-              if (cod === 200) { item.adicionados++; limpar.push(x.wid); }
+              if (cod === 200) { item.adicionados++; limpar.push(x.wid); ls.set(NIVEL_ADD, '0'); }
               else if (cod === 409) { item.jaEra++; limpar.push(x.wid); }
               else if (cod === 403) { item.privacidade++; item.convites.push({ id: String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code: r.invite_code || null, exp: r.invite_code_exp || null }); }
               else if (cod === 421) item.aguardando++;
               else item.falhas++;
             } catch (e) {
-              if (/rate-overlimit/i.test(e?.message)) { ls.set(PAUSA_ADD, String(Date.now() + 30 * 60000)); item.semVaga.push(x.f.rotulo); item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.erro = 'O WhatsApp pediu para ir mais devagar ao adicionar (rate-overlimit): paro de adicionar por 30 min. Os pedidos ficam pendentes.'; continue; }
+              if (/rate-overlimit/i.test(e?.message)) { { const n = Math.min(PAUSAS_MIN.length, (+ls.get(NIVEL_ADD) || 0) + 1); ls.set(NIVEL_ADD, String(n)); ls.set(PAUSA_ADD, String(Date.now() + PAUSAS_MIN[n - 1] * 60000)); } item.semVaga.push(x.f.rotulo); item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.erro = 'O WhatsApp pediu para ir mais devagar ao adicionar (rate-overlimit): paro de adicionar por um tempo (cada vez que ele insiste, mais). Os pedidos ficam pendentes.'; continue; }
               // v1.54.1: não conseguiu adicionar: em vez de perder a pessoa, vira convite pronto do outro grupo (botão "Enviar convites").
               const code = await codigoConvite(x.destino);
               if (code) { item.porConvite = (item.porConvite || 0) + 1; item.convites.push({ id: x.f.tel ? x.f.tel + '@c.us' : String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code, exp: null }); }
