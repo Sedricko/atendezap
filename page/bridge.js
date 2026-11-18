@@ -376,7 +376,7 @@
       else if (dir === '←') item.porque = 'iniciativa do servidor (chegou sem pedido)';
     } catch { /* só anotação */ }
     // v1.62.4 (pacote de 18/11: mapa.json com 6 MB, 2096 das 3000 linhas eram chegadas do servidor sem pedido — recibos): de cada formato dessas, só as 25 primeiras entram no traço
-    if (dir === '←' && !item.respondeA) { const f = (curto || sig).slice(0, 120); srv.vistos[f] = (srv.vistos[f] || 0) + 1; if (srv.vistos[f] > 25 && !RX_ERRO.test(sig)) { item.fora = true; return item; } }
+    if (!item.respondeA && (dir === '←' || (dir === '→' && /^o próprio WhatsApp/.test(item.porque || '')))) { const f = dir + (curto || sig).slice(0, 120); /* v1.62.6: também os recibos/acks que o PRÓPRIO WhatsApp envia (1186 das 3000 linhas no pacote de 18/11 18:39) */ srv.vistos[f] = (srv.vistos[f] || 0) + 1; if (srv.vistos[f] > 25 && !RX_ERRO.test(sig)) { item.fora = true; return item; } }
     srv.traco.unshift(item); if (srv.traco.length > 3000) srv.traco.length = 3000;
     const acao = acaoAgora(); if (acao) item.acao = acao;
     // v1.58.3: de ONDE saiu o pedido. A pilha de chamadas diz se quem pediu foi um arquivo da extensão (a ponte, ou a biblioteca wa-js que vem nela)
