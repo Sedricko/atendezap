@@ -499,6 +499,8 @@
   const preEnfileira = (msg, status) => {
     const cfg = window.__azRecuperar; if (!cfg?.antecipar || !msg?.id) return;
     const tipo = String(msg.type || ''), idStr = msg.id._serialized || '';
+    const qual = status ? 'status' : tipo === 'ptt' ? 'audio' : tipo;   // v1.62.1: só os tipos escolhidos na caixinha
+    if (!cfg.tipos.includes(qual)) return;
     if (!PRE_TIPOS.test(tipo) || !idStr || msg.id.fromMe || msg.isViewOnce === true || msg.viewOnce === true || preVistos.has(idStr)) return;
     const chatId = sid(msg.id.remote) || '', grupo = /@g\.us$/.test(chatId);
     if ((grupo && !cfg.grupos) || (Number(msg.size) || 0) > cfg.maxBytes) return;
@@ -1135,6 +1137,10 @@
     inventario: () => ({
       versao: window.Debug?.VERSION || null, modulos: moduleIds(),
       flags: Object.fromEntries(recursosInternos().filter((r) => r.nome && !r.erro).map((r) => [r.nome, r.valor])),
+      funcoes: (() => { const o = {}; try { const mm = WPP.loader.__debug?.().modulesMap || {};   // só módulos que o WhatsApp JÁ carregou (carregar outros mudaria a ordem de abertura dele)
+        for (const id of Object.keys(mm)) { if (!mm[id]?.factoryFinished) continue; let m = null; try { m = loadMod(id); } catch { m = null; } if (!m || typeof m !== 'object') continue;
+          const nomes = []; for (const k of Object.keys(m)) { try { if (typeof m[k] === 'function') nomes.push(k); } catch { /* getter que falha */ } if (nomes.length >= 120) break; }
+          if (nomes.length) o[id] = nomes.sort().join(','); } } catch { /* sem registro */ } return o; })(),
     }),
     // v1.17 — "o que cada chave controla". No WhatsApp 2.3000.1050721289 o loader é o da Meta (loaderType "meta"), NÃO o webpack:
     // moduleRequire.m[id] quase nunca é a função do módulo. Dois caminhos: A) tenta o registro mesmo assim e conta os formatos;
@@ -1240,7 +1246,7 @@
     // Só avisamos o painel de mensagens novas quando o Atendente está ligado (sem isso, nenhum evento é repassado).
     atendAtivo: (on) => { window.__azAtend = !!on; return true; },
     // v1.38 — liga/desliga o "Recuperar apagadas" (cfg = { grupos, midia, maxMB } ou null). Desligado, o ouvinte de apagadas não faz nada.
-    recuperarAtivo: (cfg) => { window.__azRecuperar = cfg ? { grupos: cfg.grupos !== false, midia: cfg.midia === true, antecipar: cfg.antecipar === true, maxBytes: Math.min(16e6, Math.max(1e6, (Number(cfg.maxMB) || 3) * 1e6)) } : null; if (!cfg || !cfg.antecipar) preFila.length = 0; return true; },
+    recuperarAtivo: (cfg) => { window.__azRecuperar = cfg ? { grupos: cfg.grupos !== false, midia: cfg.midia === true, antecipar: cfg.antecipar === true, tipos: Array.isArray(cfg.tipos) ? cfg.tipos : ['image', 'audio', 'document', 'sticker'], maxBytes: Math.min(16e6, Math.max(1e6, (Number(cfg.maxMB) || 3) * 1e6)) } : null; if (!cfg || !cfg.antecipar) preFila.length = 0; return true; },
     // Últimas mensagens da conversa em texto (mídias viram [áudio], [imagem]…). Fica só na memória do painel.
     historicoChat: async (chatId, n = 16) => {
       const msgs = await WPP.chat.getMessages(chatId, { count: Math.min(40, n + 4) });

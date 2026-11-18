@@ -215,8 +215,15 @@
     return {
       modNovos: [...B].filter((m) => !A.has(m)), modSumiram: [...A].filter((m) => !B.has(m)),
       flagsNovas: d.novas.map((nome) => ({ nome, valor: atual.flags[nome] })), flagsSumiram: d.removidas,
-      flagsVirou: virou, flagsOutras: d.mudaram.length - virou.length,
+      flagsVirou: virou, flagsOutras: d.mudaram.length - virou.length, ...diffFuncoes(ant.funcoes, atual.funcoes),
     };
+  };
+  // v1.62.1 (Johon: "chaves novas, chaves desativadas, funções também"): funções (exports) de cada módulo. Só compara módulos carregados nas DUAS leituras (descarregado não é remoção).
+  const diffFuncoes = (a, b) => {
+    const novas = [], sumiram = [];
+    if (a && b) for (const id of Object.keys(b)) { if (!(id in a)) continue; const A = new Set(String(a[id]).split(',').filter(Boolean)), B = new Set(String(b[id]).split(',').filter(Boolean));
+      for (const f of B) if (!A.has(f)) novas.push(`${id}.${f}`); for (const f of A) if (!B.has(f)) sumiram.push(`${id}.${f}`); }
+    return { funcNovas: novas, funcSumiram: sumiram };
   };
   // ---- relevância dos módulos novos (v1.33): o que mexe com o que você usa. Só pelos NOMES dos módulos: é um palpite, não garante que esteja ligado para você. ----
   AZU.REL = { grupos: 'Grupos', business: 'Business', org: 'Organizações' };
@@ -236,13 +243,14 @@
   AZU.relEntrada = (e) => e?.relNovos || AZU.contarRel(e?.modNovos || []); // entradas antigas não têm a contagem guardada: usa os nomes que sobraram
   // Lista [[chave, nome, n]] só com o que tem módulo, SEMPRE na mesma ordem (Grupos, Business, Organizações): o armazenamento do Chrome reordena as chaves do objeto.
   AZU.relLista = (rel) => Object.keys(AZU.REL).filter((k) => rel && rel[k]).map((k) => [k, AZU.REL[k], rel[k]]);
-  AZU.invVazio = (d) => !d || !(d.modNovos.length || d.modSumiram.length || d.flagsNovas.length || d.flagsSumiram.length || d.flagsVirou.length);
+  AZU.invVazio = (d) => !d || !(d.modNovos.length || d.modSumiram.length || d.flagsNovas.length || d.flagsSumiram.length || d.flagsVirou.length || (d.funcNovas || []).length || (d.funcSumiram || []).length);
   // entrada compacta para o histórico (limites para não crescer sem fim)
   AZU.invEntrada = (d, meta) => ({
     ...meta, nMod: d.modNovos.length, nSum: d.modSumiram.length, nFlags: d.flagsNovas.length, nFlagsSum: d.flagsSumiram.length, nVirou: d.flagsVirou.length, nOutras: d.flagsOutras,
     relNovos: AZU.contarRel(d.modNovos), modNovos: AZU.priorizarRel(d.modNovos).slice(0, 60), modSumiram: d.modSumiram.slice(0, 30), // a contagem é da lista COMPLETA; dos 60 nomes guardados, os relevantes vêm primeiro
-    flagsNovas: d.flagsNovas.slice(0, 80).map((f) => ({ nome: f.nome, valor: String(f.valor).slice(0, 60) })), flagsSumiram: d.flagsSumiram.slice(0, 30),
-    flagsVirou: d.flagsVirou.slice(0, 80),
+    flagsNovas: d.flagsNovas.slice(0, 300).map((f) => ({ nome: f.nome, valor: String(f.valor).slice(0, 60) })), flagsSumiram: d.flagsSumiram.slice(0, 300),
+    flagsVirou: d.flagsVirou.slice(0, 300), ativadas: d.flagsVirou.filter((f) => f.para === true || f.para === 'true').map((f) => f.nome).slice(0, 300), desativadas: d.flagsVirou.filter((f) => f.para === false || f.para === 'false').map((f) => f.nome).slice(0, 300),
+    nFunc: (d.funcNovas || []).length, nFuncSum: (d.funcSumiram || []).length, funcNovas: (d.funcNovas || []).slice(0, 300), funcSumiram: (d.funcSumiram || []).slice(0, 300),
   });
   AZU.invTexto = (e) => {
     if (!e) return '';
@@ -254,6 +262,8 @@
     if (e.nFlags) partes.push(`+${e.nFlags} chaves (${e.flagsNovas.slice(0, 3).map((f) => f.nome).join(', ')}${e.nFlags > 3 ? '…' : ''})`);
     if (e.nVirou) partes.push(`${e.nVirou} viraram liga/desliga (${e.flagsVirou.slice(0, 3).map((f) => `${f.nome} ${f.de}→${f.para}`).join(', ')}${e.nVirou > 3 ? '…' : ''})`);
     if (e.nFlagsSum) partes.push(`−${e.nFlagsSum} chaves`);
+    if (e.ativadas?.length) partes.push(`${e.ativadas.length} chave(s) ATIVADA(S)`); if (e.desativadas?.length) partes.push(`${e.desativadas.length} chave(s) DESATIVADA(S)`);
+    if (e.nFunc) partes.push(`+${e.nFunc} funções (${e.funcNovas.slice(0, 2).join(', ')}${e.nFunc > 2 ? '…' : ''})`); if (e.nFuncSum) partes.push(`−${e.nFuncSum} funções (${e.funcSumiram.slice(0, 2).join(', ')}${e.nFuncSum > 2 ? '…' : ''})`);
     return `${dd(e.tAnt)}→${dd(e.t)}${e.de && e.ate && e.de !== e.ate ? ` (WhatsApp ${e.de}→${e.ate})` : ''}: ${partes.join(' · ') || 'sem mudanças'}`;
   };
 

@@ -2556,7 +2556,7 @@
   function recuperarSincronizar() {
     ligacaoSincronizar(); // diz à ponte se deve (e como) guardar; só quando a parte está liberada/ligada E a pessoa ligou lá dentro
     if (!S.ready) return;
-    const c = recCfg(), arg = ligado('recuperar') && c.ligado ? { grupos: c.grupos, midia: c.midia, maxMB: c.maxMB, antecipar: c.antecipar && c.aceitouAntecipar } : null, sig = JSON.stringify(arg);
+    const c = recCfg(), arg = ligado('recuperar') && c.ligado ? { grupos: c.grupos, midia: c.midia, maxMB: c.maxMB, antecipar: c.antecipar && c.aceitouAntecipar, tipos: c.tipos } : null, sig = JSON.stringify(arg);
     if (sig === recSync.ult) return; recSync.ult = sig;
     call('recuperarAtivo', arg).catch(() => { recSync.ult = ''; });
   }
@@ -2814,6 +2814,7 @@
           c.midia ? h('label', { class: 'lb' }, 'Tamanho máximo de cada arquivo', sel(c.maxMB, [[3, '3 MB'], [8, '8 MB'], [16, '16 MB']], 'maxMB')) : null,
           h('p', { class: 'hint' }, 'O arquivo só é guardado se o WhatsApp ainda o tiver no instante em que a mensagem é apagada; senão fica só a miniatura e o texto. Visualização única nunca é guardada.'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.antecipar && c.aceitouAntecipar, onchange: (e) => recuperarLigarAntecipar(e.target.checked) }), 'Guardar também a mídia assim que chega (antes de qualquer exclusão) — ocupa espaço'),
+          c.antecipar && c.aceitouAntecipar ? h('div', { class: 'rowf' }, ...AZREC.TIPOS_ANTES.map((t) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.tipos.includes(t), onchange: (e) => recuperarCfgSalvar({ tipos: e.target.checked ? [...c.tipos, t] : c.tipos.filter((x) => x !== t) }) }), { image: 'Fotos', video: 'Vídeos', audio: 'Áudios', document: 'Documentos', sticker: 'Figurinhas', status: 'Status' }[t]))) : null,
           h('label', { class: 'lb' }, 'Espaço máximo dos arquivos guardados', sel(c.tetoMB, [[100, '100 MB'], [300, '300 MB'], [600, '600 MB'], [1000, '1 GB'], [2000, '2 GB'], [5000, '5 GB'], [10000, '10 GB']], 'tetoMB')),
         ] : null),
       c.ligado ? h('div', { class: 'sec' }, h('b', null, 'Espaço usado'),
@@ -5111,7 +5112,7 @@
     const agora = new Date().toISOString(), d = await chrome.storage.local.get([INV, INV_HIST]), ant = d[INV];
     // v1.17: "módulos" guarda a UNIÃO de tudo que já vi. O registro cresce/encolhe sozinho conforme você abre telas (+821, −942 na mesma
     // versão do WhatsApp), então módulo só é novidade quando a VERSÃO muda e o nome nunca tinha aparecido; chaves contam sempre.
-    const snap = { versao, t: agora, modulos: [...new Set([...(ant?.modulos || []), ...inv.modulos])], flags: inv.flags };
+    const snap = { versao, t: agora, modulos: [...new Set([...(ant?.modulos || []), ...inv.modulos])], flags: inv.flags, funcoes: { ...(ant?.funcoes || {}), ...(inv.funcoes || {}) } };   // v1.62.1: funções de cada módulo (os não carregados agora ficam como estavam)
     if (!ant) { await chrome.storage.local.set({ [INV]: snap }); return; }
     const dif = U.diffInventario(ant, inv);
     dif.modSumiram = [];                                  // o que some do registro só foi descarregado

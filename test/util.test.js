@@ -224,6 +224,11 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.deepEqual(d.flagsVirou, [{ nome: 'f1', de: false, para: true }]);   // só liga/desliga conta como "virou"
   assert.equal(d.flagsOutras, 1);                                            // f3: 5→6 (número) fica só na contagem
   assert.ok(!AZU.invVazio(d)); assert.ok(AZU.invVazio(AZU.diffInventario(ant, ant)));
+  // v1.62.1: funções por módulo (só módulos nas DUAS leituras) e chaves ativadas/desativadas
+  const fa = { modulos: [], flags: { x: false, y: true }, funcoes: { M: 'a,b', Z: 'q' } }, fb = { modulos: [], flags: { x: true, y: false }, funcoes: { M: 'a,c', N: 'k' } };
+  const df = AZU.diffInventario(fa, fb), en = AZU.invEntrada(df, {});
+  assert.deepEqual(df.funcNovas, ['M.c']); assert.deepEqual(df.funcSumiram, ['M.b']);   // N é módulo novo e Z não está carregado agora: não contam
+  assert.deepEqual(en.ativadas, ['x']); assert.deepEqual(en.desativadas, ['y']); assert.ok(!AZU.invVazio(df));
   const e = AZU.invEntrada(d, { t: '2026-10-17T10:00:00', tAnt: '2026-10-16T10:00:00', de: '1', ate: '2' });
   assert.equal(e.nMod, 2); assert.equal(e.nVirou, 1);
   const tx = AZU.invTexto(e);
@@ -980,8 +985,9 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   { const st = R.montarRegistro({ id: 'false_st', chatId: 'status@broadcast', chatNome: '', existe: true, tipo: 'chat', texto: 'bom dia' }, { fromMe: false }, { ligado: true, grupos: true }, T0); assert.equal(st.status, true); assert.equal(R.montarRegistro({ id: 'x', chatId: '5511@c.us', existe: true, tipo: 'chat', texto: 'oi' }, { fromMe: false }, { ligado: true, grupos: true }, T0).status, false); }
   // configuração: valores travados em faixa
   assert.deepEqual(R.normalizarCfg(null), R.cfgPadrao()); assert.equal(R.cfgPadrao().ligado, false);                                                          // NASCE DESLIGADA
-  assert.deepEqual(R.normalizarCfg({ ligado: 'sim', dias: 99, grupos: 0, midia: 1, maxMB: 50, horasMidia: 5, tetoMB: 1, antecipar: 'sim', inline: 0 }), { ligado: false, aceitou: false, dias: 30, grupos: true, midia: false, maxMB: 16, avisar: false, horasMidia: 8, tetoMB: 50, antecipar: false, aceitouAntecipar: false, inline: true });   // só `true` de verdade liga; o resto é seguro
-  assert.deepEqual(R.normalizarCfg({ ligado: true, aceitou: true, dias: 0, grupos: false, midia: true, maxMB: 2 }), { ligado: true, aceitou: true, dias: 1, grupos: false, midia: true, maxMB: 2, avisar: false, horasMidia: 8, tetoMB: 300, antecipar: false, aceitouAntecipar: false, inline: true });   // v1.55.2: aviso na tela só com avisar === true
+  assert.deepEqual(R.normalizarCfg({ ligado: 'sim', dias: 99, grupos: 0, midia: 1, maxMB: 50, horasMidia: 5, tetoMB: 1, antecipar: 'sim', inline: 0 }), { ligado: false, aceitou: false, dias: 30, grupos: true, midia: false, maxMB: 16, avisar: false, horasMidia: 8, tetoMB: 50, antecipar: false, aceitouAntecipar: false, tipos: ['image', 'audio', 'document', 'sticker'], inline: true });   // só `true` de verdade liga; o resto é seguro
+  assert.deepEqual(R.normalizarCfg({ tipos: ['video', 'xyz', 'status'] }).tipos, ['video', 'status']);   // v1.62.1
+  assert.deepEqual(R.normalizarCfg({ ligado: true, aceitou: true, dias: 0, grupos: false, midia: true, maxMB: 2 }), { ligado: true, aceitou: true, dias: 1, grupos: false, midia: true, maxMB: 2, avisar: false, horasMidia: 8, tetoMB: 300, antecipar: false, aceitouAntecipar: false, tipos: ['image', 'audio', 'document', 'sticker'], inline: true });   // v1.55.2: aviso na tela só com avisar === true
   // relatório: só números
   assert.deepEqual(R.resumo([{ midia: { mime: 'a/b' }, grupo: true }, { indisponivel: true }, {}]), { n: 3, comMidia: 1, grupos: 1, status: 0, semConteudo: 1, arquivoRemovido: 0 }); assert.deepEqual(R.resumo(null), { n: 0, comMidia: 0, grupos: 0, status: 0, semConteudo: 0, arquivoRemovido: 0 });
   assert.ok(!JSON.stringify(R.resumo([{ texto: 'segredo', chatNome: 'Ana', midia: { b64: 'AAAA' } }])).includes('segredo'));
