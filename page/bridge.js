@@ -80,6 +80,9 @@
     return r === OK || String(r).toUpperCase() === 'OK';
   };
   const esperaVolta = () => (typeof window.__azEsperaVolta === 'number' ? window.__azEsperaVolta : 3000); // gancho de teste; padrão 3 s
+  // v1.61.7: pedidos que o WhatsApp responde com error=500 na aprovação (pacote de 18/11: as mesmas 4 pessoas, 3 vezes seguidas): não insiste por 6 h
+  const TRAVADOS = 'az-aprov-travados', TRAVA_MS = 6 * 3600000, chaveWid = (w) => String(w?._serialized || w?.id?._serialized || w);
+  const travados = () => { try { const o = JSON.parse(ls.get(TRAVADOS) || '{}'), agora = Date.now(); for (const k of Object.keys(o)) if (agora - o[k] > TRAVA_MS) delete o[k]; return o; } catch { return {}; } };
   const PAUSA_ADD = 'az-pausa-adicionar', NIVEL_ADD = 'az-pausa-nivel', PAUSAS_MIN = [30, 120, 360, 1440];   // 1ª vez 30 min; se o WhatsApp insistir, 2 h, 6 h e 24 h   // v1.54.8: até quando não adicionar ninguém em grupo (o WhatsApp respondeu rate-overlimit)
   const naoPersistiu = new Set(); // caminhos que "apagaram" mas o status voltou sozinho: ficam por último
   // Outras funções de revogar/apagar que os módulos de status do WhatsApp exportam (descobertas em tempo de execução)
@@ -259,7 +262,7 @@
   // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
   // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
   const SRV = 'az-sonda-servidor';
-  const srv = { ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, estranhas: {}, porOrigem: {} };   // ultimos = pedidos (→); chegadas = o que veio (←)
+  const srv = { traco: [], seq: 0, porId: new Map(), ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, estranhas: {}, porOrigem: {} };   // ultimos = pedidos (→); chegadas = o que veio (←)
   const MODS_COM = ['WAComms', 'WADeprecatedSendIq', 'WAWebDeprecatedSendIqMainThread', 'WAWebCommsHandleLoggedInStanza', 'WAWebCommsHandleStanzaUtils', 'WAWebCommsHandleMessagingStanza', 'WAWebCommsProcessAck', 'WAParseIqResponse'];
   const ATR_VALOR = new Set(['xmlns', 'type', 'category', 'code', 'class', 'text', 'edit', 'mediatype', 'reason', 'error', 'action', 'context']);
   const limpo = (v) => String(v).replace(/\d{6,}/g, '#').slice(0, 30);
@@ -328,9 +331,20 @@
   const RX_ERRO = /type=error|\berror\[|[\[ ,]error=|stream:error|\bfailure\b|code=[45]\d\d|^erro:|overlimit|forbidden|not-authorized|not-acceptable|not-allowed|item-not-found|locked|blocklist|\bban|capp|restrict|timelock|bad-request|service-unavailable|resource-limit|conflict|gone\b/i;
   const contaAcao = (acao, campo, n = 1) => { const k = acao || '(WhatsApp, sem ação da extensão)'; const x = (srv.porAcao[k] ||= { pedidos: 0, erros: 0, ms: 0, codigos: {} }); x[campo] += n; return x; };
   // O que o servidor disse de errado: guarda o pedido, a resposta inteira e a função; conta por função + código/texto.
+  // v1.62.0: em português simples, o que cada código do servidor quer dizer (para ler o pacote sem adivinhar)
+  const CODIGOS = { 400: 'pedido mal formado', 401: 'sem autorização', 403: 'não permitido (privacidade ou permissão)', 404: 'não encontrado', 406: 'não aceito (formato ou estado)', 408: 'tempo esgotado', 409: 'conflito (já existe)', 419: 'limite de tamanho (grupo cheio)', 421: 'aguardando aprovação',
+    429: 'limite de velocidade (devagar)', 496: 'falha ao decifrar a mensagem (pede reenvio)', 500: 'erro interno do servidor do WhatsApp', 503: 'servidor indisponível' };
+  const explicaErro = (texto, pede) => {
+    const por = {}; for (const m of texto.matchAll(/(?:error|code)=(\d{3})/g)) por[m[1]] = (por[m[1]] || 0) + 1;
+    const partes = Object.entries(por).map(([c, n]) => `${n}× ${c} ${CODIGOS[c] || 'código desconhecido'}`);
+    if (/overlimit/i.test(texto)) partes.push('rate-overlimit: o WhatsApp pediu para ir mais devagar');
+    const ns = (pede.match(/xmlns=([^,\]]+)/) || [])[1] || ''; if (/membership_requests_action/.test(pede) && por['500']) partes.push('o pedido foi aceito, mas o servidor falhou ao processar esses participantes (não é limite nem formato)');
+    return partes.join(' · ') + (ns ? ` [${ns}]` : '');
+  };
   const srvErro = (item, texto) => {
     try {
       if (!RX_ERRO.test(texto)) return;
+      item.motivo = explicaErro(texto, item.pede || '');
       const cod = (texto.match(/code=(\d{3})/) || [])[1] || '', txt = (texto.match(/text=([^,\]]+)/) || [])[1] || (texto.match(/^erro: (.{0,40})/) || [])[1] || '', ns = (item.pede.match(/xmlns=([^,\]]+)/) || [])[1] || item.pede.split(/[\[ ]/)[0];
       const rot = [cod, txt].filter(Boolean).join(' ') || 'erro';
       const k = `${item.acao || '(sem ação)'} · ${ns} · ${rot}`.slice(0, 160);
@@ -347,7 +361,14 @@
   const srvAnota = (dir, via, sig, curto) => {
     const k = `${dir} ${via}: ${curto || sig}`.slice(0, 260);
     if (k in srv.contagem || Object.keys(srv.contagem).length < 1000) srv.contagem[k] = (srv.contagem[k] || 0) + 1;
-    const item = { t: new Date().toLocaleTimeString('pt-BR'), d: dir, via, pede: sig.slice(0, 2500) };
+    const item = { seq: ++srv.seq, t: new Date().toLocaleTimeString('pt-BR'), ms0: Math.round(performance.now()), d: dir, via, pede: sig.slice(0, 6000) };
+    // v1.62.0: o traço completo (sem cortes por repetição) e a ligação resposta ↔ pedido pelo id (a máscara é a mesma nos dois lados)
+    try { const idm = sig.match(/\bid=([^,\]]+)/);
+      if (idm && dir === '→') { srv.porId.set(idm[1], item); if (srv.porId.size > 3000) srv.porId.delete(srv.porId.keys().next().value); }
+      else if (idm && dir === '←' && srv.porId.has(idm[1])) { const rq = srv.porId.get(idm[1]); item.respondeA = { seq: rq.seq, acao: rq.acao || '', via: rq.via, pede: rq.pede.slice(0, 200) }; rq.respostaSeq = item.seq; item.porque = `resposta ao pedido #${rq.seq}${rq.acao ? ' (função ' + rq.acao + ')' : ''}`; }
+      else if (dir === '←') item.porque = 'iniciativa do servidor (chegou sem pedido)';
+    } catch { /* só anotação */ }
+    srv.traco.unshift(item); if (srv.traco.length > 3000) srv.traco.length = 3000;
     const acao = acaoAgora(); if (acao) item.acao = acao;
     // v1.58.3: de ONDE saiu o pedido. A pilha de chamadas diz se quem pediu foi um arquivo da extensão (a ponte, ou a biblioteca wa-js que vem nela)
     // ou o próprio WhatsApp. Foi assim que apareceu (pacote de 15/11) que a wa-js pedia a "presença" de TODAS as conversas a cada abertura.
@@ -355,7 +376,9 @@
     if (dir === '→') { let de = 'WhatsApp'; try { const arqs = [...String(new Error().stack || '').split('\n').slice(3).join('\n').matchAll(/chrome-extension:\/\/[^/]+\/([^:)\s]+)/g)].map((x) => x[1]);
         // a biblioteca na pilha = foi ela (ou a ponte por meio dela). Só a ponte na pilha pode ser o nosso próprio embrulho de outra camada: vale se há uma função nossa rodando.
         de = arqs.find((a) => a !== 'page/bridge.js') || (arqs.length && acao ? 'page/bridge.js' : 'WhatsApp'); } catch { de = '?'; }
-      item.origem = de; srv.porOrigem[de] = (srv.porOrigem[de] || 0) + 1; }
+      item.origem = de; srv.porOrigem[de] = (srv.porOrigem[de] || 0) + 1;
+      item.porque = acao ? `função da extensão: ${acao}` : fundo ? `rotina automática da extensão: ${fundo}` : de === 'WhatsApp' ? 'o próprio WhatsApp (nenhuma função da extensão rodando)' : `arquivo da extensão: ${de}`;
+      try { item.pilha = String(new Error().stack || '').split('\n').slice(3, 11).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/\S*\/([^/\s)]+)\)?/g, '$1').replace(/\(?chrome-extension:\/\/[^/]+\//, '(').replace(/\d{6,}/g, '#').slice(0, 80)); } catch { /* só anotação */ } }
     // v1.56.3: apagar um status traz milhares de recibos de entrega e eles tomavam o registro inteiro (250 linhas = 18 s). Agora:
     // os PEDIDOS (→) ficam todos numa lista própria; das CHEGADAS (←), só as 5 primeiras de cada formato viram linha (o resto só conta);
     // e a mesma coisa vista em duas camadas do WhatsApp no mesmo instante vira uma linha só.
@@ -416,7 +439,7 @@
   const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: [...srv.ganchos, ...(cedo?.ganchos || [])], falhas: srv.falhas.slice(0, 20),
     contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 1000).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
     erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: cedo ? [...cedo.http].reverse() : [],
-    porOrigem: srv.porOrigem,
+    porOrigem: srv.porOrigem, traco: srv.traco, internet: cedo?.trafego || [], quadros: cedo?.quadros || [], mensagensDosProcessos: cedo?.msgsWorker || [],
     naoReconhecidas: Object.entries(srv.estranhas).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`),
     abertura: cedo ? { desde: new Date(cedo.desde).toLocaleTimeString('pt-BR'), marcos: cedo.marcos, conexoes: cedo.socket, processos: cedo.workers, errosDaPagina: cedo.erros } : null, sessaoAnterior: cedo?.anterior || null,
     porAcao: Object.fromEntries(Object.entries(srv.porAcao).map(([k, x]) => [k, { pedidos: x.pedidos, erros: x.erros, mediaMs: x.pedidos ? Math.round(x.ms / x.pedidos) : 0, codigos: x.codigos }])) });
@@ -895,6 +918,7 @@
         try { reqs = (await WPP.group.getMembershipRequests(g)) || []; } catch (e) { item.erro = 'ler pedidos: ' + (e?.message || String(e)); out.push(item); continue; }
         item.pedidos = reqs.length;
         const ok = [], dups = [];
+        const trav = travados();
         const os = irmaos(g), od = ondeDup(g);
         const meu = (os.length || od.length) ? await membros(g) : null;
         for (const r of reqs) {
@@ -902,7 +926,7 @@
           const f = await formas(wid);
           let dup = null;
           for (const o of od) { const m = await membros(o); if ([...f.set].some((u) => m.has(u))) { dup = o; break; } }
-          if (dup) { item.duplicados.push({ quem: f.rotulo, ja: nomeDe[dup] || dup }); dups.push(wid); } else ok.push({ wid, f });
+          if (dup) { item.duplicados.push({ quem: f.rotulo, ja: nomeDe[dup] || dup }); dups.push(wid); } else if (trav[chaveWid(wid)]) item.travados = (item.travados || 0) + 1; else ok.push({ wid, f });
         }
         // v1.19: aprova só até caber (o WhatsApp recusa o que passa do limite) e distribui o excedente
         item.vagas = Math.max(0, lim - await ocup(g));
@@ -922,6 +946,10 @@
         }
         if (executar && entram.length) {
           const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid)); item.aprovados = r.ok; item.falhas += r.falhas;
+          if (r.falhas) { try {   // quem continua na fila depois de aprovar o WhatsApp recusou: não insiste por 6 h
+            const ainda = new Set(((await WPP.group.getMembershipRequests(g)) || []).map((q) => chaveWid(q?.id ?? q))), o = travados(); let n = 0;
+            for (const x of entram) if (ainda.has(chaveWid(x.wid))) { o[chaveWid(x.wid)] = Date.now(); n++; }
+            ls.set(TRAVADOS, JSON.stringify(o)); item.travados = (item.travados || 0) + n; } catch { /* só memória */ } }
           if (!r.erro && r.falhas) item.erro = `aprovar: o WhatsApp recusou ${r.falhas} (motivo: ${Object.entries(r.cods).map(([k, v]) => k + ' ×' + v).join(', ') || 'sem motivo'})`;
           // v1.53.9: sonda — a etapa e o formato do pedido (sem números), para achar a causa do "Data passed to getter…"
           if (r.erro) { const p0 = reqs[0], w0 = entram[0]?.wid; item.erro = 'aprovar: ' + r.erro + ' · pedido: ' + (p0 && typeof p0 === 'object' ? Object.keys(p0).slice(0, 8).join(',') : typeof p0) + ' · id: ' + (w0 && typeof w0 === 'object' ? 'objeto ' + (w0.server || '?') : typeof w0); }

@@ -25,6 +25,35 @@
   const marco = (C.marco = (o) => { if (C.ligada) poe(C.marcos, { t: hora(), ms: Math.round(performance.now()), o: limpa(o, 160) }, 1000); });
   const tam = (d) => { try { return typeof d === 'string' ? d.length : d?.byteLength ?? d?.size ?? 0; } catch { return 0; } };
 
+  // ---- v1.62.0 (Johon: "tudo que o servidor envia e recebe, qualquer formato, o máximo de informações") ----
+  // Descreve QUALQUER valor sem o conteúdo: texto(n), bytes(n)#início, blob(n,tipo), formulário{chaves}, {chave: valor…}, lista(n)[…]. Números pequenos, sim/não e palavras curtas
+  // (result, error…) ficam; texto livre, números longos e nomes nunca saem (mesma máscara do resto da sonda).
+  const hex = (d) => { try { const u = d instanceof ArrayBuffer ? new Uint8Array(d, 0, Math.min(4, d.byteLength)) : new Uint8Array(d.buffer, d.byteOffset, Math.min(4, d.byteLength)); return [...u].map((b) => b.toString(16).padStart(2, '0')).join(''); } catch { return ''; } };
+  const desc = (x, d = 0) => {
+    try {
+      if (x == null) return String(x);
+      const t = typeof x;
+      if (t === 'boolean') return x ? 'sim' : 'não';
+      if (t === 'number') return Math.abs(x) < 100000 ? String(x) : 'número';
+      if (t === 'string') {
+        if (x.length > 1 && x.length < 300000 && /^\s*[[{]/.test(x)) { try { return 'json ' + desc(JSON.parse(x), d); } catch { /* não é json */ } }
+        return x.length <= 24 && /^[A-Za-z_:.\-]+$/.test(x) ? x : `texto(${x.length})`;
+      }
+      if (t === 'function') return 'função';
+      if (x instanceof ArrayBuffer || ArrayBuffer.isView(x)) return `bytes(${x.byteLength})#${hex(x)}`;
+      if (typeof Blob === 'function' && x instanceof Blob) return `blob(${x.size}, ${limpa(x.type, 40)})`;
+      if (typeof FormData === 'function' && x instanceof FormData) return 'formulário{' + [...new Set([...x.keys()])].slice(0, 20).map((k) => limpa(k, 30)).join(', ') + '}';
+      if (typeof URLSearchParams === 'function' && x instanceof URLSearchParams) return 'parâmetros{' + [...new Set([...x.keys()])].slice(0, 20).map((k) => limpa(k, 30)).join(', ') + '}';
+      if (d >= 5) return '…';
+      if (Array.isArray(x)) return `lista(${x.length})` + (x.length ? '[' + x.slice(0, 3).map((v) => desc(v, d + 1)).join(', ') + (x.length > 3 ? ', …' : '') + ']' : '');
+      const ks = Object.keys(x); return '{' + ks.slice(0, 30).map((k) => `${limpa(k, 30)}: ${desc(x[k], d + 1)}`).join(', ') + (ks.length > 30 ? `, …(+${ks.length - 30})` : '') + '}';
+    } catch { return '?'; }
+  };
+  C.desc = desc;
+  let seqT = 0;
+  const trafego = (C.trafego = []), quadros = (C.quadros = []), msgsWorker = (C.msgsWorker = []);   // pedidos de internet / quadros de WebSocket / mensagens de e para os processos paralelos
+  const grava = (lista, max, o) => { if (!C.ligada) return null; o.seq = ++seqT; o.t = hora(); o.ms = Math.round(performance.now()); return poe(lista, o, max); };
+  const nomes = (h) => { try { const r = []; if (h && typeof h.forEach === 'function') h.forEach((_, k) => r.push(limpa(k, 30))); else if (h && typeof h === 'object') for (const k of Object.keys(h)) r.push(limpa(k, 30)); return r.slice(0, 30); } catch { return []; } };
   marco('página começou a abrir');
   document.addEventListener('DOMContentLoaded', () => marco('estrutura da página pronta'));
   window.addEventListener('load', () => marco('página carregada'));
@@ -44,20 +73,25 @@
   const of = window.fetch;
   if (typeof of === 'function') {
     window.fetch = function (input, init) {
-      const t0 = performance.now(), p = of.apply(this, arguments);
+      const t0 = performance.now(), p = of.apply(this, arguments); let reg = null;
+      try { reg = grava(trafego, 3000, { d: '⇄', via: 'fetch', pede: `${String(init?.method || input?.method || 'GET').toUpperCase()} ${endereco(typeof input === 'string' ? input : input?.url)}`, cabecalhos: nomes(init?.headers || input?.headers), corpo: init?.body != null ? desc(init.body) : '' }); } catch { /* só anotação */ }
       try { const url = typeof input === 'string' ? input : input?.url, met = init?.method || input?.method;
         // resposta "opaca" (pedido a outro site sem permissão de leitura: o navegador esconde o código e mostra 0) não é erro
-        p.then((r) => { const fim = (txt) => http('fetch', met, url, r.type === 'opaque' ? 'opaca' : r.status, performance.now() - t0, r.headers?.get?.('content-length') || '', txt);
+        p.then((r) => { if (reg) { try { reg.ms2 = Math.round(performance.now() - t0); reg.status = r.type === 'opaque' ? 'opaca' : r.status; reg.tipo = limpa(r.headers?.get?.('content-type') || '', 60); reg.tamanho = r.headers?.get?.('content-length') || '';
+            const tp = reg.tipo; if (r.status !== 0 && (/json|text|xml|javascript/.test(tp) || !tp) && +(reg.tamanho || 0) < 300000) r.clone().text().then((x) => { reg.corpoResp = desc(x); }, () => {}); else if (r.status !== 0) r.clone().arrayBuffer().then((b) => { reg.corpoResp = desc(b); }, () => {}); } catch { /* só anotação */ } }
+          const fim = (txt) => http('fetch', met, url, r.type === 'opaque' ? 'opaca' : r.status, performance.now() - t0, r.headers?.get?.('content-length') || '', txt);
           if (r.status >= 400) r.clone().text().then((x) => fim(x.slice(0, 600)), () => fim('')); else fim(''); },
-        (e) => http('fetch', met, url, 'falhou', performance.now() - t0, '', e?.message || String(e))); } catch { /* só anotação */ }
+        (e) => { if (reg) reg.erro = limpa(e?.message || e, 120); http('fetch', met, url, 'falhou', performance.now() - t0, '', e?.message || String(e)); }); } catch { /* só anotação */ }
       return p;
     };
     C.ganchos.push('rede.fetch');
   }
   const XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (met, url) { try { this.__azRede = { met, url }; } catch { /* só anotação */ } return XO.apply(this, arguments); };
-  XMLHttpRequest.prototype.send = function () {
+  XMLHttpRequest.prototype.send = function (corpo) {
     try { const i = this.__azRede, t0 = performance.now();
+      const reg = i ? grava(trafego, 3000, { d: '⇄', via: 'xhr', pede: `${String(i.met || 'GET').toUpperCase()} ${endereco(i.url)}`, corpo: corpo != null ? desc(corpo) : '' }) : null;
+      if (reg) this.addEventListener('loadend', () => { try { reg.ms2 = Math.round(performance.now() - t0); reg.status = this.status || 'falhou'; reg.tipo = limpa(this.getResponseHeader?.('content-type') || '', 60); reg.tamanho = this.getResponseHeader?.('content-length') || ''; reg.corpoResp = desc(this.response); } catch { /* só anotação */ } });
       if (i) this.addEventListener('loadend', () => { let txt = ''; try { if (this.status >= 400 && (!this.responseType || this.responseType === 'text')) txt = String(this.responseText || '').slice(0, 600); } catch { txt = ''; }
         http('xhr', i.met, i.url, this.status || 'falhou', performance.now() - t0, this.getResponseHeader?.('content-length') || '', txt); }); } catch { /* só anotação */ }
     return XS.apply(this, arguments);
@@ -75,8 +109,9 @@
         s.addEventListener('open', () => { reg.abriu = hora(); marco('conexão com o servidor: aberta'); });
         s.addEventListener('close', (e) => { reg.fechou = hora(); reg.codigo = e.code; reg.motivo = limpa(e.reason, 60); reg.limpa = e.wasClean; marco(`conexão com o servidor: fechada (código ${e.code}${e.wasClean ? '' : ', de repente'})`); });
         s.addEventListener('error', () => { reg.erro = hora(); marco('conexão com o servidor: erro'); });
-        s.addEventListener('message', (e) => { reg.recebeu++; reg.recebeuBytes += tam(e.data); reg.ultimaChegada = hora(); });
-        const envia = s.send; s.send = function (d) { try { reg.enviou++; reg.enviouBytes += tam(d); reg.ultimoEnvio = hora(); } catch { /* só anotação */ } return envia.apply(this, arguments); };
+        const para = reg.para;
+        s.addEventListener('message', (e) => { reg.recebeu++; reg.recebeuBytes += tam(e.data); reg.ultimaChegada = hora(); grava(quadros, 1500, { d: '←', via: 'websocket', socket: para, conteudo: desc(e.data) }); });
+        const envia = s.send; s.send = function (d) { try { reg.enviou++; reg.enviouBytes += tam(d); reg.ultimoEnvio = hora(); grava(quadros, 1500, { d: '→', via: 'websocket', socket: para, conteudo: desc(d) }); } catch { /* só anotação */ } return envia.apply(this, arguments); };
       } catch { /* só anotação */ }
       return s;
     };
@@ -90,8 +125,8 @@
     const Az = function (url, op) {
       const w = op === undefined ? new W(url) : new W(url, op);
       try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 1000); marco(`processo paralelo criado (${nome}: ${reg.de.split('?')[0].split('/').slice(1, 3).join('/') || reg.de.slice(0, 30)})`);   // curto: o caminho inteiro passava de 40 letras e virava "segredo(60)"
-        const alvo = w.port || w, manda = alvo.postMessage; alvo.postMessage = function () { reg.enviou++; return manda.apply(this, arguments); };
-        alvo.addEventListener('message', () => { reg.recebeu++; }); w.addEventListener('error', (e) => { reg.erro = limpa(e?.message, 120); }); } catch { /* só anotação */ }
+        const alvo = w.port || w, manda = alvo.postMessage, de = reg.de.split('?')[0].slice(0, 60); alvo.postMessage = function (m) { try { reg.enviou++; grava(msgsWorker, 1500, { d: '→', via: nome, processo: de, conteudo: desc(m) }); } catch { /* só anotação */ } return manda.apply(this, arguments); };
+        alvo.addEventListener('message', (e) => { reg.recebeu++; grava(msgsWorker, 1500, { d: '←', via: nome, processo: de, conteudo: desc(e.data) }); }); w.addEventListener('error', (e) => { reg.erro = limpa(e?.message, 120); }); } catch { /* só anotação */ }
       return w;
     };
     Az.prototype = W.prototype; window[nome] = Az; C.ganchos.push('rede.' + nome.toLowerCase());

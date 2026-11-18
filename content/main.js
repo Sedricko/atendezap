@@ -1813,7 +1813,7 @@
       h('small', null, fim
         ? `✔ ${g.aprovados} aprovado(s)` + (g.adicionados ? ` · ➜ ${g.adicionados} adicionado(s) em outro grupo` : '') + (g.privacidade ? ` · 🔒 ${g.privacidade} por privacidade` : '') + (g.porConvite ? ` · ✉ ${g.porConvite} com convite pronto` : '') + (g.jaEra ? ` · ${g.jaEra} já eram membros` : '')
           + (g.aguardando ? ` · ${g.aguardando} aguardando aprovação` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s) ${g.recusados ? 'recusado(s)' : 'deixado(s) pendente(s)'}` : '')
-          + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga (pendentes)` : '') + (g.jaConvidados ? ` · ✉ ${g.jaConvidados} já convidado(s), aguardando` : '') + (g.falhas ? ` · ✖ ${g.falhas} falha(s)` : '')
+          + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga (pendentes)` : '') + (g.jaConvidados ? ` · ✉ ${g.jaConvidados} já convidado(s), aguardando` : '') + (g.travados ? ` · ⛔ ${g.travados} com erro 500 do WhatsApp (não insisto por 6 h)` : '') + (g.falhas ? ` · ✖ ${g.falhas} falha(s)` : '')
         : `${g.pedidos} pedido(s) · ${g.vagas} vaga(s): ✔ ${g.aprovar.length} entram` + (g.redirecionar.length ? ` · ➜ ${g.redirecionar.length} para outro grupo` : '') + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s)` : '')),
       g.erro ? h('small', { class: 'dan' }, g.erro) : null,
       fim ? null : lista('ver para onde vão', g.redirecionar.map((r) => `${r.quem} ➜ ${r.destNome}`)),
