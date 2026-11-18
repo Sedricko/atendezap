@@ -36,7 +36,7 @@
       if (t === 'boolean') return x ? 'sim' : 'não';
       if (t === 'number') return Math.abs(x) < 100000 ? String(x) : 'número';
       if (t === 'string') {
-        if (x.length > 1 && x.length < 300000 && /^\s*[[{]/.test(x)) { try { return 'json ' + desc(JSON.parse(x), d); } catch { /* não é json */ } }
+        if (x.length > 1 && x.length < 30000 && /^\s*[[{]/.test(x)) { try { return 'json ' + desc(JSON.parse(x), d); } catch { /* não é json */ } }
         return x.length <= 24 && /^[A-Za-z_:.\-]+$/.test(x) ? x : `texto(${x.length})`;
       }
       if (t === 'function') return 'função';
@@ -50,10 +50,12 @@
     } catch { return '?'; }
   };
   C.desc = desc;
-  let seqT = 0;
+  let seqT = 0, corposLidos = 0;
   const trafego = (C.trafego = []), quadros = (C.quadros = []), msgsWorker = (C.msgsWorker = []);   // pedidos de internet / quadros de WebSocket / mensagens de e para os processos paralelos
-  const visto = {};   // v1.62.4: das mensagens dos processos, de cada formato só as 12 primeiras (as de abertura se repetem toda vez: 1500 linhas, 6 MB no pacote)
-  const grava = (lista, max, o) => { if (!C.ligada) return null; if (lista === msgsWorker) { const k = o.d + ' ' + String(o.conteudo).slice(0, 60); visto[k] = (visto[k] || 0) + 1; if (visto[k] > 12) return null; } o.seq = ++seqT; o.t = hora(); o.ms = Math.round(performance.now()); return poe(lista, o, max); };
+  const visto = {};   // v1.62.5: de cada formato de mensagem dos processos / quadros só as 12 primeiras são descritas (descrever custa CPU: o WhatsApp ficou mais lento no pacote de 18/11)
+  const grava = (lista, max, o) => { if (!C.ligada) return null; o.seq = ++seqT; o.t = hora(); o.ms = Math.round(performance.now()); return poe(lista, o, max); };
+  const tipoRapido = (d) => { try { return d == null ? 'nada' : typeof d === 'string' ? 'texto' : d.byteLength != null ? 'bytes' : String(d.type || d.cmd || d.__command || (Array.isArray(d) ? 'lista' : 'objeto')).slice(0, 30); } catch { return '?'; } };
+  const gravaLeve = (lista, max, base, dado) => { if (!C.ligada) return; const k = base.d + base.via + tipoRapido(dado); visto[k] = (visto[k] || 0) + 1; if (visto[k] > 12) return; base.conteudo = desc(dado); grava(lista, max, base); };
   const nomes = (h) => { try { const r = []; if (h && typeof h.forEach === 'function') h.forEach((_, k) => r.push(limpa(k, 30))); else if (h && typeof h === 'object') for (const k of Object.keys(h)) r.push(limpa(k, 30)); return r.slice(0, 30); } catch { return []; } };
   marco('página começou a abrir');
   document.addEventListener('DOMContentLoaded', () => marco('estrutura da página pronta'));
@@ -79,7 +81,7 @@
       try { const url = typeof input === 'string' ? input : input?.url, met = init?.method || input?.method;
         // resposta "opaca" (pedido a outro site sem permissão de leitura: o navegador esconde o código e mostra 0) não é erro
         p.then((r) => { if (reg) { try { reg.ms2 = Math.round(performance.now() - t0); reg.status = r.type === 'opaque' ? 'opaca' : r.status; reg.tipo = limpa(r.headers?.get?.('content-type') || '', 60); reg.tamanho = r.headers?.get?.('content-length') || '';
-            const tp = reg.tipo; if (r.status !== 0 && (/json|text|xml|javascript/.test(tp) || !tp) && +(reg.tamanho || 0) < 300000) r.clone().text().then((x) => { reg.corpoResp = desc(x); }, () => {}); else if (r.status !== 0) r.clone().arrayBuffer().then((b) => { reg.corpoResp = desc(b); }, () => {}); } catch { /* só anotação */ } }
+            const tp = reg.tipo; if (corposLidos++ < 150 && r.status !== 0 && (/json|text|xml/.test(tp)) && +(reg.tamanho || 0) < 30000) r.clone().text().then((x) => { reg.corpoResp = desc(x); }, () => {}); else reg.corpoResp = `não lido (${reg.tamanho || '?'} bytes, ${tp || 'sem tipo'})`; } catch { /* só anotação */ } }
           const fim = (txt) => http('fetch', met, url, r.type === 'opaque' ? 'opaca' : r.status, performance.now() - t0, r.headers?.get?.('content-length') || '', txt);
           if (r.status >= 400) r.clone().text().then((x) => fim(x.slice(0, 600)), () => fim('')); else fim(''); },
         (e) => { if (reg) reg.erro = limpa(e?.message || e, 120); http('fetch', met, url, 'falhou', performance.now() - t0, '', e?.message || String(e)); }); } catch { /* só anotação */ }
@@ -92,7 +94,7 @@
   XMLHttpRequest.prototype.send = function (corpo) {
     try { const i = this.__azRede, t0 = performance.now();
       const reg = i ? grava(trafego, 3000, { d: '⇄', via: 'xhr', pede: `${String(i.met || 'GET').toUpperCase()} ${endereco(i.url)}`, corpo: corpo != null ? desc(corpo) : '' }) : null;
-      if (reg) this.addEventListener('loadend', () => { try { reg.ms2 = Math.round(performance.now() - t0); reg.status = this.status || 'falhou'; reg.tipo = limpa(this.getResponseHeader?.('content-type') || '', 60); reg.tamanho = this.getResponseHeader?.('content-length') || ''; reg.corpoResp = desc(this.response); } catch { /* só anotação */ } });
+      if (reg) this.addEventListener('loadend', () => { try { reg.ms2 = Math.round(performance.now() - t0); reg.status = this.status || 'falhou'; reg.tipo = limpa(this.getResponseHeader?.('content-type') || '', 60); reg.tamanho = this.getResponseHeader?.('content-length') || ''; const rs = this.responseType; reg.corpoResp = (!rs || rs === 'text' || rs === 'json') && corposLidos++ < 150 ? desc(this.response) : `não lido (${rs || 'texto'})`; } catch { /* só anotação */ } });
       if (i) this.addEventListener('loadend', () => { let txt = ''; try { if (this.status >= 400 && (!this.responseType || this.responseType === 'text')) txt = String(this.responseText || '').slice(0, 600); } catch { txt = ''; }
         http('xhr', i.met, i.url, this.status || 'falhou', performance.now() - t0, this.getResponseHeader?.('content-length') || '', txt); }); } catch { /* só anotação */ }
     return XS.apply(this, arguments);
@@ -111,8 +113,8 @@
         s.addEventListener('close', (e) => { reg.fechou = hora(); reg.codigo = e.code; reg.motivo = limpa(e.reason, 60); reg.limpa = e.wasClean; marco(`conexão com o servidor: fechada (código ${e.code}${e.wasClean ? '' : ', de repente'})`); });
         s.addEventListener('error', () => { reg.erro = hora(); marco('conexão com o servidor: erro'); });
         const para = reg.para;
-        s.addEventListener('message', (e) => { reg.recebeu++; reg.recebeuBytes += tam(e.data); reg.ultimaChegada = hora(); grava(quadros, 1500, { d: '←', via: 'websocket', socket: para, conteudo: desc(e.data) }); });
-        const envia = s.send; s.send = function (d) { try { reg.enviou++; reg.enviouBytes += tam(d); reg.ultimoEnvio = hora(); grava(quadros, 1500, { d: '→', via: 'websocket', socket: para, conteudo: desc(d) }); } catch { /* só anotação */ } return envia.apply(this, arguments); };
+        s.addEventListener('message', (e) => { reg.recebeu++; reg.recebeuBytes += tam(e.data); reg.ultimaChegada = hora(); gravaLeve(quadros, 1500, { d: '←', via: 'websocket', socket: para }, e.data); });
+        const envia = s.send; s.send = function (d) { try { reg.enviou++; reg.enviouBytes += tam(d); reg.ultimoEnvio = hora(); gravaLeve(quadros, 1500, { d: '→', via: 'websocket', socket: para }, d); } catch { /* só anotação */ } return envia.apply(this, arguments); };
       } catch { /* só anotação */ }
       return s;
     };
@@ -126,8 +128,8 @@
     const Az = function (url, op) {
       const w = op === undefined ? new W(url) : new W(url, op);
       try { const reg = poe(C.workers, { t: hora(), tipo: nome, de: endereco(url), enviou: 0, recebeu: 0 }, 1000); marco(`processo paralelo criado (${nome}: ${reg.de.split('?')[0].split('/').slice(1, 3).join('/') || reg.de.slice(0, 30)})`);   // curto: o caminho inteiro passava de 40 letras e virava "segredo(60)"
-        const alvo = w.port || w, manda = alvo.postMessage, de = reg.de.split('?')[0].slice(0, 60); alvo.postMessage = function (m) { try { reg.enviou++; grava(msgsWorker, 1500, { d: '→', via: nome, processo: de, conteudo: desc(m) }); } catch { /* só anotação */ } return manda.apply(this, arguments); };
-        alvo.addEventListener('message', (e) => { reg.recebeu++; grava(msgsWorker, 1500, { d: '←', via: nome, processo: de, conteudo: desc(e.data) }); }); w.addEventListener('error', (e) => { reg.erro = limpa(e?.message, 120); }); } catch { /* só anotação */ }
+        const alvo = w.port || w, manda = alvo.postMessage, de = reg.de.split('?')[0].slice(0, 60); alvo.postMessage = function (m) { try { reg.enviou++; gravaLeve(msgsWorker, 1500, { d: '→', via: nome, processo: de }, m); } catch { /* só anotação */ } return manda.apply(this, arguments); };
+        alvo.addEventListener('message', (e) => { reg.recebeu++; gravaLeve(msgsWorker, 1500, { d: '←', via: nome, processo: de }, e.data); }); w.addEventListener('error', (e) => { reg.erro = limpa(e?.message, 120); }); } catch { /* só anotação */ }
       return w;
     };
     Az.prototype = W.prototype; window[nome] = Az; C.ganchos.push('rede.' + nome.toLowerCase());

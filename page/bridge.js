@@ -25,6 +25,7 @@
     const pareceAcao = (i) => /^WAWeb/.test(i) && /Status/.test(i) && /(Delete|Revoke)/.test(i) && /Action$/.test(i) && !/Newsletter|Wam|Enum/.test(i);
     return [...NOMES_APAGAR.filter((n) => ids.includes(n)), ...ids.filter((i) => pareceAcao(i) && !NOMES_APAGAR.includes(i))];
   };
+  const funcCache = { v: null, t: 0 };   // v1.62.5: leitura das funções dos módulos a cada 6 h, não a cada autoteste
   const loadMod = (id) => { try { return WPP.loader.loadModule(id); } catch { return null; } };
   // Funções de REVOGAR STATUS em qualquer módulo de revogar/status (só nomes; nenhuma é chamada aqui). Ordem: nome mais parecido primeiro.
   const buscaRevokeStatus = () => {
@@ -456,8 +457,8 @@
   const srvGuarda = () => { if (ls.get(SRV) === '0' || !cedo) return; try {
     ls.set('az-sonda-antes', JSON.stringify({ de: new Date(cedo.desde).toLocaleString('pt-BR'), ate: new Date().toLocaleString('pt-BR'), marcos: cedo.marcos.slice(-120), conexoes: cedo.socket.slice(-20), processos: cedo.workers.slice(-10),
       errosDaPagina: cedo.erros.slice(-60), erros: srv.erros.slice(0, 80), errosConta: srvEstado().errosConta.slice(0, 80), porAcao: srvEstado().porAcao, naoReconhecidas: srvEstado().naoReconhecidas.slice(0, 40),
-      tracoAcoes: srv.traco.filter((x) => x.acao || x.motivo).slice(0, 200).map((x) => ({ ...x, pede: String(x.pede || '').slice(0, 800), volta: String(x.volta || '').slice(0, 800) })) }).slice(0, 900000)); /* v1.62.3: o traço das ações e dos erros sobrevive à recarga (o pacote de 18/11 perdeu a aprovação) */ } catch { /* sem espaço: fica sem */ } };
-  setInterval(srvGuarda, 60000); window.addEventListener('pagehide', srvGuarda);
+      tracoAcoes: srv.traco.filter((x) => x.acao || x.motivo).slice(0, 100).map((x) => ({ ...x, pede: String(x.pede || '').slice(0, 800), volta: String(x.volta || '').slice(0, 800) })) }).slice(0, 900000)); /* v1.62.3: o traço das ações e dos erros sobrevive à recarga (o pacote de 18/11 perdeu a aprovação) */ } catch { /* sem espaço: fica sem */ } };
+  setInterval(srvGuarda, 300000); window.addEventListener('pagehide', srvGuarda);
   // Entra o mais cedo possível: tenta a cada 300 ms desde já (até 3 min) e de novo quando o WhatsApp fica pronto.
   { let n = 0; const cedoT = setInterval(() => { if (++n > 600 || announced) return clearInterval(cedoT); try { if (window.WPP?.loader?.loadModule) srvInstala(true); } catch { /* tenta de novo */ } }, 300); }
   // Para o mapa (sem ligar nada): o que os módulos de comunicação exportam nesta versão — nome, nº de argumentos e o começo do código.
@@ -1152,10 +1153,10 @@
     inventario: () => ({
       versao: window.Debug?.VERSION || null, modulos: moduleIds(),
       flags: Object.fromEntries(recursosInternos().filter((r) => r.nome && !r.erro).map((r) => [r.nome, r.valor])),
-      funcoes: (() => { const o = {}; try { const mm = WPP.loader.__debug?.().modulesMap || {};   // só módulos que o WhatsApp JÁ carregou (carregar outros mudaria a ordem de abertura dele)
+      funcoes: (() => { if (funcCache.v && Date.now() - funcCache.t < 6 * 3600000) return funcCache.v; const o = {}; try { const mm = WPP.loader.__debug?.().modulesMap || {};   // só módulos que o WhatsApp JÁ carregou (carregar outros mudaria a ordem de abertura dele)
         for (const id of Object.keys(mm)) { if (!mm[id]?.factoryFinished) continue; let m = null; try { m = loadMod(id); } catch { m = null; } if (!m || typeof m !== 'object') continue;
           const nomes = []; for (const k of Object.keys(m)) { try { if (typeof m[k] === 'function') nomes.push(k); } catch { /* getter que falha */ } if (nomes.length >= 120) break; }
-          if (nomes.length) o[id] = nomes.sort().join(','); } } catch { /* sem registro */ } return o; })(),
+          if (nomes.length) o[id] = nomes.sort().join(','); } } catch { /* sem registro */ } funcCache.v = o; funcCache.t = Date.now(); return o; })(),
     }),
     // v1.17 — "o que cada chave controla". No WhatsApp 2.3000.1050721289 o loader é o da Meta (loaderType "meta"), NÃO o webpack:
     // moduleRequire.m[id] quase nunca é a função do módulo. Dois caminhos: A) tenta o registro mesmo assim e conta os formatos;
