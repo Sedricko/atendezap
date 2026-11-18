@@ -166,6 +166,8 @@
   const labEstado = () => ({ overrides: labOverrides, pausado: labPausado(), instalado: labInstalado });
 
   const isReady = () => !!(window.WPP && (WPP.isFullReady || WPP.isReady || WPP.loader?.isFullReady || WPP.loader?.isReady));
+  // v1.62.2: o WhatsApp renomeou UserPrefs.getMeLidUserOrThrow e a wa-js 4.7.1 ainda a chama ao enviar arquivo (pacote de 18/11: 210 falhas de "sendFile"). Usa a que existe.
+  const compatLid = () => { try { const U = WPP.whatsapp.UserPrefs; if (U && typeof U.getMeLidUserOrThrow !== 'function' && typeof U.getMaybeMeLidUser === 'function') U.getMeLidUserOrThrow = () => U.getMaybeMeLidUser(); } catch { /* sem UserPrefs ainda */ } };
   // Mesmo formato do original: número puro vira @c.us; grupos têm id longo.
   const toWid = (e) => (!e ? '' : /@[\w.]+$/.test(e) ? e : e + (e.length > 16 ? '@g.us' : '@c.us'));   // já tem @ (inclusive @newsletter e @broadcast): fica como está
   // Resolve para o id que o WhatsApp usa de fato (pode ser @lid nas versões novas)
@@ -548,7 +550,7 @@
     recadoLimpar: () => recadoEscreve('', EXEMPLO_SEG),
     // Liga/desliga a sonda do servidor (fica guardado neste navegador; ligada, entra sozinha a cada abertura do WhatsApp)
     sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.set(SRV, '0'); ls.del('az-sonda-antes'); srvTira(); } return srvEstado(); },
-    ready: () => isReady(),
+    ready: () => { const ok = isReady(); if (ok) compatLid(); return ok; },
     auditoria: () => ({ externas, recusadas, ultimas: auditoria.slice(-30) }),
     // Quem é este contato? (salvo na agenda? quais etiquetas?) Decide se o robô atende.
     contatoInfo: async (chatId) => {
@@ -734,7 +736,7 @@
     // Tema do próprio WhatsApp ('dark' | 'light' | 'system'); fica salvo e a wa-js recarrega a página.
     setTheme: async (t) => { await WPP.conn.setTheme(t); return true; },
     sendText: async (id, text) => { await WPP.chat.sendTextMessage(id, text, { createChat: true }); return true; },
-    sendFile: async (id, dataUrl, opts) => { await WPP.chat.sendFileMessage(id, dataUrl, { createChat: true, ...opts }); return true; },
+    sendFile: async (id, dataUrl, opts) => { compatLid(); await WPP.chat.sendFileMessage(id, dataUrl, { createChat: true, ...opts }); return true; },
     composing: async (id, s) => { await WPP.chat.markIsComposing(id, s * 1000); await sleep(s * 1000); return true; },
     recording: async (id, s) => { await WPP.chat.markIsRecording(id, s * 1000); await sleep(s * 1000); return true; },
     archive: async (id, v) => { await WPP.chat.archive(id, v); return true; },
