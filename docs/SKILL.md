@@ -1,9 +1,9 @@
 ---
 name: atendezap-extensao-whatsapp
-description: Continuar o desenvolvimento do AtendeZap (extensão Chrome MV3 para WhatsApp Web do Johon + duas planilhas Google com scripts). Passagem de bastão para QUALQUER conversa nova ou outra IA: estado atual (v1.61.4), regras inegociáveis, como testar e empacotar, armadilhas já resolvidas e pendências.
+description: Continuar o desenvolvimento do AtendeZap (extensão Chrome MV3 para WhatsApp Web do Johon + duas planilhas Google com scripts). Passagem de bastão para QUALQUER conversa nova ou outra IA: estado atual (v1.61.5), regras inegociáveis, como testar e empacotar, armadilhas já resolvidas e pendências.
 ---
 
-# AtendeZap — passagem de bastão (estado na v1.61.4)
+# AtendeZap — passagem de bastão (estado na v1.61.5)
 
 > Ponto de partida para **qualquer conversa nova ou outra IA**. Leia inteiro antes de mexer em qualquer coisa. O diário completo por versão está em `docs/SKILL-HISTORICO.md` (consulte só para achar o motivo de uma decisão antiga).
 
@@ -18,13 +18,14 @@ description: Continuar o desenvolvimento do AtendeZap (extensão Chrome MV3 para
 3. Leia `docs/FUNCOES.md` (o que existe e onde), `docs/ARQUITETURA.md` (mapa do `main.js`), `docs/TESTE-REAL.md` (o que o Johon ainda precisa confirmar) e `tools/teste/README.md` (como testar).
 4. Se ele mandar **pacote de diagnóstico (.zip)**, relatório, mapa ou estrutura: leia o `mapa.json` (`mudancas`, `recursos`), `ambiente.json`, `ponte.json`, `ia.json` e `erros.json` antes de propor qualquer ajuste.
 
-## 3. Estado atual (v1.61.4)
+## 3. Estado atual (v1.61.5)
 - **Armadilha (v1.52.4–6, aconteceu 4×): nunca ponha `// comentário` no MEIO de uma linha de código** (ex.: depois de uma vírgula numa declaração `const a = 1, // x  b = 2`): o resto da linha vira comentário e o arquivo inteiro para. `util.test.js` agora compila todos os arquivos e o `admin.test.js` roda o .gs no vm — rode os testes rápidos depois de CADA edição.
 - **Regra do Johon (v1.52.2): toda entrega muda a versão** — a extensão (`manifest.json`) sobe sempre. Os .gs (`ADM_VERSAO`, `VERSAO_`) sobem SÓ quando o script muda (v1.53.5, pedido do Johon: "só mande o .gs se tiver atualização nele, ou se eu pedir"); a trava dos testes obriga. Na entrega, diga a versão de CADA arquivo e mande o .gs só se ele mudou. Toda entrega muda a versão, mesmo só de planilha.
 - **Barra com 6 ícones, por assunto:** ⚡ Atendimento (Respostas · Aguardando · Assinatura · Atendente IA · Memória IA · Lista de frete · Resumo) · 👥 Grupos (Pedidos · Conjuntos · Ajustes) · 🧰 Ferramentas (Iniciar conversa · Enviar para vários · Fixadas · Contato · Exportar · Backup) · 🔒 Privacidade (Ocultas · Apagar · Recuperar) · 🩺 Diagnóstico (Saúde · Limites · Avaliação · Envios à IA · Laboratório) · ⚙ Configurações (Começar aqui · Acesso da equipe · Posição · Assistente de IA · Partes do painel).
 - **34 recursos** que o administrador libera ou bloqueia por perfil (vazio = bloqueado). **🧪 = ainda não confirmado no WhatsApp REAL:** apagar, recuperar, exportar, contato, escuta (banco de conhecimento), resumo, ligação (resposta automática), avaliação e laboratório. Tudo foi testado **só em simulador**; o Johon **ainda não devolveu nenhum teste real** desses itens (ver `docs/TESTE-REAL.md`).
 - **Confirmados no WhatsApp real (relatórios e uso dele):** respostas rápidas, assinatura, iniciar conversa, enviar para vários (e Status), fixadas, pedidos de grupos, vagas, "grupos só na aba Grupos", Atendente IA, acesso da equipe, diagnóstico.
 - **Testes (verificados em 07/11/2026 na v1.52.1, num repositório Git; o smoke precisa do pacote Python `playwright` na MESMA versão do Chromium instalado, ex.: `pip install playwright==1.63.0` para `/opt/pw-browsers/chromium-1243`):** 353 chaves de ponta a ponta, `_regressoes: []`, `errors: []`, `FIM saída=0`; `util.test.js`, `admin.test.js` e `planilha.test.js` passam.
+- **v1.61.5 (18/11/2026): mais espaço.** `tetoMB` aceita até 10000 e a caixinha ganha 2 GB, 5 GB e 10 GB (pacote do Johon: 293 MB de 300 MB cheios, 277 MB da "mídia ao chegar"). Padrão continua 300 MB. Pendente (proposto, não pedido): escolha de tipos na mídia ao chegar.
 - **v1.61.4 (17/11/2026): restaurada com a cara do WhatsApp.** O bloco virou um balão de mensagem recebida (`inlineBolha`: branco/escuro, texto/mídia, hora original e marca "🚫 apagada") no lugar da bolha "Mensagem apagada", que fica `display:none` enquanto o balão existe (`apgOcultas`) e volta se o balão sumir.
 - **v1.61.3 (17/11/2026): bloco da apagada não some mais.** Pacote do Johon: `inseridas:42` para ~9 mensagens = o WhatsApp redesenhava a linha e apagava o bloco colocado DENTRO dela. Agora o bloco entra como IRMÃO logo depois da linha (`role=row`), guarda `__azRec`, volta sozinho se sumir, e o pareamento por hora (mesmo minuto) segue a ordem de envio. Sobra apagada não casada é removida.
 - **v1.61.2 (17/11/2026): o botão ↩ RESTAURA na conversa.** Clicar não abre mais o painel: marca as apagadas daquela conversa como `restaurada` (campo no registro, IndexedDB) e `inlineVarre` só mostra o bloco das restauradas; o número no botão conta só as não restauradas. Com a caixinha `inline` desligada o botão abre o painel como antes.

@@ -2814,7 +2814,7 @@
           c.midia ? h('label', { class: 'lb' }, 'Tamanho máximo de cada arquivo', sel(c.maxMB, [[3, '3 MB'], [8, '8 MB'], [16, '16 MB']], 'maxMB')) : null,
           h('p', { class: 'hint' }, 'O arquivo só é guardado se o WhatsApp ainda o tiver no instante em que a mensagem é apagada; senão fica só a miniatura e o texto. Visualização única nunca é guardada.'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.antecipar && c.aceitouAntecipar, onchange: (e) => recuperarLigarAntecipar(e.target.checked) }), 'Guardar também a mídia assim que chega (antes de qualquer exclusão) — ocupa espaço'),
-          h('label', { class: 'lb' }, 'Espaço máximo dos arquivos guardados', sel(c.tetoMB, [[100, '100 MB'], [300, '300 MB'], [600, '600 MB'], [1000, '1 GB']], 'tetoMB')),
+          h('label', { class: 'lb' }, 'Espaço máximo dos arquivos guardados', sel(c.tetoMB, [[100, '100 MB'], [300, '300 MB'], [600, '600 MB'], [1000, '1 GB'], [2000, '2 GB'], [5000, '5 GB'], [10000, '10 GB']], 'tetoMB')),
         ] : null),
       c.ligado ? h('div', { class: 'sec' }, h('b', null, 'Espaço usado'),
         h('p', { class: 'hint' }, sp ? `${sp.mensagens} mensagem(ns) guardada(s) · arquivos das apagadas: ${recMB(sp.bytesRec)} MB em ${sp.comArquivo} · guardados ao chegar: ${recMB(sp.bytesPre)} MB em ${sp.antecipados} · total ${recMB(sp.total)} MB de ${c.tetoMB} MB` : 'Calculando…'),
