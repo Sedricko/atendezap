@@ -52,7 +52,8 @@
   C.desc = desc;
   let seqT = 0;
   const trafego = (C.trafego = []), quadros = (C.quadros = []), msgsWorker = (C.msgsWorker = []);   // pedidos de internet / quadros de WebSocket / mensagens de e para os processos paralelos
-  const grava = (lista, max, o) => { if (!C.ligada) return null; o.seq = ++seqT; o.t = hora(); o.ms = Math.round(performance.now()); return poe(lista, o, max); };
+  const visto = {};   // v1.62.4: das mensagens dos processos, de cada formato só as 12 primeiras (as de abertura se repetem toda vez: 1500 linhas, 6 MB no pacote)
+  const grava = (lista, max, o) => { if (!C.ligada) return null; if (lista === msgsWorker) { const k = o.d + ' ' + String(o.conteudo).slice(0, 60); visto[k] = (visto[k] || 0) + 1; if (visto[k] > 12) return null; } o.seq = ++seqT; o.t = hora(); o.ms = Math.round(performance.now()); return poe(lista, o, max); };
   const nomes = (h) => { try { const r = []; if (h && typeof h.forEach === 'function') h.forEach((_, k) => r.push(limpa(k, 30))); else if (h && typeof h === 'object') for (const k of Object.keys(h)) r.push(limpa(k, 30)); return r.slice(0, 30); } catch { return []; } };
   marco('página começou a abrir');
   document.addEventListener('DOMContentLoaded', () => marco('estrutura da página pronta'));

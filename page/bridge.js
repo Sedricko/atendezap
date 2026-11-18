@@ -165,6 +165,10 @@
   const salvarLab = () => ls.set(LAB, JSON.stringify(labOverrides));
   const labEstado = () => ({ overrides: labOverrides, pausado: labPausado(), instalado: labInstalado });
 
+  // v1.62.4: o limite é o que o SERVIDOR informa (group_size_limit, a mesma função que o WhatsApp Web usa). Só diminui se o servidor responder o erro oficial de
+  // "limite atingido" (419 / resource-limit): aí vale o tamanho em que isso aconteceu ('az-limite-observado'). Nada de chute (o 500 genérico NÃO é esse erro).
+  const limiteGrupo = async () => { let l = 1024; try { const x = await WPP.group.getGroupSizeLimit(); if (x > 0) l = x; } catch { /* usa 1024 */ } const o = +ls.get('az-limite-observado') || 0; return o > 0 && o < l ? o : l; };
+  const evLimite = (o) => { try { const l = JSON.parse(ls.get('az-evidencia-limite') || '[]'); l.unshift({ t: new Date().toLocaleString('pt-BR'), ...o }); ls.set('az-evidencia-limite', JSON.stringify(l.slice(0, 30))); } catch { /* só anotação */ } };
   const isReady = () => !!(window.WPP && (WPP.isFullReady || WPP.isReady || WPP.loader?.isFullReady || WPP.loader?.isReady));
   // v1.62.2: o WhatsApp renomeou UserPrefs.getMeLidUserOrThrow e a wa-js 4.7.1 ainda a chama ao enviar arquivo (pacote de 18/11: 210 falhas de "sendFile"). Usa a que existe.
   const compatLid = () => { try { const U = WPP.whatsapp.UserPrefs; if (U && typeof U.getMeLidUserOrThrow !== 'function' && typeof U.getMaybeMeLidUser === 'function') U.getMeLidUserOrThrow = () => U.getMaybeMeLidUser(); } catch { /* sem UserPrefs ainda */ } };
@@ -264,7 +268,7 @@
   // de atributo só sai o valor das chaves de protocolo (xmlns, type, code…); números longos são mascarados. O embrulho só observa: chama a função
   // original com os mesmos argumentos e devolve exatamente o que ela devolveu; qualquer erro da anotação é engolido.
   const SRV = 'az-sonda-servidor';
-  const srv = { traco: [], seq: 0, porId: new Map(), ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, estranhas: {}, porOrigem: {} };   // ultimos = pedidos (→); chegadas = o que veio (←)
+  const srv = { traco: [], vistos: {}, seq: 0, porId: new Map(), ligada: false, ganchos: [], falhas: [], contagem: {}, ultimos: [], chegadas: [], orig: [], erros: [], errosConta: {}, porAcao: {}, estranhas: {}, porOrigem: {} };   // ultimos = pedidos (→); chegadas = o que veio (←)
   const MODS_COM = ['WAComms', 'WADeprecatedSendIq', 'WAWebDeprecatedSendIqMainThread', 'WAWebCommsHandleLoggedInStanza', 'WAWebCommsHandleStanzaUtils', 'WAWebCommsHandleMessagingStanza', 'WAWebCommsProcessAck', 'WAParseIqResponse'];
   const ATR_VALOR = new Set(['xmlns', 'type', 'category', 'code', 'class', 'text', 'edit', 'mediatype', 'reason', 'error', 'action', 'context']);
   const limpo = (v) => String(v).replace(/\d{6,}/g, '#').slice(0, 30);
@@ -370,6 +374,8 @@
       else if (idm && dir === '←' && srv.porId.has(idm[1])) { const rq = srv.porId.get(idm[1]); item.respondeA = { seq: rq.seq, acao: rq.acao || '', via: rq.via, pede: rq.pede.slice(0, 200) }; rq.respostaSeq = item.seq; item.porque = `resposta ao pedido #${rq.seq}${rq.acao ? ' (função ' + rq.acao + ')' : ''}`; }
       else if (dir === '←') item.porque = 'iniciativa do servidor (chegou sem pedido)';
     } catch { /* só anotação */ }
+    // v1.62.4 (pacote de 18/11: mapa.json com 6 MB, 2096 das 3000 linhas eram chegadas do servidor sem pedido — recibos): de cada formato dessas, só as 25 primeiras entram no traço
+    if (dir === '←' && !item.respondeA) { const f = (curto || sig).slice(0, 120); srv.vistos[f] = (srv.vistos[f] || 0) + 1; if (srv.vistos[f] > 25 && !RX_ERRO.test(sig)) { item.fora = true; return item; } }
     srv.traco.unshift(item); if (srv.traco.length > 3000) srv.traco.length = 3000;
     const acao = acaoAgora(); if (acao) item.acao = acao;
     // v1.58.3: de ONDE saiu o pedido. A pilha de chamadas diz se quem pediu foi um arquivo da extensão (a ponte, ou a biblioteca wa-js que vem nela)
@@ -441,6 +447,7 @@
   const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: [...srv.ganchos, ...(cedo?.ganchos || [])], falhas: srv.falhas.slice(0, 20),
     contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 1000).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
     erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: cedo ? [...cedo.http].reverse() : [],
+    evidenciaLimite: (() => { try { return JSON.parse(ls.get('az-evidencia-limite') || '[]'); } catch { return []; } })(), limiteObservado: +ls.get('az-limite-observado') || null,
     porOrigem: srv.porOrigem, traco: srv.traco, internet: cedo?.trafego || [], quadros: cedo?.quadros || [], mensagensDosProcessos: cedo?.msgsWorker || [],
     naoReconhecidas: Object.entries(srv.estranhas).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`),
     abertura: cedo ? { desde: new Date(cedo.desde).toLocaleTimeString('pt-BR'), marcos: cedo.marcos, conexoes: cedo.socket, processos: cedo.workers, errosDaPagina: cedo.erros } : null, sessaoAnterior: cedo?.anterior || null,
@@ -813,7 +820,7 @@
       const convidados = new Set((opc.convidados || []).map(String));
       const nomeDe = {};
       for (const c of await WPP.chat.list()) { const i = sid(c.id); if (i && i.endsWith('@g.us')) nomeDe[i] = info(c).name; }
-      let lim = 1024; try { const l = await WPP.group.getGroupSizeLimit(); if (l > 0) lim = l; } catch { /* usa 1024 */ }
+      const lim = await limiteGrupo();
       const userDe = (x) => { const w = x?.id ?? x; return String(w?.user || String(w?._serialized || w || '').split('@')[0]); };
       const cache = new Map(); // grupo -> Set de "usuários" (parte antes do @)
       // v1.54.5: todas as formas conhecidas de um id (telefone e @lid), pelas funções do WhatsApp (estão no mapa: getPhoneNumber, getCurrentLid, getPnForLid)
@@ -934,7 +941,8 @@
           if (dup) { item.duplicados.push({ quem: f.rotulo, ja: nomeDe[dup] || dup }); dups.push(wid); } else if (trav[chaveWid(wid)]) item.travados = (item.travados || 0) + 1; else ok.push({ wid, f });
         }
         // v1.19: aprova só até caber (o WhatsApp recusa o que passa do limite) e distribui o excedente
-        item.vagas = Math.max(0, lim - await ocup(g));
+        const membrosAntes = await ocup(g);
+        item.vagas = Math.max(0, lim - membrosAntes);
         const entram = ok.slice(0, item.vagas), sobra = ok.slice(item.vagas);
         ocupado.set(g, (await ocup(g)) + entram.length);
         for (const x of entram) { item.aprovar.push(x.f.rotulo); if (meu) for (const u of x.f.set) meu.add(u); }
@@ -955,6 +963,9 @@
             const ainda = new Set(((await WPP.group.getMembershipRequests(g)) || []).map((q) => chaveWid(q?.id ?? q))), o = travados(); let n = 0;
             for (const x of entram) if (ainda.has(chaveWid(x.wid))) { o[chaveWid(x.wid)] = Date.now(); n++; }
             ls.set(TRAVADOS, JSON.stringify(o)); item.travados = (item.travados || 0) + n; } catch { /* só memória */ } }
+          // v1.62.4: evidência do limite — o que o servidor devolveu para este grupo (tamanho antes, limite informado, quantos entraram, códigos)
+          evLimite({ membrosAntes, informado: lim, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods });
+          if (r.falhas && Object.keys(r.cods).some((k) => /\b419\b|resource-limit/i.test(k))) ls.set('az-limite-observado', String(membrosAntes + r.ok));
           if (!r.erro && r.falhas) item.erro = `aprovar: o WhatsApp recusou ${r.falhas} (motivo: ${Object.entries(r.cods).map(([k, v]) => k + ' ×' + v).join(', ') || 'sem motivo'})`;
           // v1.53.9: sonda — a etapa e o formato do pedido (sem números), para achar a causa do "Data passed to getter…"
           if (r.erro) { const p0 = reqs[0], w0 = entram[0]?.wid; item.erro = 'aprovar: ' + r.erro + ' · pedido: ' + (p0 && typeof p0 === 'object' ? Object.keys(p0).slice(0, 8).join(',') : typeof p0) + ' · id: ' + (w0 && typeof w0 === 'object' ? 'objeto ' + (w0.server || '?') : typeof w0); }
@@ -985,6 +996,7 @@
               if (cod === 200) { item.adicionados++; limpar.push(x.wid); ls.set(NIVEL_ADD, '0'); }
               else if (cod === 409) { item.jaEra++; limpar.push(x.wid); }
               else if (cod === 403) { item.privacidade++; item.convites.push({ id: String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code: r.invite_code || null, exp: r.invite_code_exp || null }); }
+              else if (cod === 419) { evLimite({ adicionando: true, informado: lim, membrosDestino: await ocup(x.destino), codigo: 419 }); ls.set('az-limite-observado', String(await ocup(x.destino))); item.falhas++; }
               else if (cod === 421) item.aguardando++;
               else item.falhas++;
             } catch (e) {
@@ -1022,7 +1034,7 @@
     // ---- v1.19: conjuntos de grupos ----
     // grupos em que você é ADMIN (com membros e limite), para escolher e gravar nos conjuntos
     gruposAdmin: async () => {
-      let lim = 1024; try { const l = await WPP.group.getGroupSizeLimit(); if (l > 0) lim = l; } catch { /* usa 1024 */ }
+      const lim = await limiteGrupo();
       const todos = (await WPP.chat.list()).filter((c) => (sid(c.id) || '').endsWith('@g.us'));
       const out = [], t0 = performance.now(); let parcial = false;
       const um = async (c) => {
@@ -1037,7 +1049,7 @@
     },
     // painel do conjunto: membros, limite e pedidos pendentes de cada grupo
     painelConjunto: async (ids) => {
-      let lim = 1024; try { const l = await WPP.group.getGroupSizeLimit(); if (l > 0) lim = l; } catch { /* usa 1024 */ }
+      const lim = await limiteGrupo();
       const nomeDe = {};
       for (const c of await WPP.chat.list()) { const i = sid(c.id); if (i && i.endsWith('@g.us')) nomeDe[i] = info(c).name; }
       const out = [];
@@ -1125,7 +1137,7 @@
     // vagasGrupos: {idGrupo: {m: membros, l: limite}}. Usa o que já está carregado; só busca no servidor o que falta (3 por vez).
     vagasGrupos: async (ids) => {
       let lim = 1024;
-      try { const l = await WPP.group.getGroupSizeLimit(); if (l > 0) lim = l; } catch { /* usa 1024 */ }
+      lim = await limiteGrupo();
       const out = {}, lista = (ids || []).filter((i) => String(i).endsWith('@g.us'));
       const um = async (id) => {
         let n = 0;
