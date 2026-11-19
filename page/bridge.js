@@ -957,7 +957,13 @@
         if (executar && entram.length) {
           const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid)); item.aprovados = r.ok; item.falhas += r.falhas;
           // v1.62.4: evidência do limite — o que o servidor devolveu para este grupo (tamanho antes, limite informado, quantos entraram, códigos)
-          evLimite({ membrosAntes, informado: lim, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods });
+          // v1.62.8: o que os pedidos têm em comum (só CONTAGENS: método do pedido e idade por faixa) + os NOMES dos campos de um pedido, para entender o erro 500 (o app do WhatsApp
+          // guarda por pedido: hora, método e quem adicionou)
+          const perfil = (() => { const met = {}, idade = {}; try { for (const x of entram) { const q = reqs.find((y) => (y?.id ?? y) === x.wid) || {};
+            for (const k of Object.keys(q)) { const v = q[k]; if (/method|origin|source|reason|addedby|requestedby/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) { const kk = k + '=' + (/by/i.test(k) ? (v ? 'sim' : 'não') : String(v)).slice(0, 30); met[kk] = (met[kk] || 0) + 1; }
+              if (/^(t|time|timestamp|creation|created|requestcreation)/i.test(k) && typeof v === 'number' && v > 0) { const seg = Date.now() / 1000 - (v > 1e12 ? v / 1000 : v), faixa = seg < 3600 ? '<1h' : seg < 86400 ? '<24h' : seg < 604800 ? '<7d' : '>=7d'; idade[faixa] = (idade[faixa] || 0) + 1; } } }
+            } catch { /* só anotação */ } return { metodos: met, idade, campos: Object.keys(reqs[0]?.id !== undefined ? reqs[0] : {}).slice(0, 20) }; })();
+          evLimite({ membrosAntes, informado: lim, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods, perfil });
           if (r.falhas && Object.keys(r.cods).some((k) => /\b419\b|resource-limit/i.test(k))) ls.set('az-limite-observado', String(membrosAntes + r.ok));
           if (!r.erro && r.falhas) item.erro = `aprovar: o WhatsApp recusou ${r.falhas} (motivo: ${Object.entries(r.cods).map(([k, v]) => k + ' ×' + v).join(', ') || 'sem motivo'})`;
           // v1.53.9: sonda — a etapa e o formato do pedido (sem números), para achar a causa do "Data passed to getter…"
