@@ -962,6 +962,10 @@
           const perfil = (() => { const met = {}, idade = {}; try { for (const x of entram) { const q = reqs.find((y) => (y?.id ?? y) === x.wid) || {};
             for (const k of Object.keys(q)) { const v = q[k]; if (/method|origin|source|reason|addedby|requestedby/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) { const kk = k + '=' + (/by/i.test(k) ? (v ? 'sim' : 'não') : String(v)).slice(0, 30); met[kk] = (met[kk] || 0) + 1; }
               if (/^(t|time|timestamp|creation|created|requestcreation)/i.test(k) && typeof v === 'number' && v > 0) { const seg = Date.now() / 1000 - (v > 1e12 ? v / 1000 : v), faixa = seg < 3600 ? '<1h' : seg < 86400 ? '<24h' : seg < 604800 ? '<7d' : '>=7d'; idade[faixa] = (idade[faixa] || 0) + 1; } } }
+            // v1.62.9: o app do WhatsApp (GroupXmppMethods.createParticipantAttributes) manda, para quem usa @lid: jid + `username` (se a pessoa tem) OU jid + `phone_number`.
+            // A wa-js manda sempre jid + phone_number. Hipótese do erro 500: pedido de quem tem username (telefone oculto). Aqui só contamos quantos têm.
+            let comUser = 0, semContato = 0; for (const x of entram) { try { const ct = WPP.whatsapp.ContactStore.get(x.wid); if (!ct) { semContato++; continue; } if (Object.keys(ct).some((k) => /username/i.test(k) && ct[k])) comUser++; } catch { semContato++; } }
+            met.comUsername = comUser; met.semContatoNaMemoria = semContato;
             } catch { /* só anotação */ } return { metodos: met, idade, campos: Object.keys(reqs[0]?.id !== undefined ? reqs[0] : {}).slice(0, 20) }; })();
           evLimite({ membrosAntes, informado: lim, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods, perfil });
           if (r.falhas && Object.keys(r.cods).some((k) => /\b419\b|resource-limit/i.test(k))) ls.set('az-limite-observado', String(membrosAntes + r.ok));
