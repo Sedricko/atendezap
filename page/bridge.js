@@ -879,19 +879,19 @@
       }
       const ondeDup = (g) => (meusGrupos ? meusGrupos.filter((x) => x !== g) : irmaos(g));
       const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-      const lotes = async (fn, widsList) => {
-        let ok = 0, falhas = 0, erro = null; const cods = {};   // cods: motivo da falha → quantas (só códigos/nomes de erro, sem dados de pessoas)
-        for (let i = 0; i < widsList.length; i += 20) {
-          const lote = widsList.slice(i, i + 20);
+      const lotes = async (fn, widsList, tam = 20) => {
+        let ok = 0, falhas = 0, erro = null; const cods = {}, porItem = [];   // porItem (só com tam 1): deu certo? na ordem da lista   // cods: motivo da falha → quantas (só códigos/nomes de erro, sem dados de pessoas)
+        for (let i = 0; i < widsList.length; i += tam) {
+          const lote = widsList.slice(i, i + tam);
           try {
             const res = await fn(lote);
             const ruins = Array.isArray(res) ? res.filter((x) => x && (x.error || x.code >= 400)) : [];
             for (const x of ruins) { const e = x.error?.message || x.error || x.code; let k; try { k = (typeof e === 'object' ? JSON.stringify(e) : String(e)).slice(0, 80); } catch { k = '?'; } cods[k] = (cods[k] || 0) + 1; }   // v1.62.3: objeto de erro virava "[object Object]"
-            const f = ruins.length; ok += lote.length - f; falhas += f;
-          } catch (e) { falhas += lote.length; erro = e?.message || String(e); }
-          if (i + 20 < widsList.length) await espera(1200);
+            const f = ruins.length; ok += lote.length - f; falhas += f; if (tam === 1) porItem.push(f === 0);
+          } catch (e) { falhas += lote.length; erro = e?.message || String(e); if (tam === 1) porItem.push(false); }
+          if (i + tam < widsList.length) await espera(1200);
         }
-        return { ok, falhas, erro, cods };
+        return { ok, falhas, erro, cods, porItem };
       };
       // v1.54.1: adicionar chamando o WhatsApp direto (sendAddParticipants), com o telefone e o código @lid que ele espera.
       const adicionarDireto = async (grupo, tel, lid) => {
@@ -955,18 +955,29 @@
           } else item.semVaga.push(x.f.rotulo);
         }
         if (executar && entram.length) {
-          const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid)); item.aprovados = r.ok; item.falhas += r.falhas;
+          // v1.62.9: o app do WhatsApp aprova UM pedido por chamada (GroupMembershipRequestUpdate, 1 participante, 2 s de espera). Até 30 pedidos vamos um a um (1,2 s entre eles): além de ser como o app
+          // faz, mostra QUAL pessoa falha. Acima de 30, em lotes de 20 como antes.
+          const r = await lotes((l) => WPP.group.approve(g, l), entram.map((x) => x.wid), entram.length <= 30 ? 1 : 20); item.aprovados = r.ok; item.falhas += r.falhas;
           // v1.62.4: evidência do limite — o que o servidor devolveu para este grupo (tamanho antes, limite informado, quantos entraram, códigos)
           // v1.62.8: o que os pedidos têm em comum (só CONTAGENS: método do pedido e idade por faixa) + os NOMES dos campos de um pedido, para entender o erro 500 (o app do WhatsApp
           // guarda por pedido: hora, método e quem adicionou)
-          const perfil = (() => { const met = {}, idade = {}; try { for (const x of entram) { const q = reqs.find((y) => (y?.id ?? y) === x.wid) || {};
-            for (const k of Object.keys(q)) { const v = q[k]; if (/method|origin|source|reason|addedby|requestedby/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) { const kk = k + '=' + (/by/i.test(k) ? (v ? 'sim' : 'não') : String(v)).slice(0, 30); met[kk] = (met[kk] || 0) + 1; }
-              if (/^(t|time|timestamp|creation|created|requestcreation)/i.test(k) && typeof v === 'number' && v > 0) { const seg = Date.now() / 1000 - (v > 1e12 ? v / 1000 : v), faixa = seg < 3600 ? '<1h' : seg < 86400 ? '<24h' : seg < 604800 ? '<7d' : '>=7d'; idade[faixa] = (idade[faixa] || 0) + 1; } } }
-            // v1.62.9: o app do WhatsApp (GroupXmppMethods.createParticipantAttributes) manda, para quem usa @lid: jid + `username` (se a pessoa tem) OU jid + `phone_number`.
-            // A wa-js manda sempre jid + phone_number. Hipótese do erro 500: pedido de quem tem username (telefone oculto). Aqui só contamos quantos têm.
-            let comUser = 0, semContato = 0; for (const x of entram) { try { const ct = WPP.whatsapp.ContactStore.get(x.wid); if (!ct) { semContato++; continue; } if (Object.keys(ct).some((k) => /username/i.test(k) && ct[k])) comUser++; } catch { semContato++; } }
-            met.comUsername = comUser; met.semContatoNaMemoria = semContato;
-            } catch { /* só anotação */ } return { metodos: met, idade, campos: Object.keys(reqs[0]?.id !== undefined ? reqs[0] : {}).slice(0, 20) }; })();
+          const perfil = (() => {
+            const met = {}, idade = {}, pessoas = [];
+            try {
+              for (const [n, x] of entram.entries()) {
+                const q = reqs.find((y) => (y?.id ?? y) === x.wid) || {}, ps = { ok: r.porItem?.[n] ?? null, metodo: '', idade: '', username: -1 };
+                for (const k of Object.keys(q)) { const v = q[k];
+                  if (/method|origin|source|reason|addedby|requestedby/i.test(k) && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) { const kk = k + '=' + (/by/i.test(k) ? (v ? 'sim' : 'não') : String(v)).slice(0, 30); met[kk] = (met[kk] || 0) + 1; ps.metodo += (ps.metodo ? ' ' : '') + kk; }
+                  if (/^(t|time|timestamp|creation|created|requestcreation)/i.test(k) && typeof v === 'number' && v > 0) { const seg = Date.now() / 1000 - (v > 1e12 ? v / 1000 : v), faixa = seg < 3600 ? '<1h' : seg < 86400 ? '<24h' : seg < 604800 ? '<7d' : '>=7d'; idade[faixa] = (idade[faixa] || 0) + 1; ps.idade = faixa; } }
+                // v1.62.9: o app do WhatsApp (GroupXmppMethods.createParticipantAttributes) manda, para quem usa @lid: jid + `username` (se a pessoa tem) OU jid + `phone_number`.
+                // A wa-js manda sempre jid + phone_number. Hipótese do erro 500: pedido de quem tem username (telefone oculto). username: 1 tem, 0 não tem, -1 contato fora da memória.
+                try { const ct = WPP.whatsapp.ContactStore.get(x.wid); ps.username = !ct ? -1 : Object.keys(ct).some((k) => /username/i.test(k) && ct[k]) ? 1 : 0; } catch { ps.username = -1; }
+                pessoas.push(ps);
+              }
+              met.comUsername = pessoas.filter((p) => p.username === 1).length; met.semContatoNaMemoria = pessoas.filter((p) => p.username === -1).length;
+            } catch { /* só anotação */ }
+            return { metodos: met, idade, pessoas, campos: Object.keys(reqs[0]?.id !== undefined ? reqs[0] : {}).slice(0, 20) };
+          })();
           evLimite({ membrosAntes, informado: lim, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods, perfil });
           if (r.falhas && Object.keys(r.cods).some((k) => /\b419\b|resource-limit/i.test(k))) ls.set('az-limite-observado', String(membrosAntes + r.ok));
           if (!r.erro && r.falhas) item.erro = `aprovar: o WhatsApp recusou ${r.falhas} (motivo: ${Object.entries(r.cods).map(([k, v]) => k + ' ×' + v).join(', ') || 'sem motivo'})`;
