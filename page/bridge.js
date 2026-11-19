@@ -918,7 +918,7 @@
       const pilha = (e) => String(e?.stack || '').split('\n').slice(1, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/\S*\/([^/\s)]+)\)?/g, '$1').replace(/\d{6,}/g, '#').slice(0, 70)).join(' < ') || 'sem pilha';
       const convCache = new Map();
       const codigoConvite = async (g) => { if (!convCache.has(g)) { let c = null; try { c = await WPP.group.getInviteCode(g); } catch { /* sem permissão */ } convCache.set(g, c || null); } return convCache.get(g); };
-      const MAX_ADICOES = 40; // por execução: adicionar estranhos aos poucos (o resto continua pendente)
+      const MAX_ADICOES = Math.min(40, +ls.get('az-limite-adicao') || 40);   // v1.62.9: se o servidor disse o `participant_limit`, esse é o teto por vez;  // por execução: adicionar estranhos aos poucos (o resto continua pendente)
       let adicoesFeitas = 0;
       const out = [];
       for (const g of grupos) {
@@ -976,6 +976,7 @@
             if (Date.now() < (+ls.get(PAUSA_ADD) || 0)) { item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.semVaga.push(x.f.rotulo); item.erro = `O WhatsApp pediu para ir mais devagar ao adicionar: volto a adicionar às ${new Date(+ls.get(PAUSA_ADD)).toTimeString().slice(0, 5)}. Até lá ficam pendentes.`; continue; }
             if (adicoesFeitas >= MAX_ADICOES) { item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.semVaga.push(x.f.rotulo); continue; }   // passou do teto desta vez: conta só como pendente (antes aparecia nas duas listas)
             adicoesFeitas++;
+            const seq0 = srv.seq;   // v1.62.9: a resposta do servidor a ESTE pedido é a que chega depois deste número
             try {
               // v1.54.0: o pedido vem com o código @lid; adicionar por ele dá "Data passed to getter must include an id property" (WhatsApp 2.3000.10539…).
               // Tenta primeiro pelo telefone (quando o WhatsApp sabe), depois pelo código — e anota qual caminho falhou.
@@ -999,7 +1000,15 @@
               else if (cod === 421) item.aguardando++;
               else item.falhas++;
             } catch (e) {
-              if (/rate-overlimit/i.test(e?.message)) { { const n = Math.min(PAUSAS_MIN.length, (+ls.get(NIVEL_ADD) || 0) + 1); ls.set(NIVEL_ADD, String(n)); ls.set(PAUSA_ADD, String(Date.now() + PAUSAS_MIN[n - 1] * 60000)); } item.semVaga.push(x.f.rotulo); item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.erro = 'O WhatsApp pediu para ir mais devagar ao adicionar (rate-overlimit): paro de adicionar por um tempo (cada vez que ele insiste, mais). Os pedidos ficam pendentes.'; continue; }
+              if (/rate-overlimit/i.test(e?.message)) {
+                // v1.62.9: o app do WhatsApp (código decompilado 2.26.45.83) lê `backoff` (segundos), `participant_limit` e `rate_limit_type` (GROUP/USER) da recusa por limite.
+                // Pega do traço a resposta DESTE pedido: guarda inteira na evidência (para ver os nomes reais no Web) e espera o `backoff` que o servidor mandou.
+                { const r = srv.traco.find((t) => t.seq > seq0 && /overlimit|backoff|rate_limit/i.test(String(t.volta || '') + String(t.pede || ''))) || {}, txt = String(r.pede || '') + ' ⇒ ' + String(r.volta || '');
+                  const bo = +((/\bbackoff=(\d+)/.exec(txt) || [])[1]) || 0, lp = +((/\bparticipant_limit=(\d+)/.exec(txt) || [])[1]) || 0, tipo = (/rate_limit_type=([A-Za-z_]+)/.exec(txt) || [])[1] || '';
+                  evLimite({ rateLimit: true, resposta: txt.slice(0, 700), backoffSeg: bo, participantLimit: lp, tipo });
+                  if (lp > 0) ls.set('az-limite-adicao', String(lp));
+                  if (bo > 0) ls.set(PAUSA_ADD, String(Date.now() + Math.min(bo, 172800) * 1000));   // o que o servidor mandou (no máximo 48 h)
+                  else { const n = Math.min(PAUSAS_MIN.length, (+ls.get(NIVEL_ADD) || 0) + 1); ls.set(NIVEL_ADD, String(n)); ls.set(PAUSA_ADD, String(Date.now() + PAUSAS_MIN[n - 1] * 60000)); } } item.semVaga.push(x.f.rotulo); item.redirecionar = item.redirecionar.filter((y) => y.quem !== x.f.rotulo); item.erro = 'O WhatsApp pediu para ir mais devagar ao adicionar (rate-overlimit): paro de adicionar por um tempo (cada vez que ele insiste, mais). Os pedidos ficam pendentes.'; continue; }
               // v1.54.1: não conseguiu adicionar: em vez de perder a pessoa, vira convite pronto do outro grupo (botão "Enviar convites").
               const code = await codigoConvite(x.destino);
               if (code) { item.porConvite = (item.porConvite || 0) + 1; item.convites.push({ id: x.f.tel ? x.f.tel + '@c.us' : String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code, exp: null }); }
