@@ -34,6 +34,10 @@
       if (!ausentes.some((a) => a.nome === m[1])) ausentes.push({ nome: m[1], busca: m[2].slice(0, 160) });
       return;
     }
+    // v1.65.1: a wa-js também avisa "Property f or default.f was not found for f in module M" quando LEMOS uma função que o WhatsApp tirou daquele módulo (o curador varre as funções e a leitura dispara o aviso).
+    // É a mesma coisa de "Module X was not found": função ausente, não erro da extensão. Anota (Diagnóstico › curador/ausentes) e não repassa (senão o Chrome mostra em chrome://extensions).
+    const p = typeof args[0] === 'string' && /^Property (\S+) or default\.\S+ was not found for \S+ in module (\S+)/.exec(args[0]);
+    if (p) { const nome = p[2] + '.' + p[1]; if (!ausentes.some((a) => a.nome === nome)) ausentes.push({ nome, busca: 'propriedade ausente no módulo' }); return; }
     // a wa-js avisa "func is not a function" quando uma das 44 funções internas do WhatsApp que ela embrulha deixou de existir. QUAL foi? (pela pilha + lib/wrapalvos.js).
     // Conhecida e inofensiva (isLidMigrated): só anota e ignora. Outra: segue como aviso, mas com o NOME da função, para o relatório mostrar o que mudou no WhatsApp.
     if (args[0] === 'func is not a function' && window.AZWRAP) {
