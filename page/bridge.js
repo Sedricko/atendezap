@@ -189,7 +189,7 @@
         const alvo = tokensDe(met); if (!alvo.size) { ausentes.push(par); continue; }
         const lugares = [['objeto', O], ['funcoes', F]], cands = [];
         for (const [onde, o] of lugares) { let ks = []; try { ks = Object.keys(o); } catch { ks = []; } for (const k of ks) { if (k === met) continue; let f; try { f = o[k]; } catch { continue; } if (typeof f !== 'function') continue;
-          const t = tokensDe(k); let todos = true; for (const x of alvo) if (!t.has(x)) { todos = false; break; } if (!todos || t.size - alvo.size > (/^get/.test(met) ? 1 : 0)) continue;   // função de ação: o nome tem que dizer EXATAMENTE a mesma coisa
+          const t = tokensDe(k); let todos = true; for (const x of alvo) if (!t.has(x)) { todos = false; break; } if (!todos || t.size - alvo.size > (/^get/.test(met) ? 1 : 0) || (t.has('lid') && !alvo.has('lid')) || (t.has('pn') && !alvo.has('pn'))) continue;   /* nunca troca número por LID */   // função de ação: o nome tem que dizer EXATAMENTE a mesma coisa
           const preferido = (/throw/i.test(met) && /enforce|throw/i.test(k)) || (!/throw/i.test(met) && !/enforce|throw/i.test(k)); cands.push({ onde, k, f, o, t: t.size, preferido }); } }
         cands.sort((a, b) => (b.preferido - a.preferido) || (a.t - b.t) || (a.onde === 'objeto' ? -1 : 1));
         let feito = false;
