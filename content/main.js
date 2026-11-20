@@ -105,7 +105,11 @@
     ATIV.unshift({ t: new Date().toLocaleTimeString('pt-BR'), f: m, ms: Math.round(ms), ok: !erro, pede: pede || '', volta: erro ? 'erro' : volta || '' }); if (ATIV.length > 400) ATIV.length = 400;
   };
   // v1.52.1: enquanto o pacote não sai, os dados ACUMULAM: erros e tempos da ponte do dia sobrevivem à recarga da aba
-  chrome.storage.local.get(['logErros', 'ponteDia']).then((d) => {
+  // v1.63.1: atualização nova = registros novos (erros e anotações da sonda da versão antiga não confundem a análise). Só os registros; opções e dados ficam.
+  const limparLocal = () => { LOG.length = 0; for (const k in PONTE) delete PONTE[k]; try { localStorage.removeItem('az-sonda-antes'); localStorage.removeItem('az-evidencia-limite'); } catch { /* sem acesso */ } return chrome.storage.local.set({ logErros: [], ponteDia: null }).catch(() => {}); };
+  chrome.storage.local.get(['logErros', 'ponteDia', 'versaoLog']).then(async (d) => {
+    const v = chrome.runtime.getManifest().version;
+    if (d.versaoLog !== v) { if (d.versaoLog) { await limparLocal(); d.logErros = []; d.ponteDia = null; } chrome.storage.local.set({ versaoLog: v }).catch(() => {}); }
     const DIA = 864e5; for (const e of d.logErros || []) if (LOG.length < 60 && e.ts && Date.now() - e.ts < DIA) LOG.push(e);   // v1.53.8: erro com mais de 24 h (ou sem data, das versões antigas) sai sozinho
     if ((d.logErros || []).length !== LOG.length) chrome.storage.local.set({ logErros: LOG.slice(0, 60) }).catch(() => {});
     if (d.ponteDia?.dia === new Date().toDateString()) for (const [m, x] of Object.entries(d.ponteDia.dados || {})) { const y = (PONTE[m] ||= { n: 0, erros: 0, ms: 0, max: 0 }); y.n += x.n || 0; y.erros += x.erros || 0; y.ms += x.ms || 0; y.max = Math.max(y.max, x.max || 0); }
@@ -5860,6 +5864,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
           h('div', { class: 'center' },
             h('button', { class: 'gbtn sm', title: 'UM arquivo .zip com relatório, mapa do WhatsApp (e o que mudou), estrutura da tela, ambiente, erros, chamadas e envios à IA. Sem mensagens, contatos, convite nem chave: é o que enviar ao Claude', onclick: () => pacoteDiagnostico(res) }, 'Gerar pacote de diagnóstico (.zip)'),
             h('button', { class: 'gbtn out sm', title: 'Manda AGORA o pacote completo para a planilha do administrador (aba Pacotes). Também vai sozinho de hora em hora.', onclick: (e) => comEspera(e.currentTarget, 'Enviando…', () => pacoteParaPlanilha(true)) }, 'Enviar pacote para a planilha'),
+            h('button', { class: 'gbtn out sm', title: 'Apaga os registros (erros, tempos e o que a sonda anotou) para começar do zero. Não mexe nas suas opções nem nos seus dados. Igual ao "Limpar Registro" do app.', onclick: async () => { if (!await confirmar('Limpar os registros de erros, tempos e da sonda?\n\nSuas opções e dados não mudam.')) return; await limparLocal(); await call('limparRegistros').catch(() => {}); toast('Registros limpos'); renderPanel(); } }, 'Limpar registros'),
             h('button', { class: 'gbtn out sm', onclick: () => baixarRelatorio(res) }, 'Baixar relatório'),
             h('button', { class: 'gbtn out sm', title: 'Relatório completo em JSON (copia para a área de transferência)', onclick: () => copiarRelatorio(res) }, 'Copiar tudo'),
             h('button', { class: 'gbtn out sm', title: 'Foto da ESTRUTURA da tela (sem mensagens nem contatos) para resolver problemas visuais: envie junto com um print', onclick: baixarEstrutura }, 'Capturar estrutura da tela'),

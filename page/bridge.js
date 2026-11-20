@@ -188,19 +188,18 @@
         const ja = curados.find((c) => c.par === par); if (ja) { try { if (typeof O[met] !== 'function') { O[met] = ja.__f; } } catch { /* fica */ } continue; }
         const alvo = tokensDe(met); if (!alvo.size) { ausentes.push(par); continue; }
         const lugares = [['objeto', O], ['funcoes', F]], cands = [];
-        for (const [onde, o] of lugares) { let ks = []; try { ks = Object.keys(o); } catch { ks = []; } for (const k of ks) { if (k === met) continue; let f; try { f = o[k]; } catch { continue; } if (typeof f !== 'function') continue;
+        for (const [onde, o] of lugares) { let ks = []; try { ks = Object.keys(o); } catch { ks = []; } for (const k of ks) { if (k === met && onde === 'objeto') continue;   /* função do mesmo nome noutro módulo vale (o WhatsApp muda funções de módulo) */ let f; try { f = o[k]; } catch { continue; } if (typeof f !== 'function') continue;
           const t = tokensDe(k); let todos = true; for (const x of alvo) if (!t.has(x)) { todos = false; break; } if (!todos || t.size - alvo.size > (/^get/.test(met) ? 1 : 0) || (t.has('lid') && !alvo.has('lid')) || (t.has('pn') && !alvo.has('pn'))) continue;   /* nunca troca número por LID */   // função de ação: o nome tem que dizer EXATAMENTE a mesma coisa
           const preferido = (/throw/i.test(met) && /enforce|throw/i.test(k)) || (!/throw/i.test(met) && !/enforce|throw/i.test(k)); cands.push({ onde, k, f, o, t: t.size, preferido }); } }
         cands.sort((a, b) => (b.preferido - a.preferido) || (a.t - b.t) || (a.onde === 'objeto' ? -1 : 1));
         let feito = false;
         for (const c of cands) {
-          if (/^get/.test(met) && c.f.length === 0) {   // getter sem argumento: confere o resultado antes de usar
-            let v; try { v = c.f.call(c.o); } catch { continue; } if (v === undefined || v === null) continue;
-            if (alvo.has('lid') && !ehLid(v)) continue; if (alvo.has('pn') && ehLid(v)) continue;
-          } else if (c.f.length !== (typeof O[met] === 'function' ? O[met].length : c.f.length)) continue;
+          if (!/^get/.test(met) || c.f.length !== 0) continue;   // v1.63.1: só instala o que dá para CONFERIR chamando (getter sem argumento); getMe<-getIsMe (função com argumento) quebrava o envio de contato
+          let v; try { v = c.f.call(c.o); } catch { continue; } if (v === undefined || v === null) continue;
+          if (alvo.has('lid') && !ehLid(v)) continue; if (alvo.has('pn') && ehLid(v)) continue;
           const orig = c.f, o = c.o, lanca = /throw/i.test(met), w = function (...a) { const x = orig.apply(o, a); if (lanca && (x === undefined || x === null)) throw new Error('sem valor'); return x; };
           try { O[met] = w; } catch { /* objeto travado */ }
-          if (typeof O[met] === 'function') { curados.push({ par, usou: `${c.onde}.${c.k}`, ok: true, semConferir: !(/^get/.test(met) && c.f.length === 0), quando: new Date().toLocaleTimeString('pt-BR'), __f: w }); feito = true; break; }
+          if (typeof O[met] === 'function') { curados.push({ par, usou: `${c.onde}.${c.k}`, ok: true, quando: new Date().toLocaleTimeString('pt-BR'), __f: w }); feito = true; break; }
         }
         if (!feito) ausentes.push(par + (cands.length ? ` (candidatas: ${cands.slice(0, 3).map((c) => c.k).join(', ')})` : ''));
       }
@@ -596,6 +595,10 @@
     recadoLimpar: () => recadoEscreve('', EXEMPLO_SEG),
     // Liga/desliga a sonda do servidor (fica guardado neste navegador; ligada, entra sozinha a cada abertura do WhatsApp)
     sondaServidor: (on) => { if (on) { ls.set(SRV, '1'); srvInstala(); } else { ls.set(SRV, '0'); ls.del('az-sonda-antes'); srvTira(); } return srvEstado(); },
+    // v1.63.1 (Johon: "limpar os logs para ver o que a nova atualização traz"): zera o que a sonda anotou (igual ao "Limpar Registro" do app). Não mexe em opções nem no que foi configurado.
+    limparRegistros: () => { for (const k of ['traco', 'ultimos', 'chegadas', 'erros', 'falhas']) srv[k].length = 0; for (const k of ['vistos', 'contagem', 'errosConta', 'porAcao', 'estranhas', 'porOrigem']) srv[k] = {};
+      if (cedo) for (const k of ['marcos', 'socket', 'workers', 'erros']) if (Array.isArray(cedo[k])) cedo[k].length = 0;
+      ls.del('az-sonda-antes'); ls.del('az-evidencia-limite'); return true; },
     ready: () => { const ok = isReady(); if (ok) compatLid(); return ok; },
     auditoria: () => ({ externas, recusadas, ultimas: auditoria.slice(-30) }),
     // Quem é este contato? (salvo na agenda? quais etiquetas?) Decide se o robô atende.
