@@ -168,8 +168,25 @@
   const limiteGrupo = async () => { let l = 1024; try { const x = await WPP.group.getGroupSizeLimit(); if (x > 0) l = x; } catch { /* usa 1024 */ } const o = +ls.get('az-limite-observado') || 0; return o > 0 && o < l ? o : l; };
   const evLimite = (o) => { try { const l = JSON.parse(ls.get('az-evidencia-limite') || '[]'); l.unshift({ t: new Date().toLocaleString('pt-BR'), ...o }); ls.set('az-evidencia-limite', JSON.stringify(l.slice(0, 30))); } catch { /* só anotação */ } };
   const isReady = () => !!(window.WPP && (WPP.isFullReady || WPP.isReady || WPP.loader?.isFullReady || WPP.loader?.isReady));
-  // v1.62.2: o WhatsApp renomeou UserPrefs.getMeLidUserOrThrow e a wa-js 4.7.1 ainda a chama ao enviar arquivo (pacote de 18/11: 210 falhas de "sendFile"). Usa a que existe.
-  const compatLid = () => { try { const U = WPP.whatsapp.UserPrefs; if (U && typeof U.getMeLidUserOrThrow !== 'function' && typeof U.getMaybeMeLidUser === 'function') U.getMeLidUserOrThrow = () => U.getMaybeMeLidUser(); } catch { /* sem UserPrefs ainda */ } };
+  // v1.62.10: o WhatsApp renomeia a função que devolve o MEU LID e a wa-js 4.7.1 ainda chama `UserPrefs.getMeLidUserOrThrow` ao enviar texto, contato e arquivo (pacotes de 18/11 e 20/11:
+  // sendFile 210×, sendText e sendContact). Na versão 2.3000.1055414421 o `getMaybeMeLidUser` que o quebra-galho da 1.62.2 usava NÃO existe mais; os nomes que existem são
+  // getCurrentLid / getEnforceCurrentLid (lista de funções do pacote). Procura, em ordem, o que existir e CONFERE se devolve um LID antes de usar; o que achou fica em __azCompatLid (vai no pacote).
+  const compatLid = () => {
+    try {
+      const U = WPP.whatsapp.UserPrefs; if (!U || typeof U.getMeLidUserOrThrow === 'function') return;
+      const F = WPP.whatsapp.functions || {}, nomes = ['getEnforceCurrentLid', 'getCurrentLid', 'getMaybeMeLidUser', 'getMeLid', 'getMyLid'], tentou = [];
+      const ehLid = (v) => !!v && (v.server === 'lid' || /@lid$/.test(String(v._serialized || v)));
+      for (const n of nomes) for (const [onde, o] of [['funcoes', F], ['UserPrefs', U]]) {
+        const f = o[n]; if (typeof f !== 'function') continue;
+        let v = null; try { v = f.call(o); } catch (e) { tentou.push(`${onde}.${n}: erro`); continue; }
+        if (!ehLid(v)) { tentou.push(`${onde}.${n}: não é LID`); continue; }
+        U.getMeLidUserOrThrow = () => { const x = f.call(o); if (!x) throw new Error('sem LID'); return x; };
+        window.__azCompatLid = { usou: `${onde}.${n}`, tentou, quando: new Date().toLocaleTimeString('pt-BR') }; return;
+      }
+      window.__azCompatLid = { usou: null, tentou, nomesNaUserPrefs: Object.keys(U).filter((k) => typeof U[k] === 'function' && /lid|me/i.test(k)).slice(0, 30), nomesNasFuncoes: Object.keys(F).filter((k) => /lid/i.test(k)).slice(0, 30) };
+    } catch { /* sem UserPrefs ainda */ }
+  };
+  setInterval(compatLid, 3000);   // a wa-js chama em qualquer envio: não dá para esperar o painel pedir
   // Mesmo formato do original: número puro vira @c.us; grupos têm id longo.
   const toWid = (e) => (!e ? '' : /@[\w.]+$/.test(e) ? e : e + (e.length > 16 ? '@g.us' : '@c.us'));   // já tem @ (inclusive @newsletter e @broadcast): fica como está
   // Resolve para o id que o WhatsApp usa de fato (pode ser @lid nas versões novas)
@@ -741,13 +758,13 @@
     },
     // Tema do próprio WhatsApp ('dark' | 'light' | 'system'); fica salvo e a wa-js recarrega a página.
     setTheme: async (t) => { await WPP.conn.setTheme(t); return true; },
-    sendText: async (id, text) => { await WPP.chat.sendTextMessage(id, text, { createChat: true }); return true; },
+    sendText: async (id, text) => { compatLid(); await WPP.chat.sendTextMessage(id, text, { createChat: true }); return true; },
     sendFile: async (id, dataUrl, opts) => { compatLid(); await WPP.chat.sendFileMessage(id, dataUrl, { createChat: true, ...opts }); return true; },
     composing: async (id, s) => { await WPP.chat.markIsComposing(id, s * 1000); await sleep(s * 1000); return true; },
     recording: async (id, s) => { await WPP.chat.markIsRecording(id, s * 1000); await sleep(s * 1000); return true; },
     archive: async (id, v) => { await WPP.chat.archive(id, v); return true; },
     markUnread: async (id) => { await WPP.chat.markIsUnread(id); return true; },
-    sendContact: async (id, numero, nome) => { await WPP.chat.sendVCardContactMessage(id, { id: numero + '@c.us', name: nome }); return true; },
+    sendContact: async (id, numero, nome) => { compatLid(); await WPP.chat.sendVCardContactMessage(id, { id: numero + '@c.us', name: nome }); return true; },
     block: async (id) => { await (WPP.blocklist?.blockContact || WPP.contact.blockContact)(id); return true; },
     // Fixar do AtendeZap (mesmo mecanismo do original): chat.pin = timestamp só neste navegador,
     // sem limite de 3 e sem ir ao servidor. Quem está mais acima na lista recebe o maior valor.
@@ -1697,6 +1714,7 @@
         // v1.52.6: as sondas de visualização única (sondaViewOnce/entregaViewOnce) foram REMOVIDAS: regra do projeto, nunca ajudar a abrir visualização única.
         statusExports: (() => { try { return statusExports(); } catch { return null; } })(),
         limites: (() => { try { return api.limitesWA(); } catch { return null; } })(),
+        compatLid: window.__azCompatLid || null,   // v1.62.10: qual função do WhatsApp foi usada no lugar da que a wa-js procura
         recursos: recursosInternos(),
         tela: { testids: conta('[data-testid]', 'data-testid'), icones: conta('[data-icon]', 'data-icon'), temMain: !!document.getElementById('main'), temSide: !!document.getElementById('side') },
       };
