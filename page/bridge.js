@@ -207,8 +207,14 @@
       window.__azCurador = { verificados: n, ausentes: ausentes.slice(0, 40), curados: curados.map(({ __f, ...r }) => r), ultima: curador.ultima };
     } catch { /* sem o WhatsApp ainda */ }
   };
+  // v1.63.2: função que o WhatsApp MUDOU DE MÓDULO (pacote de 20/11 WA 2.3000.1055517766: `getStatusContacts` saiu de WAWebUserPrefsStatus e foi para WAWebStatusContactUtils; a wa-js avisa
+  // "Property getStatusContacts … was not found"). Copia a função para o módulo onde a wa-js a procura, só se faltar lá e existir lá no destino. [módulo que a wa-js usa, função, módulo novo]
+  const MUDOU = [['WAWebUserPrefsStatus', 'getStatusContacts', 'WAWebStatusContactUtils']], movidos = [];
+  const moverFuncoes = () => { for (const [de, fn, para] of MUDOU) { try {
+    if (movidos.includes(fn)) continue; const A = WPP.loader.loadModule(de), B = WPP.loader.loadModule(para); if (!A || !B || typeof B[fn] !== 'function') continue;
+    if (typeof A[fn] === 'function' || typeof A.default?.[fn] === 'function') continue; A[fn] = B[fn]; if (typeof A[fn] === 'function') { movidos.push(fn); window.__azCurador && (window.__azCurador.movidos = [...movidos]); } } catch { /* módulo travado: fica */ } } };
   const compatLid = curar;   // o nome antigo continua valendo onde já era chamado
-  setInterval(curar, 3000);
+  setInterval(() => { curar(); moverFuncoes(); }, 3000);
   // Mesmo formato do original: número puro vira @c.us; grupos têm id longo.
   const toWid = (e) => (!e ? '' : /@[\w.]+$/.test(e) ? e : e + (e.length > 16 ? '@g.us' : '@c.us'));   // já tem @ (inclusive @newsletter e @broadcast): fica como está
   // Resolve para o id que o WhatsApp usa de fato (pode ser @lid nas versões novas)
@@ -599,6 +605,14 @@
     limparRegistros: () => { for (const k of ['traco', 'ultimos', 'chegadas', 'erros', 'falhas']) srv[k].length = 0; for (const k of ['vistos', 'contagem', 'errosConta', 'porAcao', 'estranhas', 'porOrigem']) srv[k] = {};
       if (cedo) for (const k of ['marcos', 'socket', 'workers', 'erros']) if (Array.isArray(cedo[k])) cedo[k].length = 0;
       ls.del('az-sonda-antes'); ls.del('az-evidencia-limite'); return true; },
+    // v1.63.2 (Johon: "precisamos ler tudo e entender tudo"): o TEXTO das funções do WhatsApp que importam para o que a extensão usa (conta, identificadores LID/número, envio, grupos, privacidade).
+    // Só código do WhatsApp (nada de conversa); cada função até 1500 letras, no máximo ~1,5 MB. `extra` = nomes de módulo/função a incluir (ex.: os que apareceram em erros).
+    codigoWA: (extra = []) => { const re = new RegExp('UserPrefs|MeUser|LidMigrat|LidPn|WidFactory|WAWebWid|SendMsg|SendTextMsg|SendContact|VCard|GroupMembership|MembershipRequest|PrivacyToken|Capping' + (extra.length ? '|' + extra.map((x) => String(x).replace(/[^\w]/g, '')).filter(Boolean).join('|') : ''), 'i'), out = {}; let total = 0, mods = 0;
+      try { const mm = WPP.loader.__debug?.().modulesMap || {};
+        for (const id of Object.keys(mm)) { if (total > 1.5e6) break; if (!mm[id]?.factoryFinished || !re.test(id)) continue; let m = null; try { m = loadMod(id); } catch { m = null; } if (!m || typeof m !== 'object') continue;
+          const o = {}; for (const k of Object.keys(m).slice(0, 80)) { let f; try { f = m[k]; } catch { continue; } if (typeof f !== 'function') continue; let t = ''; try { t = Function.prototype.toString.call(f).slice(0, 1500); } catch { continue; } o[k] = t; total += t.length; }
+          if (Object.keys(o).length) { out[id] = o; mods++; } } } catch { /* sem registro */ }
+      return { modulos: mods, letras: total, codigo: out, pilhas: window.__azPilhas || [] }; },
     ready: () => { const ok = isReady(); if (ok) compatLid(); return ok; },
     auditoria: () => ({ externas, recusadas, ultimas: auditoria.slice(-30) }),
     // Quem é este contato? (salvo na agenda? quais etiquetas?) Decide se o robô atende.
@@ -1836,6 +1850,7 @@
       post({ kind: 'res', id: d.id, result, fp, fv });   // fp/fv = a FORMA do que foi pedido e do que voltou (sem conteúdo), para o registro de atividade
     } catch (err) {
       try { if (!PASSIVAS.has(d.method)) srvErro({ t: new Date().toLocaleTimeString('pt-BR'), d: '✖', via: 'extensão', acao: d.method, pede: `${d.method}(${fp})` }, 'erro: ' + limpo(err?.message || err)); } catch { /* só anotação */ }
+      try { (window.__azPilhas ||= []).unshift({ t: new Date().toLocaleTimeString('pt-BR'), metodo: d.method, msg: String(err?.message || err).slice(0, 200), pilha: String(err?.stack || '').split('\n').slice(0, 8).map((l) => l.replace(/https?:\/\/[^\s)]+\//g, '').slice(0, 160)) }); window.__azPilhas.length = Math.min(window.__azPilhas.length, 15); } catch { /* só ajuda */ }   // v1.63.2: a LINHA onde o erro estourou, para não deduzir
       post({ kind: 'res', id: d.id, error: err?.message || String(err), fp });
     } finally { const q = (emCurso.get(d.method) || 1) - 1; if (q > 0) emCurso.set(d.method, q); else emCurso.delete(d.method); }
   });
