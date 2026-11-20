@@ -35,11 +35,13 @@ def nomes_usados():
         ns.update(re.findall(r'"([A-Za-z_][A-Za-z0-9_]{3,})"', m.group(1)))
     b = open(RAIZ + '/page/bridge.js', errors='ignore').read()
     ns.update(re.findall(r'(?:functions|F|FN)\??\.([A-Za-z_][A-Za-z0-9_]{3,})', b))
+    m = re.search(r'ESPERADO_WAJS = \[(.*?)\];', b, re.S)   # pares Objeto.método que a wa-js chama (o curador da ponte)
+    if m: ns.update(x.split('.')[1] for x in re.findall(r'"([A-Za-z]+\.[A-Za-z_][A-Za-z0-9_]*)"', m.group(1)))
     return ns
 def mapa_exports(mods, nomes):
     """função -> {módulo: hash do texto}; só módulos que EXPORTAM a função (l.nome=…)."""
     por = {}
-    pad = re.compile(r'[,;{(]\s*[A-Za-z_$][\w$]?\.([A-Za-z_][A-Za-z0-9_]{3,})=')
+    pad = re.compile(r'[,;{}()]\s*[A-Za-z_$][\w$]?\.([A-Za-z_][A-Za-z0-9_]{3,})=')
     for mod, txt in mods.items():
         ex = set(pad.findall(txt[-6000:])) & nomes
         for f in ex: por.setdefault(f, {})[mod] = hashlib.sha1(txt.encode('utf8', 'ignore')).hexdigest()[:10]

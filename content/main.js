@@ -1937,7 +1937,8 @@
     ];
   }
   // ----- Padronizar o conjunto: mesma descrição/nome/ícone/permissões em todos os grupos (cada campo é opcional) -----
-  function abrirPad(c) { uni.pad = { c, desc: '', nome: '', ann: '', restr: '', icone: null, iconeNome: '', fase: 'form', res: null }; renderPanel(); }
+  function abrirPad(c) { uni.pad = { c, desc: '', nome: '', ann: '', restr: '', icone: null, iconeNome: '', fase: 'form', res: null, lim: null }; renderPanel();
+    call('limitesWA').then((l) => { if (uni.pad?.c === c) { uni.pad.lim = l; renderPanel(); } }).catch(() => {}); }   // v1.65.0: tamanho máximo da descrição e do nome vem do WhatsApp (não de número nosso)
   const triEstado = (v) => (v === 'on' ? true : v === 'off' ? false : undefined);
   function resumoPad(d) {
     const l = [];
@@ -1968,8 +1969,8 @@
       h('div', { class: 'rowf' }, voltar, h('b', { class: 'grow' }, `Padronizar "${d.c.nome}"`)),
       h('p', { class: 'hint' }, `Vale para os ${d.c.grupos.length} grupos do conjunto. Deixe em branco / "Não mexer" o que não quiser mudar.`),
       d.erro ? h('p', { class: 'hint dan' }, d.erro) : null,
-      h('label', { class: 'lb' }, 'Descrição (regras e avisos)', h('textarea', { class: 'in', rows: 6, maxlength: 2048, placeholder: 'Texto novo para a descrição de todos os grupos', value: d.desc, oninput: (e) => { d.desc = e.target.value; } })),
-      h('label', { class: 'lb' }, 'Nome (igual em todos)', h('input', { class: 'in', maxlength: 100, placeholder: 'Opcional', value: d.nome, oninput: (e) => { d.nome = e.target.value; } })),
+      h('label', { class: 'lb' }, 'Descrição (regras e avisos)', h('textarea', { class: 'in', rows: 6, maxlength: d.lim?.descGrupo || undefined, placeholder: 'Texto novo para a descrição de todos os grupos', value: d.desc, oninput: (e) => { d.desc = e.target.value; } }), h('small', { class: 'hint' }, d.lim?.descGrupo ? `Máximo que o WhatsApp aceita: ${fmtN(d.lim.descGrupo)} letras.` : 'O WhatsApp não informou o máximo; se passar, ele recusa.')),
+      h('label', { class: 'lb' }, 'Nome (igual em todos)', h('input', { class: 'in', maxlength: d.lim?.assuntoGrupo || undefined, placeholder: 'Opcional', value: d.nome, oninput: (e) => { d.nome = e.target.value; } })),
       sel('ann', 'Quem pode enviar mensagens', 'Só admins enviam', 'Todos enviam'),
       sel('restr', 'Quem pode editar os dados do grupo', 'Só admins editam', 'Todos editam'),
       h('label', { class: 'file' }, d.iconeNome ? '🖼️ ' + d.iconeNome + ' (trocar)' : '🖼️ Escolher o ícone (opcional)…',
