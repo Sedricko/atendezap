@@ -613,6 +613,16 @@
           const o = {}; for (const k of Object.keys(m).slice(0, 80)) { let f; try { f = m[k]; } catch { continue; } if (typeof f !== 'function') continue; let t = ''; try { t = Function.prototype.toString.call(f).slice(0, 1500); } catch { continue; } o[k] = t; total += t.length; }
           if (Object.keys(o).length) { out[id] = o; mods++; } } } catch { /* sem registro */ }
       return { modulos: mods, letras: total, codigo: out, pilhas: window.__azPilhas || [] }; },
+    // v1.63.3 (Johon: "não quero nada faltando", "precisamos entender tudo"): TODOS os módulos que o WhatsApp já carregou, o texto COMPLETO de cada função exportada (sem corte) e, se o registro guardar, o texto da fábrica do módulo
+    // (onde ficam os corpos das funções assíncronas). `codigoIds` lista e mostra a forma do registro; `codigoLote(ids)` devolve um pedaço (a extensão junta). Só código do WhatsApp; nenhuma conversa.
+    codigoIds: () => { let mm = {}; try { mm = WPP.loader.__debug?.().modulesMap || {}; } catch { mm = {}; } const todos = Object.keys(mm), ids = todos.filter((id) => mm[id]?.factoryFinished); let forma = null;
+      try { const r = mm[ids[0]]; forma = Object.fromEntries(Object.keys(r).map((k) => [k, r[k] === null ? 'null' : Array.isArray(r[k]) ? 'array' : typeof r[k]])); } catch { forma = null; } return { total: todos.length, carregados: ids.length, forma, ids }; },
+    codigoLote: (ids = []) => { let mm = {}; try { mm = WPP.loader.__debug?.().modulesMap || {}; } catch { mm = {}; } const out = {};
+      for (const id of ids) { const rec = mm[id] || {}, o = {}; let fab = ''; for (const k of ['factory', 'f', 'fn', 'exec', '_factory', 'callback', 'load']) { try { if (typeof rec[k] === 'function') { fab = Function.prototype.toString.call(rec[k]); break; } } catch { /* sem texto */ } }
+        let m = null; try { m = loadMod(id); } catch { m = null; }
+        if (m && (typeof m === 'object' || typeof m === 'function')) { let ks = []; try { ks = Object.keys(m); } catch { ks = []; } for (const k of ks.slice(0, 400)) { let f; try { f = m[k]; } catch { continue; } if (typeof f !== 'function') continue; try { o[k] = Function.prototype.toString.call(f); } catch { /* sem texto */ } } }
+        if (fab || Object.keys(o).length) out[id] = { ...(fab ? { fabrica: fab } : {}), funcoes: o }; }
+      return out; },
     ready: () => { const ok = isReady(); if (ok) compatLid(); return ok; },
     auditoria: () => ({ externas, recusadas, ultimas: auditoria.slice(-30) }),
     // Quem é este contato? (salvo na agenda? quais etiquetas?) Decide se o robô atende.

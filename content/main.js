@@ -5316,6 +5316,24 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       toast(`Mapa salvo (${mapa.totalModulos} módulos · ${Math.round(texto.length / 1024)} KB). Envie o arquivo ao Claude quando precisar de ajuste.`, 6000);
     } catch (e) { if (retornar === true) throw e; toast('Não foi possível gerar o mapa: ' + e.message); }
   }
+  // v1.63.3: o código do WhatsApp inteiro (o que já carregou) num .gz: lê em fatias para não travar a aba; o arquivo diz o que conseguiu e o que não conseguiu ler.
+  async function baixarCodigoWA() {
+    try {
+      const l = await call('codigoIds'); if (!l?.ids?.length) return toast('O WhatsApp ainda não terminou de abrir. Tente de novo em instantes.');
+      const partes = ['{"atendezap":' + JSON.stringify(chrome.runtime.getManifest().version) + ',"quando":' + JSON.stringify(new Date().toISOString()) + ',"whatsapp":' + JSON.stringify((await call('diag').catch(() => ({}))).waVersion || null) + ',"total":' + l.total + ',"carregados":' + l.carregados + ',"formaRegistro":' + JSON.stringify(l.forma) + ',"modulos":{'];
+      let primeiro = true, letras = 0, comFabrica = 0, mods = 0;
+      for (let i = 0; i < l.ids.length; i += 40) {
+        const lote = await call('codigoLote', l.ids.slice(i, i + 40)).catch(() => ({}));
+        for (const [id, v] of Object.entries(lote)) { mods++; if (v.fabrica) comFabrica++; const t = JSON.stringify(v); letras += t.length; partes.push((primeiro ? '' : ',') + JSON.stringify(id) + ':' + t); primeiro = false; }
+        if (i % 400 === 0) toast(`Lendo o WhatsApp… ${Math.min(i + 40, l.ids.length)}/${l.ids.length}`, 2500);
+        await sleep(0);
+      }
+      partes.push('},"resumo":{"modulosComTexto":' + mods + ',"comTextoDaFabrica":' + comFabrica + ',"letras":' + letras + '}}');
+      const gz = await new Response(new Blob(partes).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+      baixar(`atendezap-codigo-whatsapp-${stamp()}.json.gz`, gz, 'application/gzip');
+      toast(`Código do WhatsApp salvo: ${mods} módulos (${comFabrica} com o texto do módulo inteiro), ${Math.round(gz.size / 1048576 * 10) / 10} MB. Envie o arquivo ao Claude.`, 9000);
+    } catch (e) { toast('Não consegui ler o código do WhatsApp: ' + String(e.message || e).slice(0, 120)); }
+  }
   // v1.47: UM arquivo .zip com tudo o que o Claude precisa para analisar (sem mensagens, contatos, telefones, convite, chave da IA ou endereço da planilha)
   async function pacoteDiagnostico(pronto) {
     toast('Montando o pacote de diagnóstico… (leva uns 30 segundos; deixe a tela como está o problema)', 6000);
@@ -5866,6 +5884,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
             h('button', { class: 'gbtn sm', title: 'UM arquivo .zip com relatório, mapa do WhatsApp (e o que mudou), estrutura da tela, ambiente, erros, chamadas e envios à IA. Sem mensagens, contatos, convite nem chave: é o que enviar ao Claude', onclick: () => pacoteDiagnostico(res) }, 'Gerar pacote de diagnóstico (.zip)'),
             h('button', { class: 'gbtn out sm', title: 'Manda AGORA o pacote completo para a planilha do administrador (aba Pacotes). Também vai sozinho de hora em hora.', onclick: (e) => comEspera(e.currentTarget, 'Enviando…', () => pacoteParaPlanilha(true)) }, 'Enviar pacote para a planilha'),
             h('button', { class: 'gbtn out sm', title: 'Apaga os registros (erros, tempos e o que a sonda anotou) para começar do zero. Não mexe nas suas opções nem nos seus dados. Igual ao "Limpar Registro" do app.', onclick: async () => { if (!await confirmar('Limpar os registros de erros, tempos e da sonda?\n\nSuas opções e dados não mudam.')) return; await limparLocal(); await call('limparRegistros').catch(() => {}); toast('Registros limpos'); renderPanel(); } }, 'Limpar registros'),
+            h('button', { class: 'gbtn out sm', title: 'TODO o código do WhatsApp Web que já está carregado (texto completo das funções), compactado, para o Claude ler e entender. Só código do WhatsApp: nenhuma conversa nem dado seu. Leva alguns minutos.', onclick: (e) => comEspera(e.currentTarget, 'Lendo o WhatsApp…', baixarCodigoWA) }, 'Baixar código do WhatsApp (tudo)'),
             h('button', { class: 'gbtn out sm', onclick: () => baixarRelatorio(res) }, 'Baixar relatório'),
             h('button', { class: 'gbtn out sm', title: 'Relatório completo em JSON (copia para a área de transferência)', onclick: () => copiarRelatorio(res) }, 'Copiar tudo'),
             h('button', { class: 'gbtn out sm', title: 'Foto da ESTRUTURA da tela (sem mensagens nem contatos) para resolver problemas visuais: envie junto com um print', onclick: baixarEstrutura }, 'Capturar estrutura da tela'),
