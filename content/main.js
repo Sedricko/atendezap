@@ -132,7 +132,7 @@
       if (typeof o.erro === 'string') anota(o.erro, quem);
       if (Array.isArray(o.erros)) o.erros.slice(0, 5).forEach((x) => anota(typeof x === 'string' ? x : x?.erro || x?.msg, quem));
     };
-    try { olha(r); if (Array.isArray(r)) r.slice(0, 50).forEach((x) => olha(x, x?.name || x?.nome)); else if (r && typeof r === 'object') Object.values(r).forEach((v) => Array.isArray(v) && v.slice(0, 50).forEach((x) => olha(x, x?.name || x?.nome))); } catch { /* resultado estranho: não atrapalha a função */ }
+    try { olha(r); if (Array.isArray(r)) r.slice(0, 50).forEach((x, i) => olha(x, 'item ' + (i + 1))); else if (r && typeof r === 'object') Object.values(r).forEach((v) => Array.isArray(v) && v.slice(0, 50).forEach((x, i) => olha(x, 'item ' + (i + 1))));   /* v1.64.1: nunca o NOME do contato no registro */ } catch { /* resultado estranho: não atrapalha a função */ }
   }
   const call = (method, ...args) => new Promise((res, rej) => {
     if (RISCO_MET.has(method)) riscoReg(method, args[0]);
@@ -3621,7 +3621,7 @@
   }
   function salvarChaves(lista) { S.iaCfg = { ...S.iaCfg, chaves: lista, chave: lista.map((k) => String(k || '').trim()).find(Boolean) || '' }; ia.modelos = null; save('iaCfg'); }
   function chavesBloco(c) {
-    const lista = chavesDe(c), agora = Date.now(), est = S.iaChaveEstado || {}, uso = (S.iaUso?.data === new Date().toISOString().slice(0, 10) ? S.iaUso.chaves : null) || {};
+    const lista = chavesDe(c), agora = Date.now(), est = S.iaChaveEstado || {}, uso = (S.iaUso?.data === hojeISO() ? S.iaUso.chaves : null) || {};
     return h('div', { class: 'iachaves' },
       lista.map((k, i) => {
         const id = String(k || '').trim() ? AZIERRO.idChave(k) : '', e = id ? est[id] : null, u = id ? uso[id] : null, t = ia.testes?.[i];
@@ -3638,7 +3638,7 @@
       lista.length > 1 ? h('small', { class: 'hint' }, 'Se uma chave falhar (inválida, cota do dia ou limite por minuto), o AtendeZap usa a próxima na hora e deixa a que falhou "descansando". Chaves do MESMO projeto do Google dividem a mesma cota: para a troca adiantar, use chaves de projetos diferentes. Confira os termos do Google: usar várias chaves só para driblar o limite gratuito pode não ser permitido; para volume, o caminho certo é ativar o faturamento.') : null);
   }
   function iaCard() {
-    const c = S.iaCfg || {}, hoje = new Date().toISOString().slice(0, 10), uso = S.iaUso?.data === hoje ? S.iaUso : { n: 0, tokens: 0 };
+    const c = S.iaCfg || {}, hoje = hojeISO(), uso = S.iaUso?.data === hoje ? S.iaUso : { n: 0, tokens: 0 };
     const mudar = (k, v) => { S.iaCfg = { ...S.iaCfg, [k]: v }; save('iaCfg'); };
     const lista = ia.modelos?.length ? ia.modelos : (c.modelo ? [{ id: c.modelo, nome: c.modelo }] : []);
     return h('div', { class: 'sec' }, h('div', { class: 'sh' }, tile('pen'), h('b', { class: 'grow' }, 'Assistente de IA (Gemini)')),
@@ -3869,8 +3869,8 @@
     return lista.length;
   }
   const ROT_FALHA = { instavel: 'serviço instável (5xx)', 'cota-minuto': 'limite por minuto', 'cota-dia': 'cota do dia', cota: 'cota', tempo: 'tempo esgotado', rede: 'sem rede', chave: 'chave/permissão', modelo: 'modelo inexistente', recusa: 'pedido recusado', vazio: 'resposta vazia' };
-  const atendIaMs = () => { const l = S.iaUso?.data === new Date().toISOString().slice(0, 10) ? (S.iaUso.lat || []) : []; return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null; };
-  const atendUsoHoje = () => (S.iaUso?.data === new Date().toISOString().slice(0, 10) ? S.iaUso.n || 0 : 0);
+  const atendIaMs = () => { const l = S.iaUso?.data === hojeISO() ? (S.iaUso.lat || []) : []; return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null; };
+  const atendUsoHoje = () => (S.iaUso?.data === hojeISO() ? S.iaUso.n || 0 : 0);
   const atendPausasAtivas = () => Object.entries(S.atendEst?.pausas || {}).filter(([, t]) => t > Date.now());
   const atendEstadoRobo = () => { const c = atendC(); return IA.estadoRobo({ parteLigada: ligado('atendente'), pausadoPor: acessoPausa(), modo: c.modo, aceito: !!c.aceito, iaPronta: iaPronta(), sincronizado: atend.sync === true, usoN: atendUsoHoje(), limite: S.iaCfg?.limiteDia || 100,
     ultErro: atend.ultErro, bloqueado: atend.bloqueado, semTrava: !!(atend.semTrava && c.travaUnico !== false && c.modo === 'automatico'), iaMs: atendIaMs(), pausas: atendPausasAtivas().length, lacunaMin: atend.lacunaMin, cargasFalhou: !!(c.usarCargas && S.cargasUrl && cargasCache.erro && !cargasCache.texto), agora: Date.now() }); };
@@ -3879,7 +3879,7 @@
     const c = atendC(), agora = Date.now(), est = atendEstadoRobo(), por = {}, tm24 = IA.agregarTempos(S.memDemanda || [], S.memTempos || [], Date.now() - 86400000);
     for (const l of S.atendLog || []) if (agora - l.t < 86400000) por[l.acao] = (por[l.acao] || 0) + 1;
     return { modo: c.modo, aceito: !!c.aceito, ativoAgora: atendAtivo(), sincronizado: atend.sync === true, usoIA: `${atendUsoHoje()}/${S.iaCfg?.limiteDia || 100}`, pausasAtivas: atendPausasAtivas().length,
-      usaCargas: !!(c.usarCargas && S.cargasUrl), manterAcordado: c.manterAcordado !== false, recuperarH: c.recuperarH, ritmo: c.ritmo, nuncaPalavras: (c.nuncaPalavras || []).length, retencaoDias: c.retencaoDias, travaUnico: c.travaUnico !== false, quem: c.quem, nuncaAtender: (c.nuncaAtender || []).length, foraEscopoSessao: atend.foraEscopo, transcAudio: { ligado: !!c.transcreverAudio, ok: atend.transcOk, erro: atend.transcErro, ultErro: atend.transcUlt }, robo: atend.bloqueado ? 'em espera: ' + atend.bloqueado.outro : atend.semTrava ? 'sem trava de robô único (script antigo ou sem planilha)' : 'ativo', modeloRobo: c.modeloRobo || '(o mesmo)', iaMsMedio: atendIaMs(), iaFalhasHoje: (S.iaUso?.data === new Date().toISOString().slice(0, 10) ? S.iaUso.falhas : null) || {}, modeloReserva: S.iaCfg?.modeloReserva || '', iaChaves: { total: chavesDe(S.iaCfg).filter((k) => String(k || '').trim()).length, descansando: Object.entries(S.iaChaveEstado || {}).filter(([, e]) => e.ate > Date.now()).map(([id, e]) => ({ id, tipo: e.tipo, voltaEmMin: Math.round((e.ate - Date.now()) / 60000) })) }, tempos24h: { iaS: tm24.ia?.mediana ?? null, clienteEsperouS: tm24.espera?.mediana ?? null, clienteDemorouS: tm24.cliente?.mediana ?? null, atendenteS: tm24.humano?.mediana ?? null, falhasIA: tm24.falhasIA }, pausaChamadoMin: c.pausaChamadoMin, pausaHumanoH: c.pausaHumanoH,
+      usaCargas: !!(c.usarCargas && S.cargasUrl), manterAcordado: c.manterAcordado !== false, recuperarH: c.recuperarH, ritmo: c.ritmo, nuncaPalavras: (c.nuncaPalavras || []).length, retencaoDias: c.retencaoDias, travaUnico: c.travaUnico !== false, quem: c.quem, nuncaAtender: (c.nuncaAtender || []).length, foraEscopoSessao: atend.foraEscopo, transcAudio: { ligado: !!c.transcreverAudio, ok: atend.transcOk, erro: atend.transcErro, ultErro: atend.transcUlt }, robo: atend.bloqueado ? 'em espera: ' + atend.bloqueado.outro : atend.semTrava ? 'sem trava de robô único (script antigo ou sem planilha)' : 'ativo', modeloRobo: c.modeloRobo || '(o mesmo)', iaMsMedio: atendIaMs(), iaFalhasHoje: (S.iaUso?.data === hojeISO() ? S.iaUso.falhas : null) || {}, modeloReserva: S.iaCfg?.modeloReserva || '', iaChaves: { total: chavesDe(S.iaCfg).filter((k) => String(k || '').trim()).length, descansando: Object.entries(S.iaChaveEstado || {}).filter(([, e]) => e.ate > Date.now()).map(([id, e]) => ({ id, tipo: e.tipo, voltaEmMin: Math.round((e.ate - Date.now()) / 60000) })) }, tempos24h: { iaS: tm24.ia?.mediana ?? null, clienteEsperouS: tm24.espera?.mediana ?? null, clienteDemorouS: tm24.cliente?.mediana ?? null, atendenteS: tm24.humano?.mediana ?? null, falhasIA: tm24.falhasIA }, pausaChamadoMin: c.pausaChamadoMin, pausaHumanoH: c.pausaHumanoH,
       ultimaBatidaMin: atend.ultBatida ? Math.round((agora - atend.ultBatida) / 60000) : null, ultimoEventoMin: atend.ultEvento ? Math.round((agora - atend.ultEvento) / 60000) : null, eventosRecebidos: atend.recebidos,
       ultimaParadaMin: atend.lacunaMin || 0, ultimoErroIA: atend.ultErro ? { haMin: Math.round((agora - atend.ultErro.t) / 60000), msg: String(atend.ultErro.msg).slice(0, 120) } : null,
       problemas: est.problemas, acoes24h: por, ultimas: (S.atendLog || []).slice(0, 15).map((l) => [Math.round((agora - l.t) / 60000), l.acao]) };   // v1.52.6: sem o texto que o robô mandou (relatório e pacote nunca levam mensagem)
@@ -4269,7 +4269,7 @@
   // o que sai do seu computador (resumo técnico): montado SÓ com números e rótulos fixos; nada de conversa, nome ou telefone (AC.montarSaude descarta o resto)
   async function acessoOrigemSaude() {
     const est = (await chrome.storage.local.get('diagEstado')).diagEstado || {}, h0 = (est.historico || [])[0] || {}, r = atendResumo(), a = r.acoes24h || {}, tm = r.tempos24h || {};
-    const hoje = S.iaUso?.data === new Date().toISOString().slice(0, 10) ? S.iaUso : {};
+    const hoje = S.iaUso?.data === hojeISO() ? S.iaUso : {};
     if (!mon.teto) mon.teto = await call('tetoOficial').catch(() => null);   // v1.52.2: o 1º resumo saía antes da 1ª leitura e ia com "—"
     return { v: acessoVersao(), wa: h0.whatsapp || (await chrome.storage.local.get('diagUltimo')).diagUltimo?.ver || '', autoteste: { ok: h0.ok, warn: h0.warn, bad: h0.bad, skip: h0.skip, ruins: h0.afetadas },
       robo: { modo: r.modo, ativo: r.ativoAgora, ultimaMsgMin: r.ultimoEventoMin, respondeu24h: (a.respondeu || 0) + (a['respondeu e avisou você'] || 0), humano24h: a['passou para humano'] || 0, ignorado24h: (a.ignorado || 0) + (a['fora do escopo'] || 0), iaFalhou24h: a['IA falhou'] || 0, pendencias: (S.atendSug || []).length, pausas: r.pausasAtivas, travado: !!atend.bloqueado },
@@ -4807,7 +4807,7 @@
       const r = await iaPedir({ op: 'gerar', json: true, temperatura: 0.2, sistema: AZTREINO.PROMPT, contents: [{ role: 'user', parts: [{ text: AZTREINO.entrada(amostra, IA.memoriaParaPrompt(todos, 2500), IA.mascarar) }] }] });
       if (r.erro) { if (manual) toast(r.erro, 6000); return; }
       const brutas = IA.validarSugestoes(IA.extrairJson(r.texto), todos).map((x) => ({ ...x, fonte: 'conversas' })), { mantidas, descartadas } = AZTREINO.filtrarVolatil(brutas);
-      const hoje = new Date().toISOString().slice(0, 10), usadas = est.autoDia?.dia === hoje ? est.autoDia.n : 0; let sozinho = 0, paraVoce = 0;
+      const hoje = hojeISO(), usadas = est.autoDia?.dia === hoje ? est.autoDia.n : 0; let sozinho = 0, paraVoce = 0;
       for (const x of mantidas) {
         const d = AZTREINO.decidir(x, clusters, { minVezes: c.minVezes }), prova = d.evidencia ? ` · ${d.evidencia}` : '';
         if (c.aprovacao === 'automatica' && d.modo === 'automatica' && usadas + sozinho < 10) { if (await memAprovarAuto({ ...x, motivo: (x.motivo || '') + prova })) sozinho++; }   // no máx. 10 por dia
@@ -4833,7 +4833,7 @@
         h('small', { class: 'hint' }, !planOn ? 'Fica só neste computador. Para gravar também na planilha, ligue "Gravar o aprendizado na planilha" mais abaixo.' : cs.scriptV != null && cs.scriptV < 4 ? '⚠ O script da planilha está antigo: cole o AtendeZap.gs novo para o banco também ser gravado nela (aba "IA - Conversas"). Por enquanto fica só aqui.' : 'Também gravado na planilha (aba "IA - Conversas").'),
         h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.auto, onchange: (e) => conhecSalvar({ auto: e.target.checked }) }), 'A IA consolidar sozinha, no máximo uma vez por dia'),
         h('label', { class: 'lb' }, 'Aprovação do que a IA aprende', h('select', { class: 'in', onchange: (e) => conhecAprovacao(e.target.value) }, [['manual', 'Manual: eu decido tudo em "Para você decidir"'], ['automatica', 'Automática: só o que as minhas respostas provam']].map(([v, t]) => h('option', { value: v, selected: c.aprovacao === v }, t)))),
-        c.aprovacao === 'automatica' ? h('small', { class: 'hint' }, `Só aprova sozinha PERGUNTA E RESPOSTA que apareceu ${c.minVezes}+ vezes, em 2+ conversas, com a mesma resposta em 70%+ das vezes e que seja a que VOCÊ mais deu (nunca uma inventada). Vocabulário e regras sempre ficam para você. No máximo 10 por dia. Hoje: ${est.autoDia?.dia === new Date().toISOString().slice(0, 10) ? est.autoDia.n : 0} · no total: ${(S.memFatos || []).filter((f) => f.auto).length}.`) : null,
+        c.aprovacao === 'automatica' ? h('small', { class: 'hint' }, `Só aprova sozinha PERGUNTA E RESPOSTA que apareceu ${c.minVezes}+ vezes, em 2+ conversas, com a mesma resposta em 70%+ das vezes e que seja a que VOCÊ mais deu (nunca uma inventada). Vocabulário e regras sempre ficam para você. No máximo 10 por dia. Hoje: ${est.autoDia?.dia === hojeISO() ? est.autoDia.n : 0} · no total: ${(S.memFatos || []).filter((f) => f.auto).length}.`) : null,
         est.refino ? h('small', { class: 'hint' }, `Refinamento: ${est.refino.volateis || 0} com preço/data/placa/telefone ignorada(s) · ${est.refino.curtos || 0} curta(s) · ${est.refino.mesclados || 0} parecida(s) juntada(s) · ${est.refino.vencidos || 0} velha(s) removida(s).`) : null,
         h('div', { class: 'rowf' }, h('button', { class: 'gbtn sm', disabled: cs.lendo, onclick: () => conhecEscutar(true) }, cs.lendo ? 'Lendo…' : '👂 Ler agora'),
           h('button', { class: 'obtn', disabled: cs.consolidando || banco.length < 3, onclick: () => conhecConsolidar(true) }, cs.consolidando ? 'Analisando…' : '🧠 Consolidar com a IA'), (S.memFatos || []).some((f) => f.auto) ? h('button', { class: 'obtn', onclick: conhecDesfazerAuto }, '↩ Desfazer os automáticos de hoje') : null, banco.length ? h('button', { class: 'obtn dan', onclick: conhecEsquecer }, 'Esquecer o banco') : null),

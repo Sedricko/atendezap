@@ -43,7 +43,7 @@
       data: date.toLocaleDateString('pt-BR'),
       hora: date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
-    return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));
+    return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(map, k) ? map[k] : m));
   };
 
   // Estilos de assinatura: markdown do WhatsApp ou letras Unicode (aparecem estilizadas em qualquer celular).

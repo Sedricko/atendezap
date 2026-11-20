@@ -349,7 +349,7 @@
   const valor = (k, v, tag) => {
     if (v != null && typeof v === 'object') v = v._serialized || (typeof v.toString === 'function' && v.toString !== Object.prototype.toString ? v.toString() : forma(v));
     const s = String(v);
-    if (ATR_NOME.has(k) || (k === 'text' && tag !== 'error')) return `texto(${s.length})`;
+    if (ATR_NOME.has(k) || /name|nick|user|title|subject|body|desc|caption|display|push|label|first|last/i.test(k) || (k === 'text' && tag !== 'error')) return `texto(${s.length})`;   // v1.64.1: nome de atributo que PODE ter dado pessoal nunca sai em claro, mesmo fora da lista
     if (ATR_SEGREDO.has(k) || (s.length > 40 && !/\s/.test(s))) return `segredo(${s.length})`;   // credenciais (ex.: auth do envio de mídia) e valores longos nunca saem
     if (k === 't' && /^\d{10}$/.test(s)) return new Date(+s * 1000).toLocaleTimeString('pt-BR');
     return s.replace(/[A-Za-z0-9]*\d{5,}[A-Za-z0-9]*/g, (m) => apelidoDe(m)).slice(0, 90);

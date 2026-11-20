@@ -51,7 +51,7 @@ async function iaTratar(m) {
   if (m.op === 'gerar') {
     const principal = String(m.modelo || iaCfg.modelo || '').trim();
     if (!principal) return { erro: 'Escolha o modelo em Configurações › Assistente de IA.' };
-    const hoje = new Date().toISOString().slice(0, 10), { iaUso = {} } = await chrome.storage.local.get('iaUso');
+    const hoje = new Date().toLocaleDateString('sv-SE'), { iaUso = {} } = await chrome.storage.local.get('iaUso');
     const uso = iaUso.data === hoje ? iaUso : { data: hoje, n: 0, tokens: 0, lat: [], falhas: {}, reserva: 0 }, lim = Number(iaCfg.limiteDia) || 100;
     if (uso.n >= lim) return { erro: `Limite de ${lim} pedidos por dia atingido (dá para mudar em Configurações › Assistente de IA).`, tipo: 'limite-local' };
     const base = { temperature: Number.isFinite(m.temperatura) ? m.temperatura : 0.4, maxOutputTokens: 4096, ...(m.json ? { responseMimeType: 'application/json' } : {}) };
