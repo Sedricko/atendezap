@@ -186,7 +186,7 @@
         n++; let existe = false; try { existe = typeof O[met] === 'function'; } catch { existe = false; }
         if (existe) continue;
         const ja = curados.find((c) => c.par === par); if (ja) { try { if (typeof O[met] !== 'function') { O[met] = ja.__f; } } catch { /* fica */ } continue; }
-        const alvo = tokensDe(met); if (!alvo.size) { ausentes.push(par); continue; }
+        const alvo = tokensDe(met); if (!alvo.size || !/^get/.test(met)) { ausentes.push(par); continue; }   /* v1.64.0: só getter dá para conferir chamando; os outros só entram na lista de ausentes (sem refazer a busca a cada 3 s) */
         const lugares = [['objeto', O], ['funcoes', F]], cands = [];
         for (const [onde, o] of lugares) { let ks = []; try { ks = Object.keys(o); } catch { ks = []; } for (const k of ks) { if (k === met && onde === 'objeto') continue;   /* função do mesmo nome noutro módulo vale (o WhatsApp muda funções de módulo) */ let f; try { f = o[k]; } catch { continue; } if (typeof f !== 'function') continue;
           const t = tokensDe(k); let todos = true; for (const x of alvo) if (!t.has(x)) { todos = false; break; } if (!todos || t.size - alvo.size > (/^get/.test(met) ? 1 : 0) || (t.has('lid') && !alvo.has('lid')) || (t.has('pn') && !alvo.has('pn'))) continue;   /* nunca troca número por LID */   // função de ação: o nome tem que dizer EXATAMENTE a mesma coisa
@@ -211,7 +211,7 @@
   // "Property getStatusContacts … was not found"). Copia a função para o módulo onde a wa-js a procura, só se faltar lá e existir lá no destino. [módulo que a wa-js usa, função, módulo novo]
   const MUDOU = [['WAWebUserPrefsStatus', 'getStatusContacts', 'WAWebStatusContactUtils']], movidos = [];
   const moverFuncoes = () => { for (const [de, fn, para] of MUDOU) { try {
-    if (movidos.includes(fn)) continue; const A = WPP.loader.loadModule(de), B = WPP.loader.loadModule(para); if (!A || !B || typeof B[fn] !== 'function') continue;
+    if (movidos.includes(fn)) continue; const mm = WPP.loader.__debug?.().modulesMap || {}; if (!mm[de]?.factoryFinished || !mm[para]?.factoryFinished) continue; /* não força carregar módulo */ const A = WPP.loader.loadModule(de), B = WPP.loader.loadModule(para); if (!A || !B || typeof B[fn] !== 'function') continue;
     if (typeof A[fn] === 'function' || typeof A.default?.[fn] === 'function') continue; A[fn] = B[fn]; if (typeof A[fn] === 'function') { movidos.push(fn); window.__azCurador && (window.__azCurador.movidos = [...movidos]); } } catch { /* módulo travado: fica */ } } };
   const compatLid = curar;   // o nome antigo continua valendo onde já era chamado
   setInterval(() => { curar(); moverFuncoes(); }, 3000);
@@ -292,7 +292,7 @@
   // O painel manda uma chave (tk) em cada pedido; o 1º pedido com chave define a chave. Pedidos SEM a chave certa continuam possíveis para
   // leituras, mas os métodos que ENVIAM, BLOQUEIAM ou REMOVEM são recusados e todo pedido fica na auditoria. Limite honesto: a ponte vive na mesma
   // página que o WhatsApp, então um script que ESCUTE as mensagens da página ainda consegue ver a chave; isto barra pedidos soltos, não é um cofre.
-  const SENSIVEIS = new Set(['sendText', 'sendFile', 'sendContact', 'sendStatus', 'removeStatus', 'block', 'enviarConvite', 'enviarConvites', 'pedidosPlano', 'padronizar', 'sendEspecial', 'removerDuplicados',
+  const SENSIVEIS = new Set(['limparRegistros', 'codigoWA', 'sendText', 'sendFile', 'sendContact', 'sendStatus', 'removeStatus', 'block', 'enviarConvite', 'enviarConvites', 'pedidosPlano', 'padronizar', 'sendEspecial', 'removerDuplicados',
     'apagarParaTodos', 'minhasMsgs', 'recuperarAtivo', 'exportarLer', 'exportarMidia', 'contatoAparelho', 'conversasParaTreino', 'naoLidas', 'ligacaoAtivo', 'ligacaoContexto',
     'sendActive', 'historicoChat', 'baixarAudio', 'aguardando', 'votosEnquete', 'limpezaListar', 'limpezaApagar', 'limpezaGrupoVelhas', 'limpezaGrupoApagar',
     'recadoTexto', 'recadoLimpar', 'sondaServidor', 'labSet', 'labReset', 'atendAtivo', 'ocultar', 'archive', 'markUnread', 'label', 'startChat', 'conviteGrupo', 'duplicadosConjunto', 'rascunho', 'setInputText', 'tetoOficial', 'setTheme', 'recarregar', 'listChats']);   // v1.42/v1.47.3/v1.52.6: o que envia, apaga, muda a conversa (sincroniza com o celular), lê conversa/mídia ou entrega dado só obedece ao painel
@@ -375,7 +375,7 @@
   const emCurso = new Map();
   // Funções que rodam sozinhas o tempo todo (ler a tela, fixadas…): não "assinam" o tráfego, senão tudo pareceria delas.
   const PASSIVAS = new Set(['applyPins', 'marcarLinhas', 'gruposSo', 'diag', 'probe', 'mapa', 'inventario', 'monitorLer', 'referencias', 'ligacaoAtivo', 'recuperarAtivo', 'atendAtivo', 'aguardando',
-    'ocultar', 'arquivadasFora', 'myStatus', 'ready', 'chatInfo', 'amostraLinhas', 'labList', 'sondaServidor', 'limitesWA', 'labels', 'recadoEstado']);
+    'ocultar', 'arquivadasFora', 'myStatus', 'ready', 'chatInfo', 'amostraLinhas', 'labList', 'sondaServidor', 'limitesWA', 'labels', 'recadoEstado', 'limparRegistros', 'codigoWA', 'codigoIds', 'codigoLote']);
   const acaoAgora = () => [...emCurso.keys()].filter((m) => !PASSIVAS.has(m)).slice(0, 3).join(' + ');
   const RX_ERRO = /type=error|\berror\[|[\[ ,]error=|stream:error|\bfailure\b|code=[45]\d\d|^erro:|overlimit|forbidden|not-authorized|not-acceptable|not-allowed|item-not-found|locked|blocklist|\bban|capp|restrict|timelock|bad-request|service-unavailable|resource-limit|conflict|gone\b/i;
   const contaAcao = (acao, campo, n = 1) => { const k = acao || '(WhatsApp, sem ação da extensão)'; const x = (srv.porAcao[k] ||= { pedidos: 0, erros: 0, ms: 0, codigos: {} }); x[campo] += n; return x; };
@@ -1860,7 +1860,7 @@
       post({ kind: 'res', id: d.id, result, fp, fv });   // fp/fv = a FORMA do que foi pedido e do que voltou (sem conteúdo), para o registro de atividade
     } catch (err) {
       try { if (!PASSIVAS.has(d.method)) srvErro({ t: new Date().toLocaleTimeString('pt-BR'), d: '✖', via: 'extensão', acao: d.method, pede: `${d.method}(${fp})` }, 'erro: ' + limpo(err?.message || err)); } catch { /* só anotação */ }
-      try { (window.__azPilhas ||= []).unshift({ t: new Date().toLocaleTimeString('pt-BR'), metodo: d.method, msg: String(err?.message || err).slice(0, 200), pilha: String(err?.stack || '').split('\n').slice(0, 8).map((l) => l.replace(/https?:\/\/[^\s)]+\//g, '').slice(0, 160)) }); window.__azPilhas.length = Math.min(window.__azPilhas.length, 15); } catch { /* só ajuda */ }   // v1.63.2: a LINHA onde o erro estourou, para não deduzir
+      try { (window.__azPilhas ||= []).unshift({ t: new Date().toLocaleTimeString('pt-BR'), metodo: d.method, msg: String(err?.message || err).replace(/\d{6,}/g, '#').slice(0, 200), pilha: String(err?.stack || '').split('\n').slice(0, 8).map((l) => l.replace(/https?:\/\/[^\s)]+\//g, '').slice(0, 160)) }); window.__azPilhas.length = Math.min(window.__azPilhas.length, 15); } catch { /* só ajuda */ }   // v1.63.2: a LINHA onde o erro estourou, para não deduzir
       post({ kind: 'res', id: d.id, error: err?.message || String(err), fp });
     } finally { const q = (emCurso.get(d.method) || 1) - 1; if (q > 0) emCurso.set(d.method, q); else emCurso.delete(d.method); }
   });

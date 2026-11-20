@@ -263,6 +263,7 @@ async def main():
         res['mapa_refs'] = [mp.get('referencias', {}).get('stats', {}).get('portoes'), _p.get('StatusGatingUtils'), _p.get('GroupAdminConsoleGatingUtils'), mp.get('referencias', {}).get('indices', {}).get('status_delete_enabled'), len(mp.get('novidades', []))]
         res['mapa_enxuto'] = ['indice' not in mp['mapa'], 'diagnostico' not in mp, 'Saúde:' in mp.get('resumo', ''), len(mp['mapa']['modulos']) == mp['mapa']['totalModulos'], sorted(mp['mapa'].get('contagemPorPalavra', {}))[:2], '\n' not in open(caminho_mapa).read().strip()]
         res['mapa_explorar'] = isinstance(mp.get('explorar'), dict) and 'erro' not in mp['explorar'] and set(mp['explorar'].get('temas', {})) == {'acoes', 'dados', 'recursos', 'telas', 'servidor', 'registros', 'limites'}   # v1.50
+        res['fichas'] = isinstance(mp.get('fichas'), dict) and len(mp['fichas']) >= 21 and all({'saude', 'usa', 'limites', 'erros', 'conserto', 'uso', 'mudou'} <= set(v) for v in mp['fichas'].values()) and 'Status' in mp['fichas'] and 'Apagar para todos' in mp['fichas']   # v1.64.0: ficha por função
         res['mapa_sonda'] = isinstance(mp.get('sondaLimites'), dict) and 'erro' not in mp['sondaLimites'] and 'total' in mp['sondaLimites'] and 'tela' in mp['sondaLimites']   # v1.50
         res['mapa'] = (mp['mapa']['totalModulos'], mp['mapa']['apagarStatusVia'], len(mp['mapa']['wppFuncoes'].get('chat', [])), mp['mapa']['recursos'])
         # v1.47: DIAGNÓSTICO AMPLIADO — o mapa traz ambiente, ponte, IA, erros e o que mudou; o pacote .zip reúne tudo e NÃO leva dado pessoal

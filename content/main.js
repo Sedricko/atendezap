@@ -15,7 +15,7 @@
 
   const U = globalThis.AZU;
   const W = globalThis.AZW; // importação de backups do waTidy
-  const MEDIA_LIMIT = 50;
+  const MEDIA_LIMIT = 50;   // v1.64.0: NOSSO teto de mídias guardadas no navegador (protege o espaço da extensão); não é regra do WhatsApp e os textos dizem isso
   const PANEL_W = 420; // largura padrão (px); dá para mudar em Configurações › Posição do painel (ui.larg)
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -83,10 +83,14 @@
     try { const r = fn(...a); if (r && typeof r.then === 'function') return r.finally(fim); fim(); return r; } catch (e) { fim(); throw e; }
   };
   const logPodar = () => { for (let i = LOG.length - 1; i >= 0; i--) if (!LOG[i].ts || Date.now() - LOG[i].ts > 864e5) LOG.splice(i, 1); };   // v1.53.8: só erros das últimas 24 h
+  // v1.64.0: cada erro leva a CAUSA provável (não só a mensagem): ajuda a separar "o WhatsApp mudou" de "o servidor recusou" de "demorou".
+  const CAUSAS = [[/rate-overlimit|\b429\b|capping|overlimit|limit/i, 'limite informado pelo WhatsApp'], [/not a function|was not found|not found for|undefined \(reading|is not defined|cannot read prop/i, 'função ou módulo do WhatsApp mudou ou sumiu'],
+    [/timeout|timed out|demorou|sem resposta/i, 'demora ou falta de resposta do WhatsApp'], [/not-authorized|forbidden|\b403\b|not-allowed|not-acceptable|permiss/i, 'o servidor negou (permissão ou regra do WhatsApp)'], [/item-not-found|\b404\b|não encontrad|não existe/i, 'o item não existe mais (conversa, grupo ou mensagem)']];
+  const causaDe = (m) => (CAUSAS.find(([r]) => r.test(String(m))) || [0, 'não classificada'])[1];
   const logErr = (onde, msg) => {
     if (!vivo()) return;   // cópia antiga da página depois de atualizar a extensão: não entra em laço de erro
     const mask = globalThis.AZIA?.mascarar || String;   // v1.52.6: erro pode citar telefone/id: já entra mascarado (vai no relatório e no pacote)
-    LOG.unshift({ t: new Date().toLocaleTimeString('pt-BR'), ts: Date.now(), onde, msg: mask(String(msg)).slice(0, 1500) });   // ts: para o erro sair sozinho depois de 24 h   // 700: a lista de tentativas de apagar status cabia só pela metade
+    LOG.unshift({ t: new Date().toLocaleTimeString('pt-BR'), ts: Date.now(), onde, causa: causaDe(msg), msg: mask(String(msg)).slice(0, 1500) });   // ts: para o erro sair sozinho depois de 24 h   // 700: a lista de tentativas de apagar status cabia só pela metade
     logPodar(); LOG.length = Math.min(LOG.length, 60);   // v1.53.9: 60 (agora entram também avisos de tela, console e navegador)
     clearTimeout(logErr.t); logErr.t = setTimeout(() => chrome.storage.local.set({ logErros: LOG.slice(0, 60) }).catch(() => {}), 3000);   // v1.52.1: o erro não some ao recarregar (vai no próximo pacote)
     // 3 erros desde o último autoteste => roda o autodiagnóstico (o WhatsApp pode ter mudado)
@@ -751,7 +755,7 @@
   const vg = new Map(); // idGrupo -> {m, l, t}
   let vgBusy = false, vgSigHead = '', vgTimer = null;
   const vagasDe = (id) => { const d = vg.get(id); return d?.m && d.l ? { vagas: d.l - d.m, m: d.m, l: d.l } : null; };   // v1.63.0: sem limite informado pelo WhatsApp (l nulo) = não mostra vagas
-  const fmtN = (n) => n.toLocaleString('pt-BR');
+  const fmtN = (n) => (n == null ? '?' : n.toLocaleString('pt-BR'));   // v1.64.0: limite que o WhatsApp não informou aparece como "?"
   // v1.14.4: o selo é só um número num anel fino (como o contador de não lidas); o texto completo fica no mouse
   const numVagas = (v) => (v.vagas <= 0 ? '0' : v.vagas >= 1000 ? Math.floor(v.vagas / 100) / 10 + 'k' : String(v.vagas));
   const tituloVagas = (v) => (v.vagas <= 0 ? 'Grupo lotado' : v.vagas === 1 ? '1 vaga' : `${v.vagas} vagas`) + ` · ${fmtN(v.m)} de ${fmtN(v.l)} membros`;
@@ -1067,7 +1071,7 @@
           h('option', { value: '' }, 'Por categoria: todas'), S.cats.map((c) => h('option', { value: c.id }, c.nome)))),
       h('div', { class: 'rowf meta' },
         h('span', { class: 'hint grow' }, 'Na conversa, digite ', h('code', null, '/atalho'), ' + Enter'),
-        h('span', { class: 'pill' + (media >= MEDIA_LIMIT ? ' warn' : '') }, `Mídias ${media}/${MEDIA_LIMIT}`),
+        h('span', { class: 'pill' + (media >= MEDIA_LIMIT ? ' warn' : ''), title: 'Teto da extensão para guardar mídias no navegador (protege o espaço). Não é limite do WhatsApp.' }, `Mídias ${media}/${MEDIA_LIMIT}`),
         h('button', { class: 'obtn', onclick: manageCats }, 'Categorias')));
     if (!S.replies.length) return [head, emptyState('Nenhuma resposta rápida ainda', 'Crie respostas com texto, imagem, vídeo, áudio, documentos e ações.', 'Criar resposta', () => newReply())];
     if (view.modo === 'usadas') {
@@ -1129,7 +1133,7 @@
   }
   async function duplicateReply(r) {
     const extra = (r.acoes || []).filter((a) => a.midiaId).length;
-    if (U.countMedia(S.replies) + extra > MEDIA_LIMIT) return toast(`Limite de ${MEDIA_LIMIT} mídias atingido.`);
+    if (U.countMedia(S.replies) + extra > MEDIA_LIMIT) return toast(`Já são ${MEDIA_LIMIT} mídias guardadas pela extensão (teto nosso, para poupar espaço do navegador; não é do WhatsApp).`);
     const copy = { ...structuredClone(r), id: U.uid(), atalho: r.atalho + '-copia', titulo: (r.titulo || '') + ' (cópia)', usos: 0 };
     for (const a of copy.acoes) {
       a.id = U.uid();
@@ -1235,9 +1239,11 @@
       h('div', { class: 'center' }, h('button', { class: 'gbtn', onclick: saveEditor }, d.id ? 'Salvar' : 'Criar')),
     ];
   }
+  // v1.64.0: nada de limite nosso para o tamanho do arquivo (era 64/100 MB inventado): só AVISA, sem bloquear, se passar do que o WhatsApp informa (default_media_limit_mb); quem decide é o servidor.
+  function avisoMidia(file) { call('limitesWA').then((l) => { if (l?.midiaMB > 0 && file.size > l.midiaMB * 1048576) toast(`${file.name}: ${Math.round(file.size / 104857.6) / 10} MB. O WhatsApp informa ${l.midiaMB} MB para mídia; o envio pode ser recusado (documentos podem ter outro limite).`, 8000); }).catch(() => {}); }
   function pickFile(a, file) {
     if (!file) return;
-    if (file.size > 64 * 1024 * 1024) return toast('Arquivo muito grande (máx. 64 MB).');
+    avisoMidia(file);
     const fr = new FileReader();
     fr.onload = () => {
       const id = U.uid();
@@ -1277,7 +1283,7 @@
     if (d.acoes.some((a) => a.tipo === 'contato' && !U.normalizePhone(a.numero))) return toast('Número do contato inválido.');
     for (const x of d.acoes.filter((y) => y.tipo === 'especial')) { const m = validaEspecial(x); if (m) return toast(m); }
     const others = S.replies.filter((r) => r.id !== d.id);
-    if (U.countMedia([...others, d]) > MEDIA_LIMIT) return toast(`Limite de ${MEDIA_LIMIT} mídias nas respostas rápidas.`);
+    if (U.countMedia([...others, d]) > MEDIA_LIMIT) return toast(`Já são ${MEDIA_LIMIT} mídias guardadas pela extensão (teto nosso, para poupar espaço do navegador; não é do WhatsApp).`);
 
     const used = new Set(d.acoes.map((a) => a.midiaId).filter(Boolean));
     const toSet = {};
@@ -1362,7 +1368,7 @@
   }
   function addLoteFiles(list) {
     for (const file of list) {
-      if (file.size > 100 * 1024 * 1024) { toast(`${file.name}: muito grande (máx. 100 MB).`); continue; }
+      avisoMidia(file);
       const fr = new FileReader();
       fr.onload = () => { lote.files.push({ nome: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataUrl: fr.result }); renderPanel(); };
       fr.onerror = () => toast('Não foi possível ler ' + file.name);
@@ -1376,7 +1382,7 @@
     if (!lote.sel.size) return toast('Marque pelo menos um grupo ou contato.');
     const total = U.loteTotal(lote.files.length, !!texto, lote.sel.size);
     const prev = RK.previsao(risco.est, lote.sel.size, Math.ceil(total / Math.max(1, lote.sel.size)), Date.now(), sinaisWA());   // v1.50: como o dia fica depois deste envio
-    const aviso = prev.nivel === 'verde' ? '' : `\n\n${RISCO_COR[prev.nivel][1]} — risco de banimento depois deste envio:\n${prev.motivos.map((m) => '• ' + riscoTexto(m)).join('\n')}\nVocê decide; se puder, divida em dias diferentes ou aumente o intervalo.`;
+    const aviso = prev.nivel === 'verde' ? '' : `\n\n${RISCO_COR[prev.nivel][1]} — o WhatsApp já deu este sinal nesta conta:\n${prev.motivos.map((m) => '• ' + riscoTexto(m)).join('\n')}\nVocê decide.`;
     if (!await confirmar(`Enviar ${lote.files.length} arquivo(s)${texto ? ' + mensagem' : ''} para ${lote.sel.size} conversa(s)? São ${total} envios.${aviso}`)) return;
     const r = (lote.run = { done: 0, total, atual: '', erros: [], avisos: [], cancel: false, fim: false });
     renderPanel();
@@ -1671,7 +1677,7 @@
         h('div', { class: 'sh' }, h('b', null, '3. Intervalos')),
         h('label', { class: 'inl' }, h('span', null, 'Entre um arquivo e outro'), h('input', { class: 'in num', type: 'number', min: 0, max: 120, value: lote.intArq, oninput: (e) => { lote.intArq = e.target.value; } }), 'seg'),
         h('label', { class: 'inl' }, h('span', null, 'Entre uma conversa e outra'), h('input', { class: 'in num', type: 'number', min: 0, max: 600, value: lote.intChat, oninput: (e) => { lote.intChat = e.target.value; } }), 'seg'),
-        h('p', { class: 'hint' }, 'Os destinos marcados ficam salvos para os próximos envios. Intervalos maiores reduzem o risco de bloqueio do WhatsApp. Use para grupos e contatos que já conversam com você.')),
+        h('p', { class: 'hint' }, 'Os destinos marcados ficam salvos para os próximos envios. O intervalo entre envios é escolha sua: o WhatsApp não informa um tempo mínimo.')),
       h('div', { class: 'center' }, h('button', { class: 'gbtn', onclick: runLote },
         `Enviar ${U.loteTotal(lote.files.length, !!lote.texto.trim(), lote.sel.size) || ''} mensagens`.replace('Enviar  ', 'Enviar '))),
     ];
@@ -1803,7 +1809,7 @@
   }
   async function enviarConvitesPriv() {
     if (!grp.convites.length) return;
-    if (!await confirmar(`Enviar o convite do grupo (cartão do WhatsApp) para ${Math.min(20, grp.convites.length)} pessoa(s) que a privacidade não deixou adicionar?\n\nVão 20 por vez, com pausa. Elas pediram para entrar num grupo do conjunto, mas mandar mensagem para quem não é contato em grande quantidade pode levar o WhatsApp a restringir o número.`)) return;
+    if (!await confirmar(`Enviar o convite do grupo (cartão do WhatsApp) para ${Math.min(20, grp.convites.length)} pessoa(s) que a privacidade não deixou adicionar?\n\nVão 20 por vez, com pausa (ritmo nosso, não regra do WhatsApp). Elas pediram para entrar num grupo do conjunto.`)) return;
     grp.fase = 'enviandoConv'; renderPanel();
     try { grp.convRes = await call('enviarConvites', grp.convites, ''); grp.convites = grp.convites.slice(20); await lembrarConvidados(grp.convRes?.ids || []); }
     catch (e) { grp.convRes = { erro: e.message }; }
@@ -1889,9 +1895,9 @@
   // o próximo grupo com vaga (na ordem do conjunto: enche um de cada vez) e o link/cartão de convite dele
   async function proximoComVaga(c) {
     if (!uni.painel[c.id]?.rows) await carregarPainel(c);
-    const r = (uni.painel[c.id]?.rows || []).find((x) => x.m && x.l - x.m > 0);
+    const r = (uni.painel[c.id]?.rows || []).find((x) => x.m && (!x.l || x.l - x.m > 0));
     if (!r) { uni.convite[c.id] = { erro: 'Todos os grupos do conjunto estão cheios (ou não consegui contar os membros).' }; return renderPanel(); }
-    try { const k = await call('conviteGrupo', r.id); uni.convite[c.id] = { grupoId: r.id, nome: r.name, vagas: r.l - r.m, link: k.link }; }
+    try { const k = await call('conviteGrupo', r.id); uni.convite[c.id] = { grupoId: r.id, nome: r.name, vagas: r.l ? r.l - r.m : null, link: k.link }; }
     catch (e) { uni.convite[c.id] = { erro: 'Não consegui o link (você é admin deste grupo?): ' + e.message }; }
     renderPanel();
   }
@@ -1908,7 +1914,7 @@
     try { uni.votos[g] = await call('votosEnquete', g); } catch (e) { uni.votos[g] = { erro: e.message }; }
     renderPanel();
   }
-  const pillVagas = (r) => { const v = r.m ? r.l - r.m : null; return v == null ? h('span', { class: 'pill' }, '?') : h('span', { class: 'pill vg ' + (v <= 0 ? 'cheio' : v <= 10 ? 'quase' : 'livre'), title: `${fmtN(r.m)} de ${fmtN(r.l)} membros` }, v <= 0 ? 'cheio' : `${v} vaga${v === 1 ? '' : 's'}`); };
+  const pillVagas = (r) => { const v = r.m && r.l ? r.l - r.m : null; return v == null ? h('span', { class: 'pill' }, '?') : h('span', { class: 'pill vg ' + (v <= 0 ? 'cheio' : v <= 10 ? 'quase' : 'livre'), title: `${fmtN(r.m)} de ${fmtN(r.l)} membros` }, v <= 0 ? 'cheio' : `${v} vaga${v === 1 ? '' : 's'}`); };
   function painelCorpo(c) {
     const p = uni.painel[c.id], k = uni.convite[c.id];
     if (!p) return h('p', { class: 'hint' }, 'Abra para ver membros, vagas e pedidos pendentes de cada grupo.');
@@ -1926,7 +1932,7 @@
         h('button', { class: 'obtn', disabled: p.carregando, onclick: () => carregarPainel(c) }, p.carregando ? 'Atualizando…' : '↻ Atualizar'),
         h('button', { class: 'gbtn sm', title: 'Link e cartão de convite do primeiro grupo do conjunto que ainda tem vaga', onclick: () => proximoComVaga(c) }, 'Convite do próximo com vaga'),
         h('button', { class: 'obtn', title: 'Mudar descrição, nome, ícone e permissões de todos os grupos do conjunto', onclick: () => abrirPad(c) }, 'Padronizar')),
-      k ? (k.erro ? h('p', { class: 'hint dan' }, k.erro) : h('div', { class: 'card pedplano' }, h('div', { class: 'grow' }, h('b', null, `Próximo com vaga: ${k.nome}`), h('small', null, `${k.vagas} vaga(s) · ${k.link}`),
+      k ? (k.erro ? h('p', { class: 'hint dan' }, k.erro) : h('div', { class: 'card pedplano' }, h('div', { class: 'grow' }, h('b', null, `Próximo com vaga: ${k.nome}`), h('small', null, `${k.vagas == null ? 'limite não informado pelo WhatsApp' : k.vagas + ' vaga(s)'} · ${k.link}`),
         h('div', { class: 'rowf' }, h('button', { class: 'obtn', onclick: () => copiarLink(k.link) }, 'Copiar link'), h('button', { class: 'obtn', onclick: () => enviarConviteChat(k) }, 'Enviar no chat aberto'))))) : null,
     ];
   }
@@ -2092,7 +2098,7 @@
       ['Aviso ao chegar em', vg.tetoNovas ? vg.tetoAvisoPct : null, '% do teto'], ['Transmissão (Business): destinatários', teto(vg.transmissao), ''], ['Transmissão paga: destinatários', vg.transmissaoPremium, ''],
       ['Registra quando alguém abre "denunciar"', sn(vg.denunciaAntes), ''], ['Registra conversa com quem não é contato', sn(vg.desconhecido), ''], ['Quem entra no grupo recebe o histórico de', vg.historicoGrupoDias, ' dias']].filter(([, v]) => v != null);
     return ok.length ? h('div', { class: 'col' }, ok.map(kv),
-      V.length ? [h('p', { class: 'hint grp' }, 'O que o WhatsApp controla na sua conta'), ...V.map(kv), h('small', { class: 'hint' }, 'Só leitura, para você respeitar: passar dos limites anti-spam põe o número da empresa em risco de banimento. Se o teto de contatos novos ligar, o autoteste avisa.')] : null)
+      V.length ? [h('p', { class: 'hint grp' }, 'O que o WhatsApp controla na sua conta'), ...V.map(kv), h('small', { class: 'hint' }, 'Só leitura: são os números que o próprio WhatsApp informa. Se o teto de contatos novos ligar, o autoteste avisa.')] : null)
       : h('p', { class: 'hint' }, 'Não consegui ler os limites agora.');
   }
   // v1.39 — cartões que moravam em Configurações e agora ficam no assunto deles (as chaves da planilha são as mesmas)
@@ -2132,7 +2138,6 @@
     if (risco.est === undefined) chrome.storage.local.get('riscoDia').then((d) => { if (risco.est === undefined) risco.est = d.riscoDia || null; fazer(); }).catch(fazer); else fazer();
   }
   const sinaisWA = () => ({ barrado: mon.teto?.leituras?.isUserCapped === true, avisado: mon.teto?.leituras?.isUserWarned === true, bloqueadoNovos: bloqueadoNovos() });   // v1.63.0: só o que o WhatsApp diz (sem faixas nossas)
-  const tetoLigado = () => { const x = sinaisWA(); return x.barrado || x.avisado || x.bloqueadoNovos; };
   const bloqueadoNovos = () => mon.teto?.timelock?.leituras?.isUserReachoutTimelocked === true;
   const sinalOficial = () => bloqueadoNovos() || mon.teto?.leituras?.isUserCapped === true || mon.teto?.leituras?.isUserWarned === true;   // v1.53.1: o PRÓPRIO WhatsApp diz que você está barrado/avisado/bloqueado   // v1.52: bloqueio oficial para contatar pessoas novas
   // v1.51: nomes em português das telas de restrição (o nome técnico vem do WhatsApp)
@@ -2153,7 +2158,7 @@
         kv('Pico num minuto', v.porMinuto), kv('Conversas novas iniciadas', v.iniciadas), kv('Status publicados', v.status)),
       h('small', { class: 'hint' }, 'Conta só o que sai pelo AtendeZap (robô, respostas rápidas, Enviar para vários, Iniciar conversa, Status), neste computador, desde a meia-noite. O WhatsApp não informa limite de quantidade para isso, então aqui só se conta (sem faixa nossa). O alerta acima só aparece com sinal do PRÓPRIO WhatsApp: teto de contatos novos barrado ou avisado, ou bloqueio para pessoas novas.'),
       mon.teto?.existe ? h('small', { class: mon.teto.leituras?.isUserCapped || mon.teto.leituras?.isUserWarned ? 'dan' : 'hint' }, `O próprio WhatsApp diz: barrado pelo teto: ${sn(mon.teto.leituras?.isUserCapped)} · avisado: ${sn(mon.teto.leituras?.isUserWarned)}${mon.teto.timelock?.existe ? ` · bloqueado para pessoas novas: ${sn(mon.teto.timelock.leituras?.isUserReachoutTimelocked)}` : ''}${typeof mon.teto.leituras?.getUsagePercentage === 'number' ? ` · usado: ${mon.teto.leituras.getUsagePercentage}%` : ''}.`) : null,
-      a.nivel !== 'verde' ? h('small', { class: 'hint' }, 'O WhatsApp deu um sinal de restrição: espace os envios (Enviar para vários › intervalo maior), prefira quem já conversa com você e pare por hoje se estiver no vermelho.') : null);
+      a.nivel !== 'verde' ? h('small', { class: 'hint' }, 'O WhatsApp deu um sinal de restrição nesta conta (veja acima o que ele informou).') : null);
   }
   // ----- v1.49: Monitor de limitações e "o que o WhatsApp registra" (só LÊ; regras em lib/monitor.js) -----
   // A base é o que você já viu: o autoteste compara com ela a cada 30 min e avisa o que mudou. "Entendi" passa a base para o valor de agora.
@@ -2228,7 +2233,7 @@
         mon.restrNovas.length ? h('div', { class: sinalOficial() ? 'errs' : 'col' }, h('small', { class: 'hint' }, 'O WhatsApp carregou na memória, depois de abrir, o código destas telas (isso sozinho é normal e NÃO é banimento; o que vale são os sinais oficiais acima: teto e bloqueio):'), mon.restrNovas.map((i) => h('small', null, `${restrNome(i)} (${i})`))) : h('small', { class: 'iaok' }, '✔ Nenhuma tela de restrição foi carregada desde que o WhatsApp abriu.'),
         h('small', { class: 'hint' }, `${mon.restr.length} telas de restrição existem no programa (banimento temporário, bloqueio para contatar pessoas novas, limite atingido, grupo suspenso…). O WhatsApp só carrega uma delas quando vai mostrar.`)] : null,
       sondaView(),
-      h('small', { class: 'hint' }, 'Passar dos limites anti-spam põe o número da empresa em risco de banimento: o AtendeZap mostra, nunca muda.'));
+      h('small', { class: 'hint' }, 'O AtendeZap só mostra o que o WhatsApp informa; nunca muda.'));
   }
   function configView() {
     const lado = LADOS[ui.lado] ? ui.lado : 'esquerda';   // v1.49.1: padrão à esquerda (pedido do Johon); quem já escolheu mantém
@@ -3173,7 +3178,7 @@
         h('label', { class: 'lb' }, 'Olhar o que está tocando no Spotify a cada', h('select', { class: 'in', onchange: (e) => upd({ consultaSeg: +e.target.value }) }, SP.CONSULTAS.map((s) => h('option', { value: s, selected: (c.consultaSeg || 10) === s }, s + ' segundos')))),
         h('label', { class: 'lb' }, 'No mínimo, esperar entre uma mudança e outra', h('select', { class: 'in', onchange: (e) => upd({ intervaloMin: +e.target.value }) }, SP.INTERVALOS.map((m) => h('option', { value: m, selected: c.intervaloMin === m }, m + ' minutos')))),
         h('label', { class: 'lb' }, 'Quando eu parar de ouvir', h('select', { class: 'in', onchange: (e) => upd({ aoParar: e.target.value }) }, [['limpar', 'Limpar o Recado (depois de 2 minutos)'], ['deixar', 'Deixar a última música até ele expirar (1 hora)']].map(([v, t]) => h('option', { value: v, selected: c.aoParar === v }, t)))),
-        h('p', { class: 'hint' }, 'O Recado dura 1 hora e some sozinho se o computador desligar. Mudar o Recado toda hora é comportamento automático; por isso o intervalo mínimo é de 3 minutos e o padrão, 5.')),
+        h('p', { class: 'hint' }, 'O Recado dura 1 hora e some sozinho se o computador desligar. O intervalo entre mudanças é escolha sua (padrão 5 minutos); o WhatsApp não informa um tempo mínimo.')),
       h('div', { class: 'sec' }, h('b', null, 'Agora'),
         h('p', { class: 'hint' }, rcd.tocando?.tocando ? `Tocando: ${rcd.tocando.titulo} — ${rcd.tocando.artista}` : conectado ? `Nada para mostrar (${rcd.tocando?.motivo || 'sem leitura ainda'}).` : 'Conecte o Spotify (passo 1).'),
         rcd.espera > Date.now() ? h('p', { class: 'hint' }, `Música nova detectada: o Recado muda às ${new Date(rcd.espera).toLocaleTimeString('pt-BR')} (intervalo de ${c.intervaloMin} min desde a última troca).`) : null,
@@ -4899,6 +4904,15 @@
     'Grupos só na aba Grupos': ['loader.search'],
     'Atendente IA': ['chat.getMessages', 'chat.sendTextMessage', 'chat.markIsComposing'], // (setInputText só serve ao botão opcional "Colocar no campo"; quem depende dele é a Assinatura)
     'Pedidos de grupos': ['group.getMembershipRequests', 'group.approve', 'group.reject', 'group.getParticipants', 'group.iAmAdmin', 'group.removeParticipants', 'group.ensureGroup', 'group.addParticipants', 'group.getInviteCode', 'group.setDescription', 'group.setSubject', 'group.setProperty', 'chat.sendGroupInviteMessage', 'contact.getPnLidEntry'],
+    // v1.64.0: as abas que ficavam SEM autoteste e sem dono dos erros (usam só funções que a ponte já confere em fnMap)
+    'Aguardando resposta': ['chat.list', 'chat.getMessages'],
+    'Exportar conversa': ['chat.getMessages', 'chat.downloadMedia', 'chat.list'],
+    'Ocultas': ['chat.archive', 'chat.list'],
+    'Apagar para todos': ['whatsapp.Cmd.sendRevokeMsgs', 'chat.deleteMessage', 'chat.getMessageById'],
+    'Recuperar apagadas': ['chat.getMessages', 'chat.downloadMedia'],
+    'Limpar conversas antigas': ['chat.list', 'chat.getMessages', 'chat.clear', 'chat.delete'],
+    'Contato do cliente': ['contact.getPnLidEntry', 'chat.find'],
+    'Resumo do que perdi': ['chat.list', 'chat.getMessages', 'chat.markIsUnread'],
     'Itens especiais': ['chat.sendPixKeyMessage', 'chat.sendLocationMessage', 'chat.sendCreatePollMessage', 'chat.sendGroupInviteMessage', 'chat.getVotes', 'chat.getMessages'],
   };
   const ALL = Object.keys(FEATURES);
@@ -4908,6 +4922,17 @@
     setTheme: 'Tema', label: 'Etiquetas', labels: 'Etiquetas', listChats: 'Enviar para vários',
     pedidosLista: 'Pedidos de grupos', pedidosPlano: 'Pedidos de grupos',
     duplicadosConjunto: 'Pedidos de grupos', removerDuplicados: 'Pedidos de grupos', gruposSo: 'Grupos só na aba Grupos', historicoChat: 'Atendente IA', atendAtivo: 'Atendente IA', rascunho: 'Atendente IA', gruposAdmin: 'Pedidos de grupos', painelConjunto: 'Pedidos de grupos', conviteGrupo: 'Pedidos de grupos', enviarConvite: 'Pedidos de grupos', enviarConvites: 'Pedidos de grupos', padronizar: 'Pedidos de grupos', sendEspecial: 'Itens especiais', votosEnquete: 'Itens especiais', marcarLinhas: 'Vagas nos grupos', vagasGrupos: 'Vagas nos grupos' };
+  Object.assign(METHOD_FEAT, { aguardando: 'Aguardando resposta', exportarLer: 'Exportar conversa', exportarMidia: 'Exportar conversa', ocultar: 'Ocultas', arquivadasFora: 'Ocultas', apagarParaTodos: 'Apagar para todos', minhasMsgs: 'Apagar para todos',
+    recuperarAtivo: 'Recuperar apagadas', limpezaListar: 'Limpar conversas antigas', limpezaApagar: 'Limpar conversas antigas', limpezaGrupoVelhas: 'Limpar conversas antigas', limpezaGrupoApagar: 'Limpar conversas antigas',
+    contatoInfo: 'Contato do cliente', contatoAparelho: 'Contato do cliente', naoLidas: 'Resumo do que perdi' });
+  // v1.64.0: de cada função da extensão, quais limites que o WhatsApp informa (nomes de `limitesWA`) e quais palavras ligam chaves/módulos/funções do WhatsApp a ela (para a ficha por função)
+  const LIM_FEAT = { 'Respostas rápidas': ['midiaMB', 'videoMB', 'vigia.tetoNovas'], 'Enviar para vários': ['midiaMB', 'videoMB', 'vigia.tetoNovas', 'vigia.transmissao'], 'Iniciar conversa': ['vigia.tetoNovas', 'vigia.tetoNovasLimite', 'vigia.tetoConversasLimite'],
+    'Status': ['statusMidiaMB', 'statusVideoSeg'], 'Fixar': ['msgsFixadas'], 'Vagas nos grupos': ['membrosGrupo'], 'Pedidos de grupos': ['membrosGrupo', 'descGrupo', 'assuntoGrupo'], 'Itens especiais': ['opcoesEnquete', 'selecaoMidias'],
+    'Apagar para todos': ['editarMin'], 'Exportar conversa': ['midiaMB'] };
+  const ASSUNTO_FEAT = { 'Respostas rápidas': /SendText|SendMsg|MessageSend|Composer|Capping/i, 'Assinatura': /Composer|InputText|SendText/i, 'Iniciar conversa': /Capping|NewChat|Reachout|Timelock|QueryExist/i, 'Enviar para vários': /SendMsg|Broadcast|Forward|Capping|NewChat/i,
+    'Status': /Status/i, 'Fixar': /Pin/i, 'Etiquetas': /Label/i, 'Tema': /Theme/i, 'Vagas nos grupos': /GroupSize|group_size|Participant/i, 'Grupos só na aba Grupos': /ChatList|ChatFilter|Tab/i, 'Atendente IA': /SendText|Presence|Composing/i,
+    'Pedidos de grupos': /Membership|Approval|JoinRequest|Participant|PrivacyToken|GroupAdd/i, 'Itens especiais': /Poll|Location|Pix|Payment|Invite/i, 'Aguardando resposta': /Unread|ChatList/i, 'Exportar conversa': /Media|Download|Export/i,
+    'Ocultas': /Archive|ChatList/i, 'Apagar para todos': /Revoke|Delete/i, 'Recuperar apagadas': /Revoke|Delete|Media/i, 'Limpar conversas antigas': /Clear|Delete|Chat/i, 'Contato do cliente': /Contact|Lid|Wid/i, 'Resumo do que perdi': /Unread|ChatList/i };
   const CHECKS = [];
   const addCheck = (grupo, nome, run, acao, funcs = []) => CHECKS.push({ grupo, nome, run, acao, funcs });
   const many = (grupo, list) => list.forEach(([n, r, a, f]) => addCheck(grupo, n, r, a, f));
@@ -5036,7 +5061,7 @@
   }
   many('Respostas rápidas', [
     ['Respostas cadastradas', () => ({ ok: true, d: `${S.replies.length} respostas · ${S.cats.length} categorias` })],
-    ['Limite de mídias', () => { const n = U.countMedia(S.replies); return { ok: n >= MEDIA_LIMIT ? 'warn' : true, d: `${n}/${MEDIA_LIMIT}` }; }],
+    ['Mídias guardadas (teto da extensão)', () => { const n = U.countMedia(S.replies); return { ok: n >= MEDIA_LIMIT ? 'warn' : true, d: `${n}/${MEDIA_LIMIT}` }; }],
     ['Arquivos de mídia', ({ chaves }) => {
       const falt = S.replies.flatMap((r) => (r.acoes || []).filter((a) => a.midiaId && !chaves.has('midia_' + a.midiaId)).map(() => r.titulo || r.atalho));
       return { ok: falt.length ? 'warn' : true, d: falt.length ? 'mídia ausente em: ' + [...new Set(falt)].join(', ') : 'todas presentes' };
@@ -5306,6 +5331,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       const texto = JSON.stringify({ atendezap: chrome.runtime.getManifest().version, data: new Date().toISOString(), resumo: data.resumo, novidades: hist,
         referencias: ref?.stats ? { stats: ref.stats, indices: ref.ref, portoes: ref.portoes } : { erro: ref?.erro || 'não gerado' }, mapa,
         codigoWA: await call('codigoWA', ['UserPrefsStatus', 'StatusContacts', 'isLidMigrated', 'LidMigrat', ...(mapa.curador?.ausentes || []).map((x) => String(x).split(/[ .]/)[0])]).catch((e) => ({ erro: e.message })),   // v1.63.2: o texto das funções do WhatsApp que importam + a linha onde cada erro de envio estourou
+        fichas: fichasFuncoes(data, mapa, limitesAtlas(mapa, ref), hist[0], mapa.curador),   // v1.64.0
         limitesAtlas: limitesAtlas(mapa, ref),   // v1.63.0: cada número de limite que o WhatsApp manda + as funções do WhatsApp que o leem
         sondaLimites: await Promise.race([call('sondaLimites'), sleep(45000).then(() => ({ erro: 'demorou demais' }))]).then((s) => ({ ...s, tela: avisosNaTela() })).catch((e) => ({ erro: e.message })),   // v1.50
         tetoOficial: await call('tetoOficial').catch((e) => ({ erro: e.message })), recado: await call('recadoEstado', false).catch((e) => ({ erro: e.message })), recadoTrocas: rcd.hist.map((x) => ({ detectado: new Date(x.detectado).toLocaleTimeString('pt-BR'), escrito: new Date(x.escrito).toLocaleTimeString('pt-BR'), demoraS: Math.round(x.demoraMs / 1000), acao: x.acao })), restricoes: await call('restricoes').catch((e) => ({ erro: e.message })),   // v1.51
@@ -5333,6 +5359,27 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       baixar(`atendezap-codigo-whatsapp-${stamp()}.json.gz`, gz, 'application/gzip');
       toast(`Código do WhatsApp salvo: ${mods} módulos (${comFabrica} com o texto do módulo inteiro), ${Math.round(gz.size / 1048576 * 10) / 10} MB. Envie o arquivo ao Claude.`, 9000);
     } catch (e) { toast('Não consegui ler o código do WhatsApp: ' + String(e.message || e).slice(0, 120)); }
+  }
+  // v1.64.0 — FICHA POR FUNÇÃO (pedido do Johon: "toda função deve se analisar, gerar seus limites dados pelo sistema, seus erros, e saber o que está mudando e como consertar").
+  // Junta, para cada função: saúde, as funções do WhatsApp que ela usa (e quais sumiram), os limites que o WhatsApp informa para ela, chaves/funções do WhatsApp do mesmo assunto, erros com causa,
+  // uso (chamadas, erros, tempo), o que mudou na última versão do WhatsApp e o que tentar para consertar. Tudo vem do WhatsApp ou do registro; nenhum número nosso.
+  function fichasFuncoes(data, mapa, atlas, hist0, curador) {
+    const fnMap = data?.ponte?.fnMap || {}, lim = mapa?.limites || {}, pega = (c) => c.split('.').reduce((o, k) => o?.[k], lim);
+    return Object.fromEntries(ALL.map((f) => {
+      const usa = FEATURES[f].map((n) => ({ funcao: n, existe: n in fnMap ? fnMap[n] : null })), faltam = usa.filter((u) => u.existe === false).map((u) => u.funcao);
+      const limites = Object.fromEntries((LIM_FEAT[f] || []).map((c) => [c, pega(c) ?? null])), re = ASSUNTO_FEAT[f];
+      const relacionados = re ? (atlas || []).filter((a) => re.test(a.nome) || (a.funcoes || []).some((x) => re.test(x))).slice(0, 25).map((a) => ({ chave: a.nome, valor: a.valor, funcoes: (a.funcoes || []).slice(0, 4) })) : [];
+      const erros = LOG.filter((e) => METHOD_FEAT[e.onde] === f).slice(0, 10).map((e) => ({ t: e.t, onde: e.onde, causa: e.causa || causaDe(e.msg), msg: String(e.msg).slice(0, 200) }));
+      const uso = Object.entries(PONTE).filter(([m]) => METHOD_FEAT[m] === f).map(([m, x]) => ({ metodo: m, chamadas: x.n, erros: x.erros, mediaMs: x.n ? Math.round(x.ms / x.n) : 0, maxMs: x.max }));
+      const mudou = re && hist0 ? { funcNovas: (hist0.funcNovas || []).filter((x) => re.test(x)).slice(0, 20), funcSumiram: (hist0.funcSumiram || []).filter((x) => re.test(x)).slice(0, 20), modNovos: (hist0.modNovos || []).filter((x) => re.test(x)).slice(0, 20), modSumiram: (hist0.modSumiram || []).filter((x) => re.test(x)).slice(0, 20) } : null;
+      const conserto = [];
+      if (faltam.length) conserto.push(`funções da wa-js que sumiram: ${faltam.join(', ')}. Ver curador.ausentes/curados, o texto novo em codigoWA e o "mudou" desta ficha; procurar a função de nome parecido.`);
+      if (data?.saude?.[f]?.motivos?.length) conserto.push('o autoteste reprovou: ' + data.saude[f].motivos.slice(0, 3).join(' | '));
+      if (erros.some((e) => /mudou ou sumiu/.test(e.causa))) conserto.push('erro de função do WhatsApp: ver as pilhas (codigoWA.pilhas) e o código novo no arquivo "código do WhatsApp (tudo)".');
+      if (erros.some((e) => /limite informado/.test(e.causa))) conserto.push('o servidor citou limite: ver evidenciaLimite no mapa (valores e tempo de espera que ele mandou).');
+      const st = data?.saude?.[f]?.st || null, testada = st && st !== 'skip';
+      return [f, { saude: st, testada: !!testada, usa, faltam, limites, semLimiteConhecido: !Object.values(limites).some((v) => v != null) && !relacionados.length, relacionados, erros, uso, mudou, conserto, curador: curador ? { curados: (curador.curados || []).length, ausentes: (curador.ausentes || []).length } : null }];
+    }));
   }
   // v1.47: UM arquivo .zip com tudo o que o Claude precisa para analisar (sem mensagens, contatos, telefones, convite, chave da IA ou endereço da planilha)
   async function pacoteDiagnostico(pronto) {
