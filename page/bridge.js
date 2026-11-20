@@ -163,9 +163,9 @@
   const salvarLab = () => ls.set(LAB, JSON.stringify(labOverrides));
   const labEstado = () => ({ overrides: labOverrides, pausado: labPausado(), instalado: labInstalado });
 
-  // v1.62.4: o limite é o que o SERVIDOR informa (group_size_limit, a mesma função que o WhatsApp Web usa). Só diminui se o servidor responder o erro oficial de
-  // "limite atingido" (419 / resource-limit): aí vale o tamanho em que isso aconteceu ('az-limite-observado'). Nada de chute (o 500 genérico NÃO é esse erro).
-  const limiteGrupo = async () => { let l = 1024; try { const x = await WPP.group.getGroupSizeLimit(); if (x > 0) l = x; } catch { /* usa 1024 */ } const o = +ls.get('az-limite-observado') || 0; return o > 0 && o < l ? o : l; };
+  // v1.62.4 / v1.63.0: o limite é SÓ o que o servidor informa (group_size_limit, pela mesma função que o WhatsApp Web usa). Se ela não responder o limite é DESCONHECIDO (null): nada de chute
+  // (o 1024 que tínhamos como padrão mostrou-se errado: o WhatsApp já aceita 1.500). Quem usa o limite trata null como "sem limite informado" e deixa o servidor dizer (com a recusa dele).
+  const limiteGrupo = async () => { let l = null; try { const x = await WPP.group.getGroupSizeLimit(); if (x > 0) l = x; } catch { /* sem resposta: desconhecido */ } return l; };
   const evLimite = (o) => { try { const l = JSON.parse(ls.get('az-evidencia-limite') || '[]'); l.unshift({ t: new Date().toLocaleString('pt-BR'), ...o }); ls.set('az-evidencia-limite', JSON.stringify(l.slice(0, 30))); } catch { /* só anotação */ } };
   const isReady = () => !!(window.WPP && (WPP.isFullReady || WPP.isReady || WPP.loader?.isFullReady || WPP.loader?.isReady));
   // v1.62.11 (Johon: "descobrir a função deveria valer para TODAS, para evitar esse tipo de problema"): CURADOR de funções.
@@ -485,7 +485,7 @@
   const srvEstado = () => ({ pedida: ls.get(SRV) !== '0', ligada: srv.ligada, ganchos: [...srv.ganchos, ...(cedo?.ganchos || [])], falhas: srv.falhas.slice(0, 20),
     contagem: Object.entries(srv.contagem).sort((x, y) => y[1] - x[1]).slice(0, 1000).map(([k, q]) => `${q}× ${k}`), ultimos: srv.ultimos, chegadas: srv.chegadas,
     erros: srv.erros, errosConta: Object.entries(srv.errosConta).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`), http: cedo ? [...cedo.http].reverse() : [],
-    evidenciaLimite: (() => { try { return JSON.parse(ls.get('az-evidencia-limite') || '[]'); } catch { return []; } })(), limiteObservado: +ls.get('az-limite-observado') || null,
+    evidenciaLimite: (() => { try { return JSON.parse(ls.get('az-evidencia-limite') || '[]'); } catch { return []; } })(),
     porOrigem: srv.porOrigem, traco: srv.traco, internet: cedo?.trafego || [], quadros: cedo?.quadros || [], mensagensDosProcessos: cedo?.msgsWorker || [],
     naoReconhecidas: Object.entries(srv.estranhas).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${q}× ${k}`),
     abertura: cedo ? { desde: new Date(cedo.desde).toLocaleTimeString('pt-BR'), marcos: cedo.marcos, conexoes: cedo.socket, processos: cedo.workers, errosDaPagina: cedo.erros } : null, sessaoAnterior: cedo?.anterior || null,
@@ -770,7 +770,9 @@
       const n = (k) => { const v = mapa.get(k); return typeof v === 'number' ? v : (v != null && v !== '' && !Number.isNaN(+v) ? +v : null); };
       const dias = n('scheduled_messages_window_duration_max_seconds'), hist = n('group_history_new_user_threshold_secs');
       const b = (k) => { const v = mapa.get(k); return v === true || v === 'true' ? true : v === false || v === 'false' ? false : null; };
-      return { membrosGrupo: n('group_size_limit'), statusMidiaMB: n('default_status_media_limit_mb'), statusVideoSeg: n('status_video_max_duration'),
+      // v1.63.0: TODOS os números de limite que o WhatsApp manda para a conta (nome da chave → valor), para o pacote cruzar com as funções que os leem (limitesAtlas)
+      const catalogo = {}; for (const [k, v] of mapa) { if (typeof v === 'number' && /limit|max_|_max|capping|quota|daily|per_day|threshold|ceiling/i.test(k)) catalogo[k] = v; }
+      return { catalogo, membrosGrupo: n('group_size_limit'), statusMidiaMB: n('default_status_media_limit_mb'), statusVideoSeg: n('status_video_max_duration'),
         midiaMB: n('default_media_limit_mb'), videoMB: n('default_video_limit_mb'), msgsFixadas: n('pinned_messages_m2_pin_max'), selecaoMidias: n('media_picker_select_limit'),
         editarMin: n('message_edit_window_duration_seconds') ? Math.round(n('message_edit_window_duration_seconds') / 60) : null, opcoesEnquete: n('poll_option_count'),
         descGrupo: n('group_description_length'), assuntoGrupo: n('group_max_subject'), agendarDias: dias ? Math.round(dias / 86400) : null,
@@ -858,7 +860,7 @@
       const convidados = new Set((opc.convidados || []).map(String));
       const nomeDe = {};
       for (const c of await WPP.chat.list()) { const i = sid(c.id); if (i && i.endsWith('@g.us')) nomeDe[i] = info(c).name; }
-      const lim = await limiteGrupo();
+      const limInf = await limiteGrupo(), lim = limInf ?? 1e9;   // sem limite informado: 1e9 (o servidor decide e diz)
       const userDe = (x) => { const w = x?.id ?? x; return String(w?.user || String(w?._serialized || w || '').split('@')[0]); };
       const cache = new Map(); // grupo -> Set de "usuários" (parte antes do @)
       // v1.54.5: todas as formas conhecidas de um id (telefone e @lid), pelas funções do WhatsApp (estão no mapa: getPhoneNumber, getCurrentLid, getPnForLid)
@@ -920,18 +922,19 @@
       const ondeDup = (g) => (meusGrupos ? meusGrupos.filter((x) => x !== g) : irmaos(g));
       const espera = (ms) => new Promise((r) => setTimeout(r, ms));
       const lotes = async (fn, widsList, tam = 20) => {
-        let ok = 0, falhas = 0, erro = null; const cods = {}, porItem = [];   // porItem (só com tam 1): deu certo? na ordem da lista   // cods: motivo da falha → quantas (só códigos/nomes de erro, sem dados de pessoas)
+        let ok = 0, falhas = 0, erro = null, seguidas = 0, parou = false; const cods = {}, porItem = [];   // porItem (só com tam 1): deu certo? na ordem da lista   // cods: motivo da falha → quantas (só códigos/nomes de erro, sem dados de pessoas)
         for (let i = 0; i < widsList.length; i += tam) {
           const lote = widsList.slice(i, i + tam);
           try {
             const res = await fn(lote);
             const ruins = Array.isArray(res) ? res.filter((x) => x && (x.error || x.code >= 400)) : [];
             for (const x of ruins) { const e = x.error?.message || x.error || x.code; let k; try { k = (typeof e === 'object' ? JSON.stringify(e) : String(e)).slice(0, 80); } catch { k = '?'; } cods[k] = (cods[k] || 0) + 1; }   // v1.62.3: objeto de erro virava "[object Object]"
-            const f = ruins.length; ok += lote.length - f; falhas += f; if (tam === 1) porItem.push(f === 0);
-          } catch (e) { falhas += lote.length; erro = e?.message || String(e); if (tam === 1) porItem.push(false); }
+            const f = ruins.length; ok += lote.length - f; falhas += f; if (tam === 1) { porItem.push(f === 0); seguidas = f === 0 ? 0 : seguidas + 1; }
+          } catch (e) { falhas += lote.length; erro = e?.message || String(e); if (tam === 1) { porItem.push(false); seguidas++; } }
+          if (tam === 1 && seguidas >= 3 && i + tam < widsList.length) { parou = true; break; }   // v1.63.0: 3 recusas seguidas do servidor: para (o resto continua pendente)
           if (i + tam < widsList.length) await espera(1200);
         }
-        return { ok, falhas, erro, cods, porItem };
+        return { ok, falhas, erro, cods, porItem, parou, restantes: parou ? widsList.length - porItem.length : 0 };
       };
       // v1.54.1: adicionar chamando o WhatsApp direto (sendAddParticipants), com o telefone e o código @lid que ele espera.
       const adicionarDireto = async (grupo, tel, lid) => {
@@ -958,7 +961,7 @@
       const pilha = (e) => String(e?.stack || '').split('\n').slice(1, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/\S*\/([^/\s)]+)\)?/g, '$1').replace(/\d{6,}/g, '#').slice(0, 70)).join(' < ') || 'sem pilha';
       const convCache = new Map();
       const codigoConvite = async (g) => { if (!convCache.has(g)) { let c = null; try { c = await WPP.group.getInviteCode(g); } catch { /* sem permissão */ } convCache.set(g, c || null); } return convCache.get(g); };
-      const MAX_ADICOES = Math.min(40, +ls.get('az-limite-adicao') || 40);   // v1.62.9: se o servidor disse o `participant_limit`, esse é o teto por vez;  // por execução: adicionar estranhos aos poucos (o resto continua pendente)
+      const MAX_ADICOES = +ls.get('az-limite-adicao') > 0 ? +ls.get('az-limite-adicao') : Infinity;   // v1.63.0: só o que o SERVIDOR disser (participant_limit); sem isso não há teto nosso (cada adição espera 1,5 s e uma recusa do servidor para tudo)
       let adicoesFeitas = 0;
       const out = [];
       for (const g of grupos) {
@@ -1018,9 +1021,9 @@
             } catch { /* só anotação */ }
             return { metodos: met, idade, pessoas, campos: Object.keys(reqs[0]?.id !== undefined ? reqs[0] : {}).slice(0, 20) };
           })();
-          evLimite({ membrosAntes, informado: lim, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods, perfil });
-          if (r.falhas && Object.keys(r.cods).some((k) => /\b419\b|resource-limit/i.test(k))) ls.set('az-limite-observado', String(membrosAntes + r.ok));
+          evLimite({ membrosAntes, informado: limInf, pedidos: entram.length, entraram: r.ok, falhas: r.falhas, codigos: r.cods, perfil });
           if (!r.erro && r.falhas) item.erro = `aprovar: o WhatsApp recusou ${r.falhas} (motivo: ${Object.entries(r.cods).map(([k, v]) => k + ' ×' + v).join(', ') || 'sem motivo'})`;
+          if (r.parou) item.erro = `aprovar: parei depois de 3 recusas seguidas do servidor (${Object.entries(r.cods).map(([k, v]) => k + ' ×' + v).join(', ') || 'sem motivo'}); ${r.restantes} ficaram pendentes`;   // v1.63.0
           // v1.53.9: sonda — a etapa e o formato do pedido (sem números), para achar a causa do "Data passed to getter…"
           if (r.erro) { const p0 = reqs[0], w0 = entram[0]?.wid; item.erro = 'aprovar: ' + r.erro + ' · pedido: ' + (p0 && typeof p0 === 'object' ? Object.keys(p0).slice(0, 8).join(',') : typeof p0) + ' · id: ' + (w0 && typeof w0 === 'object' ? 'objeto ' + (w0.server || '?') : typeof w0); }
         }
@@ -1051,7 +1054,7 @@
               if (cod === 200) { item.adicionados++; limpar.push(x.wid); ls.set(NIVEL_ADD, '0'); }
               else if (cod === 409) { item.jaEra++; limpar.push(x.wid); }
               else if (cod === 403) { item.privacidade++; item.convites.push({ id: String(x.wid?._serialized || x.wid), quem: x.f.rotulo, destId: x.destino, destNome: nomeDe[x.destino] || x.destino, code: r.invite_code || null, exp: r.invite_code_exp || null }); }
-              else if (cod === 419) { evLimite({ adicionando: true, informado: lim, membrosDestino: await ocup(x.destino), codigo: 419 }); ls.set('az-limite-observado', String(await ocup(x.destino))); item.falhas++; }
+              else if (cod === 419) { evLimite({ adicionando: true, informado: limInf, membrosDestino: await ocup(x.destino), codigo: 419 }); item.falhas++; }
               else if (cod === 421) item.aguardando++;
               else item.falhas++;
             } catch (e) {
@@ -1199,8 +1202,7 @@
       .map((row) => ({ achou: !!idDaLinha(row), props: amostraProps(row) })),
     // vagasGrupos: {idGrupo: {m: membros, l: limite}}. Usa o que já está carregado; só busca no servidor o que falta (3 por vez).
     vagasGrupos: async (ids) => {
-      let lim = 1024;
-      lim = await limiteGrupo();
+      const lim = await limiteGrupo();
       const out = {}, lista = (ids || []).filter((i) => String(i).endsWith('@g.us'));
       const um = async (id) => {
         let n = 0;

@@ -1279,10 +1279,13 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.deepEqual(R.valores(e), { destinos: 2, mensagens: 3, porMinuto: 3, iniciadas: 1, status: 1 });
   assert.equal(R.avaliar(e, t0).nivel, 'verde');
   e = R.registrar(e, 'sendFile', 'h9', t0 + 60000); assert.equal(e.porMinuto, 3); assert.equal(e.noMinuto, 1);          // minuto novo recomeça; o pico fica
-  assert.equal(R.avaliar(e, t0, true).nivel, 'vermelho');                                                                 // teto ligado = vermelho sempre
+  assert.equal(R.avaliar(e, t0, true).nivel, 'vermelho');                                                                 // forma antiga: teto = vermelho
   assert.equal(R.avaliar(e, t0 + 86400000).valores.mensagens, 0);                                                         // outro dia = zerado
-  const p = R.previsao(e, 200, 2, t0); assert.equal(p.nivel, 'amarelo'); assert.deepEqual(p.motivos.map((m) => [m.k, m.nivel]), [['destinos', 'amarelo'], ['mensagens', 'amarelo']]);   // 203 conversas, 404 mensagens
-  assert.equal(R.previsao(e, 400, 1, t0).nivel, 'vermelho');
+  // v1.63.0: SEM faixas inventadas — milhares de envios continuam verdes; só o sinal do WhatsApp muda o nível
+  let g = null; for (let i = 0; i < 2000; i++) g = R.registrar(g, 'sendText', 'h' + i, t0 + i); for (let i = 0; i < 200; i++) g = R.registrar(g, 'sendStatus', null, t0);
+  assert.equal(R.avaliar(g, t0).nivel, 'verde'); assert.deepEqual(R.avaliar(g, t0).motivos, []);
+  assert.equal(R.avaliar(g, t0, { avisado: true }).nivel, 'amarelo'); assert.equal(R.avaliar(g, t0, { barrado: true, avisado: true }).nivel, 'vermelho'); assert.equal(R.avaliar(g, t0, { bloqueadoNovos: true }).nivel, 'vermelho');
+  assert.equal(R.previsao(g, 400, 3, t0).nivel, 'verde'); assert.equal(R.previsao(g, 400, 3, t0, { barrado: true }).nivel, 'vermelho');
   console.log('risco de banimento ok');
 }
 // ---- v1.52: Central da equipe (impressão digital do cliente, avisos) ----

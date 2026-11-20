@@ -746,7 +746,7 @@
   // (lendo o React da linha; plano B: nome único) e aqui desenhamos o selo ao lado do nome. Também aparece no topo do grupo aberto.
   const vg = new Map(); // idGrupo -> {m, l, t}
   let vgBusy = false, vgSigHead = '', vgTimer = null;
-  const vagasDe = (id) => { const d = vg.get(id); return d?.m ? { vagas: d.l - d.m, m: d.m, l: d.l } : null; };
+  const vagasDe = (id) => { const d = vg.get(id); return d?.m && d.l ? { vagas: d.l - d.m, m: d.m, l: d.l } : null; };   // v1.63.0: sem limite informado pelo WhatsApp (l nulo) = não mostra vagas
   const fmtN = (n) => n.toLocaleString('pt-BR');
   // v1.14.4: o selo é só um número num anel fino (como o contador de não lidas); o texto completo fica no mouse
   const numVagas = (v) => (v.vagas <= 0 ? '0' : v.vagas >= 1000 ? Math.floor(v.vagas / 100) / 10 + 'k' : String(v.vagas));
@@ -1371,7 +1371,7 @@
     if (!lote.files.length && !texto) return toast('Adicione arquivos ou escreva uma mensagem.');
     if (!lote.sel.size) return toast('Marque pelo menos um grupo ou contato.');
     const total = U.loteTotal(lote.files.length, !!texto, lote.sel.size);
-    const prev = RK.previsao(risco.est, lote.sel.size, Math.ceil(total / Math.max(1, lote.sel.size)), Date.now(), tetoLigado());   // v1.50: como o dia fica depois deste envio
+    const prev = RK.previsao(risco.est, lote.sel.size, Math.ceil(total / Math.max(1, lote.sel.size)), Date.now(), sinaisWA());   // v1.50: como o dia fica depois deste envio
     const aviso = prev.nivel === 'verde' ? '' : `\n\n${RISCO_COR[prev.nivel][1]} — risco de banimento depois deste envio:\n${prev.motivos.map((m) => '• ' + riscoTexto(m)).join('\n')}\nVocê decide; se puder, divida em dias diferentes ou aumente o intervalo.`;
     if (!await confirmar(`Enviar ${lote.files.length} arquivo(s)${texto ? ' + mensagem' : ''} para ${lote.sel.size} conversa(s)? São ${total} envios.${aviso}`)) return;
     const r = (lote.run = { done: 0, total, atual: '', erros: [], avisos: [], cancel: false, fim: false });
@@ -1814,7 +1814,7 @@
         ? `✔ ${g.aprovados} aprovado(s)` + (g.adicionados ? ` · ➜ ${g.adicionados} adicionado(s) em outro grupo` : '') + (g.privacidade ? ` · 🔒 ${g.privacidade} por privacidade` : '') + (g.porConvite ? ` · ✉ ${g.porConvite} com convite pronto` : '') + (g.jaEra ? ` · ${g.jaEra} já eram membros` : '')
           + (g.aguardando ? ` · ${g.aguardando} aguardando aprovação` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s) ${g.recusados ? 'recusado(s)' : 'deixado(s) pendente(s)'}` : '')
           + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga (pendentes)` : '') + (g.jaConvidados ? ` · ✉ ${g.jaConvidados} já convidado(s), aguardando` : '') + (g.falhas ? ` · ✖ ${g.falhas} falha(s)` : '')
-        : `${g.pedidos} pedido(s) · ${g.vagas} vaga(s): ✔ ${g.aprovar.length} entram` + (g.redirecionar.length ? ` · ➜ ${g.redirecionar.length} para outro grupo` : '') + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s)` : '')),
+        : `${g.pedidos} pedido(s) · ${g.vagas > 1e8 ? 'limite não informado pelo WhatsApp' : g.vagas + ' vaga(s)'}: ✔ ${g.aprovar.length} entram` + (g.redirecionar.length ? ` · ➜ ${g.redirecionar.length} para outro grupo` : '') + (g.semVaga.length ? ` · ${g.semVaga.length} sem vaga` : '') + (g.duplicados.length ? ` · ⚠ ${g.duplicados.length} duplicado(s)` : '')),
       g.erro ? h('small', { class: 'dan' }, g.erro) : null,
       fim ? null : lista('ver para onde vão', g.redirecionar.map((r) => `${r.quem} ➜ ${r.destNome}`)),
       lista('ver duplicados', g.duplicados.map((d) => `${d.quem} já está em ${d.ja}`)),
@@ -2127,7 +2127,8 @@
       clearTimeout(risco.salvarT); risco.salvarT = setTimeout(() => chrome.storage.local.set({ riscoDia: risco.est }).catch(() => {}), 2000); };
     if (risco.est === undefined) chrome.storage.local.get('riscoDia').then((d) => { if (risco.est === undefined) risco.est = d.riscoDia || null; fazer(); }).catch(fazer); else fazer();
   }
-  const tetoLigado = () => mon.atual?.valores?.wa_individual_new_chat_msg_capping_enabled === true || limW.dados?.vigia?.tetoNovas === true || mon.teto?.leituras?.isUserCapped === true || mon.teto?.leituras?.isUserWarned === true || bloqueadoNovos();
+  const sinaisWA = () => ({ barrado: mon.teto?.leituras?.isUserCapped === true, avisado: mon.teto?.leituras?.isUserWarned === true, bloqueadoNovos: bloqueadoNovos() });   // v1.63.0: só o que o WhatsApp diz (sem faixas nossas)
+  const tetoLigado = () => { const x = sinaisWA(); return x.barrado || x.avisado || x.bloqueadoNovos; };
   const bloqueadoNovos = () => mon.teto?.timelock?.leituras?.isUserReachoutTimelocked === true;
   const sinalOficial = () => bloqueadoNovos() || mon.teto?.leituras?.isUserCapped === true || mon.teto?.leituras?.isUserWarned === true;   // v1.53.1: o PRÓPRIO WhatsApp diz que você está barrado/avisado/bloqueado   // v1.52: bloqueio oficial para contatar pessoas novas
   // v1.51: nomes em português das telas de restrição (o nome técnico vem do WhatsApp)
@@ -2136,19 +2137,19 @@
   const restrNome = (id) => (RESTR_NOME.find(([rx]) => rx.test(id)) || [null, id])[1];
   const sn = (v) => (v === true ? 'sim' : v === false ? 'não' : v == null ? '—' : typeof v === 'object' ? JSON.stringify(v).slice(0, 60) : String(v));
   const RISCO_COR = { verde: ['iaok', '🟢 Tranquilo'], amarelo: ['warn', '🟡 Atenção'], vermelho: ['dan', '🔴 Cuidado'] };
-  const riscoTexto = (m) => (m.k === 'teto' ? (bloqueadoNovos() ? 'o WhatsApp BLOQUEOU temporariamente você de iniciar conversa com pessoas novas' : 'o WhatsApp LIGOU o teto de mensagens para contatos novos na sua conta') : `${m.valor.toLocaleString('pt-BR')} ${RK.NOMES[m.k]} (cautela a partir de ${m.faixa.toLocaleString('pt-BR')})`);
+  const riscoTexto = (m) => (m.k === 'bloqueio' ? 'o WhatsApp BLOQUEOU temporariamente você de iniciar conversa com pessoas novas' : m.k === 'teto' ? 'o WhatsApp BARROU o envio para contatos novos (teto de contatos novos atingido)' : 'o WhatsApp AVISOU que você está perto do teto de contatos novos');
   function riscoCard() {
     if (!ligado('cfgLimites')) return null;
     if (risco.est === undefined) { chrome.storage.local.get('riscoDia').then((d) => { if (risco.est === undefined) { risco.est = d.riscoDia || null; renderPanel(); } }); }
-    const a = RK.avaliar(risco.est, Date.now(), tetoLigado()), [cls, rot] = RISCO_COR[a.nivel], v = a.valores;
-    const kv = (nome, valor, k) => h('div', { class: 'kv' }, h('span', null, nome), h('b', { class: a.motivos.some((m) => m.k === k && m.nivel === 'vermelho') ? 'dan' : null }, `${valor.toLocaleString('pt-BR')} de ${RK.FAIXAS[k][0].toLocaleString('pt-BR')}`));
+    const a = RK.avaliar(risco.est, Date.now(), sinaisWA()), [cls, rot] = RISCO_COR[a.nivel], v = a.valores;
+    const kv = (nome, valor) => h('div', { class: 'kv' }, h('span', null, nome), h('b', null, valor.toLocaleString('pt-BR')));   // v1.63.0: só contagem, sem faixa inventada
     return h('div', { class: 'sec' }, h('div', { class: 'sh' }, tile('shapes'), h('b', { class: 'grow' }, 'Risco de banimento (hoje)'), h('span', { class: 'risco ' + cls }, rot)),
       a.motivos.length ? h('div', { class: 'errs' + (a.nivel === 'amarelo' ? ' warn' : '') }, a.motivos.map((m) => h('small', null, riscoTexto(m)))) : null,
-      h('div', { class: 'col' }, kv('Conversas diferentes que receberam', v.destinos, 'destinos'), kv('Mensagens enviadas pelo AtendeZap', v.mensagens, 'mensagens'),
-        kv('Pico num minuto', v.porMinuto, 'porMinuto'), kv('Conversas novas iniciadas', v.iniciadas, 'iniciadas'), kv('Status publicados', v.status, 'status')),
-      h('small', { class: 'hint' }, 'Conta só o que sai pelo AtendeZap (robô, respostas rápidas, Enviar para vários, Iniciar conversa, Status), neste computador, desde a meia-noite. As faixas são cautela nossa: o WhatsApp não publica os limites. O que mais pesa para ele são denúncias e bloqueios de quem recebe, e mensagens para quem não tem você na agenda.'),
+      h('div', { class: 'col' }, kv('Conversas diferentes que receberam', v.destinos), kv('Mensagens enviadas pelo AtendeZap', v.mensagens),
+        kv('Pico num minuto', v.porMinuto), kv('Conversas novas iniciadas', v.iniciadas), kv('Status publicados', v.status)),
+      h('small', { class: 'hint' }, 'Conta só o que sai pelo AtendeZap (robô, respostas rápidas, Enviar para vários, Iniciar conversa, Status), neste computador, desde a meia-noite. O WhatsApp não informa limite de quantidade para isso, então aqui só se conta (sem faixa nossa). O alerta acima só aparece com sinal do PRÓPRIO WhatsApp: teto de contatos novos barrado ou avisado, ou bloqueio para pessoas novas.'),
       mon.teto?.existe ? h('small', { class: mon.teto.leituras?.isUserCapped || mon.teto.leituras?.isUserWarned ? 'dan' : 'hint' }, `O próprio WhatsApp diz: barrado pelo teto: ${sn(mon.teto.leituras?.isUserCapped)} · avisado: ${sn(mon.teto.leituras?.isUserWarned)}${mon.teto.timelock?.existe ? ` · bloqueado para pessoas novas: ${sn(mon.teto.timelock.leituras?.isUserReachoutTimelocked)}` : ''}${typeof mon.teto.leituras?.getUsagePercentage === 'number' ? ` · usado: ${mon.teto.leituras.getUsagePercentage}%` : ''}.`) : null,
-      a.nivel !== 'verde' ? h('small', { class: 'hint' }, 'Para baixar o risco: espace os envios (Enviar para vários › intervalo maior), prefira quem já conversa com você e pare por hoje se estiver no vermelho.') : null);
+      a.nivel !== 'verde' ? h('small', { class: 'hint' }, 'O WhatsApp deu um sinal de restrição: espace os envios (Enviar para vários › intervalo maior), prefira quem já conversa com você e pare por hoje se estiver no vermelho.') : null);
   }
   // ----- v1.49: Monitor de limitações e "o que o WhatsApp registra" (só LÊ; regras em lib/monitor.js) -----
   // A base é o que você já viu: o autoteste compara com ela a cada 30 min e avisa o que mudou. "Entendi" passa a base para o valor de agora.
@@ -4265,7 +4266,7 @@
       robo: { modo: r.modo, ativo: r.ativoAgora, ultimaMsgMin: r.ultimoEventoMin, respondeu24h: (a.respondeu || 0) + (a['respondeu e avisou você'] || 0), humano24h: a['passou para humano'] || 0, ignorado24h: (a.ignorado || 0) + (a['fora do escopo'] || 0), iaFalhou24h: a['IA falhou'] || 0, pendencias: (S.atendSug || []).length, pausas: r.pausasAtivas, travado: !!atend.bloqueado },
       tempos: { iaS: tm.iaS, esperouS: tm.clienteEsperouS, atendenteS: tm.atendenteS },
       ia: { usoHoje: hoje.n || 0, falhas: hoje.falhas || {}, chaves: chavesDe(S.iaCfg).filter((k) => String(k || '').trim()).length, reserva: !!S.iaCfg?.modeloReserva },
-      ...(() => { const dz = desempAgora(), l = AZDIAG.desempenho(dz, [], hojeISO()).lentas[0], rk = RK.avaliar(risco.est, Date.now(), tetoLigado()), lt = mon.teto?.leituras || {};   // v1.52.1: vai junto no resumo de saúde
+      ...(() => { const dz = desempAgora(), l = AZDIAG.desempenho(dz, [], hojeISO()).lentas[0], rk = RK.avaliar(risco.est, Date.now(), sinaisWA()), lt = mon.teto?.leituras || {};   // v1.52.1: vai junto no resumo de saúde
         return { desempenho: { prontoS: dz.prontoS, atrasoS: dz.atrasoS, memMB: dz.memMB, pct: dz.pct, lenta: l ? (METHOD_FEAT[l.metodo] || l.metodo) : '', lentaMs: l ? l.mediaMs : 0 },
           risco: { nivel: rk.nivel, mensagens: rk.valores.mensagens, conversas: rk.valores.destinos }, whatsapp: { tetoBarrado: typeof lt.isUserCapped === 'boolean' ? lt.isUserCapped : null, tetoAvisado: typeof lt.isUserWarned === 'boolean' ? lt.isUserWarned : null, bloqueioNovos: typeof mon.teto?.timelock?.leituras?.isUserReachoutTimelocked === 'boolean' ? mon.teto.timelock.leituras.isUserReachoutTimelocked : null } }; })() };
   }
@@ -4932,7 +4933,7 @@
   addCheck('Conexão', 'Teto de conversas novas (anti-spam)', ({ br }) => { const v = br?.limites?.vigia; if (!v || v.tetoNovas == null) return { ok: 'skip', d: 'não consegui ler esta configuração' };
     return v.tetoNovas ? { ok: 'warn', d: `LIGADO na sua conta${v.tetoNovasLimite ? ': ' + v.tetoNovasLimite + ' mensagens' : ''} (aviso em ${v.tetoAvisoPct || '?'}%). Vá com calma em conversas novas e Enviar para vários.` } : { ok: true, d: 'desligado na sua conta' }; });
   // v1.49: o monitor de limitações também roda no autoteste (a cada 30 min) e avisa o que mudou desde que você viu.
-  addCheck('Conexão', 'Risco de banimento (envios de hoje)', () => { const a = RK.avaliar(risco.est, Date.now(), tetoLigado());
+  addCheck('Conexão', 'Risco de banimento (envios de hoje)', () => { const a = RK.avaliar(risco.est, Date.now(), sinaisWA());
     return a.nivel === 'verde' ? { ok: true, d: `tranquilo · ${a.valores.mensagens} mensagens para ${a.valores.destinos} conversas hoje` } : { ok: 'warn', d: `${RISCO_COR[a.nivel][1]}: ${a.motivos.map(riscoTexto).join('; ')} (Diagnóstico › Limites)` }; });
   addCheck('Conexão', 'Limitações do WhatsApp (monitor)', async ({ br }) => {
     if (!br?.ready) return { ok: 'skip', d: 'o WhatsApp ainda não está pronto' };
@@ -5278,6 +5279,15 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
     if (modulos.length && !AUTO.semBase) await chrome.storage.local.set({ mapaBase: atual }).catch(() => {});
     return { ambiente: await ambienteDiag(), ponte: AZDIAG.resumirPonte(PONTE), ia: AZIAREG.resumo(iaReg.itens), erros: LOG.slice(0, 60).map((e) => ({ ...e, msg: IA.mascarar(e.msg) })), mudancas };
   }
+  // v1.63.0 (Johon: "todo limite tem que vir dito do sistema do WhatsApp; a sonda procura onde está e a gente analisa qual função controla"): une o catálogo de números de limite com os
+  // portões (função do WhatsApp → chaves que ela lê) achados em `referencias`. Sem função achada = o número existe, mas nada que a gente tenha visto o usa.
+  function limitesAtlas(mapa, ref) {
+    try {
+      const cat = mapa?.limites?.catalogo || {}, porChave = {};
+      for (const [mod, fns] of Object.entries(ref?.portoes || {})) for (const [fn, v] of Object.entries(fns || {})) for (const ch of (Array.isArray(v) ? (v[1] || []) : [])) (porChave[ch] ||= []).push(`${mod}.${fn}`);
+      return Object.entries(cat).sort().map(([nome, valor]) => ({ nome, valor, funcoes: (porChave[nome] || []).slice(0, 6) }));
+    } catch (e) { return { erro: String(e?.message || e).slice(0, 80) }; }
+  }
   async function gerarMapa(pronto, retornar) {
     if (retornar !== true) toast('Gerando o mapa do WhatsApp…');
     try {
@@ -5291,6 +5301,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       const hist = ((await chrome.storage.local.get(INV_HIST))[INV_HIST] || []).slice(0, 5);
       const texto = JSON.stringify({ atendezap: chrome.runtime.getManifest().version, data: new Date().toISOString(), resumo: data.resumo, novidades: hist,
         referencias: ref?.stats ? { stats: ref.stats, indices: ref.ref, portoes: ref.portoes } : { erro: ref?.erro || 'não gerado' }, mapa,
+        limitesAtlas: limitesAtlas(mapa, ref),   // v1.63.0: cada número de limite que o WhatsApp manda + as funções do WhatsApp que o leem
         sondaLimites: await Promise.race([call('sondaLimites'), sleep(45000).then(() => ({ erro: 'demorou demais' }))]).then((s) => ({ ...s, tela: avisosNaTela() })).catch((e) => ({ erro: e.message })),   // v1.50
         tetoOficial: await call('tetoOficial').catch((e) => ({ erro: e.message })), recado: await call('recadoEstado', false).catch((e) => ({ erro: e.message })), recadoTrocas: rcd.hist.map((x) => ({ detectado: new Date(x.detectado).toLocaleTimeString('pt-BR'), escrito: new Date(x.escrito).toLocaleTimeString('pt-BR'), demoraS: Math.round(x.demoraMs / 1000), acao: x.acao })), restricoes: await call('restricoes').catch((e) => ({ erro: e.message })),   // v1.51
         explorar: await Promise.race([call('explorar'), sleep(60000).then(() => ({ erro: 'demorou demais' }))]).catch((e) => ({ erro: e.message })),   // v1.50: o mapa completo por tema
