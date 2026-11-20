@@ -168,25 +168,48 @@
   const limiteGrupo = async () => { let l = 1024; try { const x = await WPP.group.getGroupSizeLimit(); if (x > 0) l = x; } catch { /* usa 1024 */ } const o = +ls.get('az-limite-observado') || 0; return o > 0 && o < l ? o : l; };
   const evLimite = (o) => { try { const l = JSON.parse(ls.get('az-evidencia-limite') || '[]'); l.unshift({ t: new Date().toLocaleString('pt-BR'), ...o }); ls.set('az-evidencia-limite', JSON.stringify(l.slice(0, 30))); } catch { /* só anotação */ } };
   const isReady = () => !!(window.WPP && (WPP.isFullReady || WPP.isReady || WPP.loader?.isFullReady || WPP.loader?.isReady));
-  // v1.62.10: o WhatsApp renomeia a função que devolve o MEU LID e a wa-js 4.7.1 ainda chama `UserPrefs.getMeLidUserOrThrow` ao enviar texto, contato e arquivo (pacotes de 18/11 e 20/11:
-  // sendFile 210×, sendText e sendContact). Na versão 2.3000.1055414421 o `getMaybeMeLidUser` que o quebra-galho da 1.62.2 usava NÃO existe mais; os nomes que existem são
-  // getCurrentLid / getEnforceCurrentLid (lista de funções do pacote). Procura, em ordem, o que existir e CONFERE se devolve um LID antes de usar; o que achou fica em __azCompatLid (vai no pacote).
-  const compatLid = () => {
+  // v1.62.11 (Johon: "descobrir a função deveria valer para TODAS, para evitar esse tipo de problema"): CURADOR de funções.
+  // A wa-js 4.7.1 chama `Objeto.método()` do WhatsApp (ex.: UserPrefs.getMeLidUserOrThrow) e o WhatsApp renomeia métodos de uma versão para outra (5 atualizações em 30 h em 18–19/11).
+  // ESPERADO_WAJS = os pares Objeto.método que a wa-js chama (tirados do código dela; um teste confere que a lista bate com lib/wppconnect-wa.js). Para cada um que NÃO existe, procura no mesmo
+  // objeto e nas funções do WhatsApp uma função cujo nome diga a mesma coisa, CONFERE chamando (nos getters sem argumento) e instala o substituto. O que curou e o que não achou vai no pacote (mapa.curador).
+  const ESPERADO_WAJS = ["ApiContact.getAlternateUserWid", "ApiContact.getCurrentLid", "Base64.encodeB64", "BlocklistStore.get", "BlocklistStore.getModelsArray", "BlocklistStore.on", "BotProfileStore.get", "BusinessProfileStore.fetchBizProfile", "CallStore.get", "CallStore.getModelsArray", "CartStore.findCart", "CartStore.get", "CatalogStore.findProduct", "CatalogStore.get", "ChatPresence.markComposing", "ChatPresence.markPaused", "ChatPresence.markRecording", "ChatStore.findFirst", "ChatStore.get", "ChatStore.getModelsArray", "ChatStore.on", "Cmd.archiveChat", "Cmd.closeChat", "Cmd.downgradeWebclient", "Cmd.on", "Cmd.once", "Cmd.openChatAt", "Cmd.openChatBottom", "Cmd.openChatFromUnread", "Cmd.refreshQR", "Cmd.sendDeleteMsgs", "Cmd.sendRevokeMsgs", "Cmd.sendStarMsgs", "Cmd.sendUnstarMsgs", "Cmd.setActiveFilter", "Cmd.upgradeToMDProd", "ComposeBoxActions.setTextContent", "Conn.on", "ConnGetters.getIsSMB", "ContactStore.find", "ContactStore.gadd", "ContactStore.get", "ContactStore.getModelsArray", "ErrorGuard.skipGuardGlobal", "GroupMetadataStore.find", "GroupMetadataStore.get", "LabelStore.addOrRemoveLabels", "LabelStore.findFirst", "LabelStore.get", "LabelStore.getModelsArray", "LabelStore.getNextAvailableColor", "Lid1X1MigrationUtils.isSyncdSessionMigrated", "Lid1X1MigrationUtils.shouldApplyNonMigratedMessagingRules", "LinkDeviceEvents.off", "LinkDeviceEvents.on", "LruMediaStore.get", "MediaBlobCache.get", "MediaGatingUtils.getUploadLimit", "MexClient.fetchQuery", "MsgInfoStore.find", "MsgKey.fromString", "MsgStore.get", "MsgStore.on", "NetworkStatus.on", "NewsletterStore.findFirst", "NewsletterStore.get", "NewsletterStore.getModelsArray", "OpaqueData.createFromBase64Jpeg", "OpaqueData.createFromData", "PinInChatStore.getByParentMsgKey", "PresenceStore.find", "PresenceStore.get", "PresenceStore.getModelsArray", "PresenceStore.on", "ProfilePicThumbStore.find", "ProfilePicThumbStore.update", "Socket.logout", "Socket.on", "Socket.poke", "StatusStore.find", "StatusV3Store.addStatusMessages", "StatusV3Store.find", "StatusV3Store.get", "StatusV3Store.getMyStatus", "StatusV3Store.handleUpdate", "StatusV3Store.off", "StatusV3Store.on", "Stream.markAvailable", "Stream.markUnavailable", "Stream.on", "Stream.trigger", "UserPrefs.getMaybeMeLidUser", "UserPrefs.getMaybeMePnUser", "UserPrefs.getMaybeMeUser", "UserPrefs.getMe", "UserPrefs.getMeLidUserOrThrow", "VCard.vcardFromContactModel", "WAWebVoipInit.initWAWebVoip", "Wid.isGroup", "Wid.isStatus", "Wid.isStatusV3", "WidFactory.createWid"];
+  const SINON = { current: 'me', my: 'me', own: 'me', self: 'me', mine: 'me' }, RUIDO = new Set(['get', 'maybe', 'or', 'throw', 'enforce', 'user', 'is', 'has', 'the', 'a']);
+  const tokensDe = (n) => new Set((String(n).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/)).filter(Boolean).map((t) => SINON[t] || t).filter((t) => !RUIDO.has(t)));
+  const ehLid = (v) => !!v && (v.server === 'lid' || /@lid$/.test(String(v._serialized || v)));
+  const curador = { verificados: 0, ausentes: [], curados: [], ultima: '' };
+  const curar = () => {
     try {
-      const U = WPP.whatsapp.UserPrefs; if (!U || typeof U.getMeLidUserOrThrow === 'function') return;
-      const F = WPP.whatsapp.functions || {}, nomes = ['getEnforceCurrentLid', 'getCurrentLid', 'getMaybeMeLidUser', 'getMeLid', 'getMyLid'], tentou = [];
-      const ehLid = (v) => !!v && (v.server === 'lid' || /@lid$/.test(String(v._serialized || v)));
-      for (const n of nomes) for (const [onde, o] of [['funcoes', F], ['UserPrefs', U]]) {
-        const f = o[n]; if (typeof f !== 'function') continue;
-        let v = null; try { v = f.call(o); } catch (e) { tentou.push(`${onde}.${n}: erro`); continue; }
-        if (!ehLid(v)) { tentou.push(`${onde}.${n}: não é LID`); continue; }
-        U.getMeLidUserOrThrow = () => { const x = f.call(o); if (!x) throw new Error('sem LID'); return x; };
-        window.__azCompatLid = { usou: `${onde}.${n}`, tentou, quando: new Date().toLocaleTimeString('pt-BR') }; return;
+      const W = WPP.whatsapp; if (!W) return;
+      const F = W.functions || {}, ausentes = [], curados = curador.curados.filter((c) => c.ok); let n = 0;
+      for (const par of ESPERADO_WAJS) {
+        const [obj, met] = par.split('.'), O = W[obj]; if (!O || (typeof O !== 'object' && typeof O !== 'function')) continue;
+        n++; let existe = false; try { existe = typeof O[met] === 'function'; } catch { existe = false; }
+        if (existe) continue;
+        const ja = curados.find((c) => c.par === par); if (ja) { try { if (typeof O[met] !== 'function') { O[met] = ja.__f; } } catch { /* fica */ } continue; }
+        const alvo = tokensDe(met); if (!alvo.size) { ausentes.push(par); continue; }
+        const lugares = [['objeto', O], ['funcoes', F]], cands = [];
+        for (const [onde, o] of lugares) { let ks = []; try { ks = Object.keys(o); } catch { ks = []; } for (const k of ks) { if (k === met) continue; let f; try { f = o[k]; } catch { continue; } if (typeof f !== 'function') continue;
+          const t = tokensDe(k); let todos = true; for (const x of alvo) if (!t.has(x)) { todos = false; break; } if (!todos || t.size - alvo.size > (/^get/.test(met) ? 1 : 0)) continue;   // função de ação: o nome tem que dizer EXATAMENTE a mesma coisa
+          const preferido = (/throw/i.test(met) && /enforce|throw/i.test(k)) || (!/throw/i.test(met) && !/enforce|throw/i.test(k)); cands.push({ onde, k, f, o, t: t.size, preferido }); } }
+        cands.sort((a, b) => (b.preferido - a.preferido) || (a.t - b.t) || (a.onde === 'objeto' ? -1 : 1));
+        let feito = false;
+        for (const c of cands) {
+          if (/^get/.test(met) && c.f.length === 0) {   // getter sem argumento: confere o resultado antes de usar
+            let v; try { v = c.f.call(c.o); } catch { continue; } if (v === undefined || v === null) continue;
+            if (alvo.has('lid') && !ehLid(v)) continue; if (alvo.has('pn') && ehLid(v)) continue;
+          } else if (c.f.length !== (typeof O[met] === 'function' ? O[met].length : c.f.length)) continue;
+          const orig = c.f, o = c.o, lanca = /throw/i.test(met), w = function (...a) { const x = orig.apply(o, a); if (lanca && (x === undefined || x === null)) throw new Error('sem valor'); return x; };
+          try { O[met] = w; } catch { /* objeto travado */ }
+          if (typeof O[met] === 'function') { curados.push({ par, usou: `${c.onde}.${c.k}`, ok: true, semConferir: !(/^get/.test(met) && c.f.length === 0), quando: new Date().toLocaleTimeString('pt-BR'), __f: w }); feito = true; break; }
+        }
+        if (!feito) ausentes.push(par + (cands.length ? ` (candidatas: ${cands.slice(0, 3).map((c) => c.k).join(', ')})` : ''));
       }
-      window.__azCompatLid = { usou: null, tentou, nomesNaUserPrefs: Object.keys(U).filter((k) => typeof U[k] === 'function' && /lid|me/i.test(k)).slice(0, 30), nomesNasFuncoes: Object.keys(F).filter((k) => /lid/i.test(k)).slice(0, 30) };
-    } catch { /* sem UserPrefs ainda */ }
+      curador.verificados = n; curador.ausentes = ausentes; curador.curados = curados; curador.ultima = new Date().toLocaleTimeString('pt-BR');
+      window.__azCurador = { verificados: n, ausentes: ausentes.slice(0, 40), curados: curados.map(({ __f, ...r }) => r), ultima: curador.ultima };
+    } catch { /* sem o WhatsApp ainda */ }
   };
-  setInterval(compatLid, 3000);   // a wa-js chama em qualquer envio: não dá para esperar o painel pedir
+  const compatLid = curar;   // o nome antigo continua valendo onde já era chamado
+  setInterval(curar, 3000);
   // Mesmo formato do original: número puro vira @c.us; grupos têm id longo.
   const toWid = (e) => (!e ? '' : /@[\w.]+$/.test(e) ? e : e + (e.length > 16 ? '@g.us' : '@c.us'));   // já tem @ (inclusive @newsletter e @broadcast): fica como está
   // Resolve para o id que o WhatsApp usa de fato (pode ser @lid nas versões novas)
@@ -1714,7 +1737,7 @@
         // v1.52.6: as sondas de visualização única (sondaViewOnce/entregaViewOnce) foram REMOVIDAS: regra do projeto, nunca ajudar a abrir visualização única.
         statusExports: (() => { try { return statusExports(); } catch { return null; } })(),
         limites: (() => { try { return api.limitesWA(); } catch { return null; } })(),
-        compatLid: window.__azCompatLid || null,   // v1.62.10: qual função do WhatsApp foi usada no lugar da que a wa-js procura
+        curador: window.__azCurador || null,   // v1.62.11: o que o curador de funções verificou, curou e não achou
         recursos: recursosInternos(),
         tela: { testids: conta('[data-testid]', 'data-testid'), icones: conta('[data-icon]', 'data-icon'), temMain: !!document.getElementById('main'), temSide: !!document.getElementById('side') },
       };

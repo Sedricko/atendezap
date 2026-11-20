@@ -72,7 +72,7 @@ window.WPP = { isReady: true, isFullReady: true, loader: { isFullReady: true }, 
     approve: async (g, ids) => { L('approve', g, ids.map((w) => w._serialized)); return ids.map(() => ({})); },
     reject: async (g, ids) => { L('reject', g, ids.map((w) => w._serialized)); return ids.map(() => ({})); } },
   labels: { getAllLabels: async () => [], addOrRemoveLabels: async () => {} },
-  whatsapp: { MsgStore: { get: (id) => (window.__origs || {})[id], getModelsArray: () => Object.values(window.__origs || {}) }, ChatStore: { get: (id) => chat(id), sort(){ L('sort'); }, trigger(ev){ L('sort', ev); } }, StatusV3Store: { getMyStatus: () => stMine },
+  whatsapp: { UserPrefs: { getCurrentLid: () => ({ server: 'lid', _serialized: '999@lid' }) }, MsgStore: { get: (id) => (window.__origs || {})[id], getModelsArray: () => Object.values(window.__origs || {}) }, ChatStore: { get: (id) => chat(id), sort(){ L('sort'); }, trigger(ev){ L('sort', ev); } }, StatusV3Store: { getMyStatus: () => stMine },
     functions: {} } };
 // como no WhatsApp real: o módulo de apagar status mudou de nome (wa-js não acha; a ponte procura por nome parecido)
 // igual ao WhatsApp 2.3000.1050579926: módulo renomeado + isca (parser de status recebido, NÃO deve ser usado)
@@ -266,6 +266,9 @@ async def main():
         res['mapa_sonda'] = isinstance(mp.get('sondaLimites'), dict) and 'erro' not in mp['sondaLimites'] and 'total' in mp['sondaLimites'] and 'tela' in mp['sondaLimites']   # v1.50
         res['mapa'] = (mp['mapa']['totalModulos'], mp['mapa']['apagarStatusVia'], len(mp['mapa']['wppFuncoes'].get('chat', [])), mp['mapa']['recursos'])
         # v1.47: DIAGNÓSTICO AMPLIADO — o mapa traz ambiente, ponte, IA, erros e o que mudou; o pacote .zip reúne tudo e NÃO leva dado pessoal
+        # v1.62.11: CURADOR de funções — a wa-js chama UserPrefs.getMeLidUserOrThrow; no WhatsApp de mentira só existe getCurrentLid: o curador instala o substituto e o mapa conta
+        await page.wait_for_timeout(3500)
+        res['curador'] = await page.evaluate("() => { try { const U = WPP.whatsapp.UserPrefs; return { instalou: typeof U.getMeLidUserOrThrow === 'function', valor: String(U.getMeLidUserOrThrow()._serialized), relatorio: (window.__azCurador && window.__azCurador.curados || []).map((c) => c.par + '<-' + c.usou) }; } catch (e) { return { erro: String(e) }; } }")
         res['dg_mapa_extras'] = {'chaves': all(k in mp for k in ['ambiente', 'ponte', 'ia', 'erros', 'mudancas']), 'primeira_leitura': mp['mudancas'].get('primeiraLeitura') is True or 'contagem' in mp['mudancas'], 'sem_view_once': 'entregaViewOnce' not in mp['mapa'] and 'sondaViewOnce' not in mp['mapa'],   # v1.52.6: sondas de visualização única removidas (regra)
                                  'ambiente': 'storage' in mp['ambiente']['permissoes'] and mp['ambiente']['minChrome'] == '111' and mp['ambiente']['armazenamento']['chaves'] > 0 and mp['ambiente']['armazenamento']['totalBytes'] > 0 and len(mp['ambiente']['armazenamento']['maiores']) > 0}
         # v1.56.0: SONDA DO SERVIDOR — liga pela opção, anota a FORMA do pedido e da resposta (sem conteúdo) e não muda o que a função devolve
@@ -2231,6 +2234,7 @@ async def main():
             'ac_aviso': lambda v: v is True, 'ac_emergencia': lambda v: v == {'banner': True, 'enviou': 0, 'sugestoes': 0},
             'ac_desativado': lambda v: v == {'banner': True, 'respostas_na_barra': 0, 'config_abre': True}, 'ac_reativado': lambda v: v == 1,
             'ac_offline': lambda v: v == {'erro': True, 'config_mantida': True, 'lab_continua_bloqueado': True}, 'ac_expirou': lambda v: v == {'banner': True, 'sugestoes': 0}, 'ac_voltou': lambda v: v is True,
+            'curador': lambda v: v == {'instalou': True, 'valor': '999@lid', 'relatorio': ['UserPrefs.getMeLidUserOrThrow<-objeto.getCurrentLid']},   # v1.62.11
             'rcp_desligado': lambda v: v == {'ponte': None, 'opcao_visivel': True, 'ligou': {'grupos': True, 'midia': False, 'antecipar': False, 'tipos': ['image', 'audio', 'document', 'sticker'], 'maxBytes': 3000000}, 'nada_guardado_antes': True},
             'cc_comecar': lambda v: v == {'aparece': True, 'titulo': True, 'pendentes': True, 'cartoes_da_tela': True, 'some': True, 'guardou': True},
             'ie_envios': lambda v: v == {'tem_resumo': True, 'mascarado': True, 'sem_chave': True, 'limpou': True},

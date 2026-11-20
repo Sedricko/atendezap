@@ -1318,3 +1318,12 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   const arqs = new Set(['background.js', ...man.content_scripts.flatMap((c) => c.js)]);
   for (const a of arqs) new vm.Script(fs.readFileSync(path.join(raiz, a), 'utf8'), { filename: a });
   console.log('sintaxe dos ' + arqs.size + ' arquivos da extensão ok'); }
+
+// v1.62.11: o curador de funções confere os pares Objeto.método que a wa-js chama: a lista da ponte tem que bater com o código da wa-js (se atualizar a wa-js, atualizar a lista)
+{
+  const fs = require('fs'), b = fs.readFileSync(__dirname + '/../page/bridge.js', 'utf8'), w = fs.readFileSync(__dirname + '/../lib/wppconnect-wa.js', 'utf8');
+  const par = new Set([...w.matchAll(/\b[a-z]\.([A-Z][A-Za-z0-9]+)\.([a-z][A-Za-z0-9]+)\(/g)].map((m) => m[1] + '.' + m[2]));
+  const lista = new Set(JSON.parse(b.match(/const ESPERADO_WAJS = (\[.*?\]);/s)[1]));
+  assert.deepEqual([...par].filter((x) => !lista.has(x)), []); assert.deepEqual([...lista].filter((x) => !par.has(x)), []);
+  console.log('curador de funções: lista bate com a wa-js ok');
+}
