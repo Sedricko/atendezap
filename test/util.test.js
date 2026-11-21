@@ -1330,3 +1330,19 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.deepEqual([...par].filter((x) => !lista.has(x)), []); assert.deepEqual([...lista].filter((x) => !par.has(x)), []);
   console.log('curador de funções: lista bate com a wa-js ok');
 }
+
+// v1.66.0: guarda contra o unknown_companion falso (lib/guarda.js): preferências que carregam depois → não desconecta e recarrega; plataforma que não existe de verdade → desconecta; outro motivo → passa direto
+{
+  require('../lib/guarda.js'); const G = globalThis.AZGUARDA, rodar = async (plataformaDepois, motivo) => {
+    const ev = []; let orig = 0, rec = 0, idb = { loadedUserPrefs: null, init() { return Promise.resolve().then(() => { this.loadedUserPrefs = {}; }); } };
+    const S = { logout() { orig++; return Promise.resolve(); } };
+    G.instalar(S, { evento: (m) => ev.push(m), modulo: (id) => (id === 'WAWebUserPrefsIndexedDBStorage' ? { userPrefsIdb: idb } : { getLastMobilePlatform: () => (idb.loadedUserPrefs && plataformaDepois ? 'web' : null) }), recarregar: () => rec++ });
+    await S.logout(motivo); await new Promise((r) => setTimeout(r, 400)); return { orig, rec, ev };
+  };
+  (async () => {
+    let r = await rodar(true, 'unknown_companion'); assert.deepStrictEqual([r.orig, r.rec], [0, 1], 'falso alarme: não desconecta e recarrega'); assert(r.ev.some((e) => /FALSO ALARME/.test(e)) && r.ev.some((e) => /logout pedido/.test(e)));
+    r = await rodar(false, 'unknown_companion'); assert.deepStrictEqual([r.orig, r.rec], [1, 0], 'sem dados de verdade: desconecta');
+    r = await rodar(true, 'user_initiated'); assert.deepStrictEqual([r.orig, r.rec], [1, 0], 'outro motivo passa direto'); assert(r.ev.some((e) => /user_initiated/.test(e)));
+    console.log('guarda do logout ok');
+  })();
+}

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AtendeZap - Atendimento para WhatsApp Web",
-  "version": "1.65.2",
+  "version": "1.66.0",
   "description": "Respostas rápidas com mídia e ações, assinatura automática, iniciar conversa, chats fixados, abas e backup automático.",
   "background": {
     "service_worker": "background.js"
@@ -32,6 +32,7 @@
       ],
       "js": [
         "lib/wrapalvos.js",
+        "lib/guarda.js",
         "page/pre.js",
         "lib/wppconnect-wa.js",
         "page/bridge.js"

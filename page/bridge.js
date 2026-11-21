@@ -216,6 +216,13 @@
   const moverFuncoes = () => { if (!isReady()) return; for (const [de, fn, para] of MUDOU) { try {
     if (movidos.includes(fn)) continue; const mm = WPP.loader.__debug?.().modulesMap || {}; if (!mm[de]?.factoryFinished || !mm[para]?.factoryFinished) continue; /* não força carregar módulo */ const A = WPP.loader.loadModule(de), B = WPP.loader.loadModule(para); if (!A || !B || typeof B[fn] !== 'function') continue;
     if (typeof A[fn] === 'function' || typeof A.default?.[fn] === 'function') continue; A[fn] = B[fn]; if (typeof A[fn] === 'function') { movidos.push(fn); window.__azCurador && (window.__azCurador.movidos = [...movidos]); } } catch { /* módulo travado: fica */ } } };
+  // v1.66.0: guarda contra a desconexão FALSA (unknown_companion) + registro de TODO logout (motivo e quem pediu) em localStorage, que sobrevive à queda e vai no pacote (`mapa.loginLog`).
+  const loginLog = (m) => { try { const l = JSON.parse(ls.get('az-login-log') || '[]'); l.unshift({ t: new Date().toLocaleString('pt-BR'), m: String(m).slice(0, 300) }); ls.set('az-login-log', JSON.stringify(l.slice(0, 40))); } catch { /* sem armazenamento */ } };
+  const guardaLogout = setInterval(() => { try {   // só toca no módulo do socket depois de ele ter terminado de carregar (não força o WhatsApp a carregar nada antes da hora)
+    if (!window.AZGUARDA || !WPP.loader?.__debug?.().modulesMap?.WAWebSocketModel?.factoryFinished) return;
+    const S = WPP.loader.loadModule('WAWebSocketModel')?.Socket;
+    if (S && AZGUARDA.instalar(S, { evento: loginLog, modulo: (id) => WPP.loader.loadModule(id), recarregar: () => location.reload() })) clearInterval(guardaLogout);
+  } catch { /* ainda sem WhatsApp */ } }, 200);
   const compatLid = curar;   // o nome antigo continua valendo onde já era chamado
   setInterval(() => { curar(); moverFuncoes(); }, 3000);
   // Mesmo formato do original: número puro vira @c.us; grupos têm id longo.
@@ -1769,7 +1776,8 @@
         // v1.52.6: as sondas de visualização única (sondaViewOnce/entregaViewOnce) foram REMOVIDAS: regra do projeto, nunca ajudar a abrir visualização única.
         statusExports: (() => { try { return statusExports(); } catch { return null; } })(),
         limites: (() => { try { return api.limitesWA(); } catch { return null; } })(),
-        curador: window.__azCurador || null,   // v1.62.11: o que o curador de funções verificou, curou e não achou
+        curador: window.__azCurador || null,
+        loginLog: (() => { try { return JSON.parse(ls.get('az-login-log') || '[]'); } catch { return []; } })(),   // v1.66.0: logouts pedidos e o que a guarda decidiu   // v1.62.11: o que o curador de funções verificou, curou e não achou
         recursos: recursosInternos(),
         tela: { testids: conta('[data-testid]', 'data-testid'), icones: conta('[data-icon]', 'data-icon'), temMain: !!document.getElementById('main'), temSide: !!document.getElementById('side') },
       };
