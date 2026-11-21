@@ -5393,7 +5393,8 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
     toast('Montando o pacote de diagnóstico… (leva uns 30 segundos; deixe a tela como está o problema)', 6000);
     try {
       const ent = await montarPacoteEnt(pronto);
-      try { const g = (await chrome.storage.local.get('gravador')).gravador; if (g?.length) ent.push({ nome: 'gravador.json', dados: JSON.stringify(g, null, 1), data: new Date() }); } catch { /* sem gravador */ }   // v1.66.1: as últimas aberturas, ANTES da queda
+      try { const g = (await chrome.storage.local.get('gravador')).gravador; if (g?.length) ent.push({ nome: 'gravador.json', dados: JSON.stringify(g, null, 1), data: new Date() }); } catch { /* sem gravador */ }
+      try { const ab = (await chrome.storage.local.get('abasLog')).abasLog; if (ab?.length) ent.push({ nome: 'abas.json', dados: JSON.stringify(ab, null, 1), data: new Date() }); } catch { /* sem diário */ }   // v1.66.2: vida da aba do WhatsApp (descartada, fechada, recarregada…)   // v1.66.1: as últimas aberturas, ANTES da queda
       const z = AZZIP.montar(ent); baixar(`atendezap-pacote-diagnostico-${stamp()}.zip`, new Blob(z.partes, { type: 'application/zip' }), 'application/zip');
       toast(`Pacote salvo (${Math.round(z.tamanho / 1024)} KB, ${ent.length} arquivos). Envie o .zip ao Claude: não tem mensagens, contatos, convite nem chave.`, 8000);
     } catch (e) { toast('Não foi possível montar o pacote: ' + String(e.message || e).slice(0, 120)); }
