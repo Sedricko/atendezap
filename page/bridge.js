@@ -511,6 +511,16 @@
       errosDaPagina: cedo.erros.slice(-60), erros: srv.erros.slice(0, 80), errosConta: srvEstado().errosConta.slice(0, 80), porAcao: srvEstado().porAcao, naoReconhecidas: srvEstado().naoReconhecidas.slice(0, 40),
       tracoAcoes: srv.traco.filter((x) => x.acao || x.motivo).slice(0, 100).map((x) => ({ ...x, pede: String(x.pede || '').slice(0, 800), volta: String(x.volta || '').slice(0, 800) })) }).slice(0, 900000)); /* v1.62.3: o traço das ações e dos erros sobrevive à recarga (o pacote de 18/11 perdeu a aprovação) */ } catch { /* sem espaço: fica sem */ } };
   setInterval(srvGuarda, 300000); window.addEventListener('pagehide', srvGuarda);
+  // v1.66.1 (Johon: "ler antes, durante e depois"): GRAVADOR DE VOO. A cada 30 s e ao sair/esconder a aba, manda um retrato desta abertura (marcos, conexões, o que o servidor disse de relevante para a sessão — stream:error,
+  // failure, conflict, remoção de aparelho, logout, offline — e os últimos pedidos/chegadas) para o painel guardar no armazenamento da EXTENSÃO (não no do WhatsApp). Assim a abertura que veio ANTES da queda de login
+  // não se perde quando a página recarrega. O painel guarda as últimas 6 aberturas (pacote: gravador.json).
+  const REL_SESSAO = /stream:error|^failure|conflict|device_removed|remove|logout|require_auth|link_code|offline\[|success\[|type=devices|xmlstreamend/i;
+  const gravaSessao = () => { if (!cedo) return; try {
+    const corta = (x, n) => ({ t: x.t, d: x.d, via: x.via, pede: String(x.pede || '').slice(0, n), ...(x.disse ? { disse: String(x.disse).slice(0, 200) } : {}) });
+    window.postMessage({ __az: 1, kind: 'evt', type: 'gravador', sessao: { id: cedo.desde, de: new Date(cedo.desde).toLocaleString('pt-BR'), ate: new Date().toLocaleString('pt-BR'), visivel: !document.hidden, marcos: cedo.marcos.slice(-200), conexoes: cedo.socket.slice(-20),
+      relevantes: srv.chegadas.filter((x) => REL_SESSAO.test(x.pede || '')).slice(0, 60).map((x) => corta(x, 300)), ultimasChegadas: srv.chegadas.slice(0, 30).map((x) => corta(x, 200)), ultimosPedidos: srv.ultimos.slice(0, 30).map((x) => corta(x, 300)),
+      erros: srv.erros.slice(0, 30).map((x) => corta(x, 300)), loginLog: JSON.parse(ls.get('az-login-log') || '[]').slice(0, 15) } }, location.origin); } catch { /* só anotação */ } };
+  setInterval(gravaSessao, 30000); window.addEventListener('pagehide', gravaSessao); document.addEventListener('visibilitychange', () => { if (document.hidden) gravaSessao(); });
   // Entra o mais cedo possível: tenta a cada 300 ms desde já (até 3 min) e de novo quando o WhatsApp fica pronto.
   { let n = 0; const cedoT = setInterval(() => { if (++n > 600 || announced) return clearInterval(cedoT); try { if (window.WPP?.loader?.loadModule) srvInstala(true); } catch { /* tenta de novo */ } }, 300); }
   // Para o mapa (sem ligar nada): o que os módulos de comunicação exportam nesta versão — nome, nº de argumentos e o começo do código.

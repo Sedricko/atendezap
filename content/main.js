@@ -110,6 +110,11 @@
   };
   // v1.52.1: enquanto o pacote não sai, os dados ACUMULAM: erros e tempos da ponte do dia sobrevivem à recarga da aba
   // v1.63.1: atualização nova = registros novos (erros e anotações da sonda da versão antiga não confundem a análise). Só os registros; opções e dados ficam.
+  // v1.66.1: GRAVADOR DE VOO no armazenamento da extensão: as últimas 6 aberturas do WhatsApp Web (retrato a cada 30 s), no máx. ~1,2 MB; vai no pacote manual como gravador.json.
+  let gravadorT = null, gravadorFila = null;
+  const gravadorGuarda = (sess) => { gravadorFila = sess; if (gravadorT) return; gravadorT = setTimeout(async () => { gravadorT = null; const nova = gravadorFila; gravadorFila = null; if (!nova || !vivo()) return;
+    try { const l = ((await chrome.storage.local.get('gravador')).gravador || []).filter((x) => x.id !== nova.id); l.unshift(nova); let t = JSON.stringify(l.slice(0, 6)); while (t.length > 1200000 && l.length > 1) { l.pop(); t = JSON.stringify(l.slice(0, 6)); }
+      await chrome.storage.local.set({ gravador: l.slice(0, 6) }); } catch { /* sem espaço: segue */ } }, 2000); };
   const limparLocal = () => { LOG.length = 0; for (const k in PONTE) delete PONTE[k]; try { localStorage.removeItem('az-sonda-antes'); localStorage.removeItem('az-evidencia-limite'); } catch { /* sem acesso */ } return chrome.storage.local.set({ logErros: [], ponteDia: null }).catch(() => {}); };
   chrome.storage.local.get(['logErros', 'ponteDia', 'versaoLog']).then(async (d) => {
     const v = chrome.runtime.getManifest().version;
@@ -155,6 +160,7 @@
     } else if (d.kind === 'evt') {
       if (d.type === 'ready') setReady();
       if (d.type === 'console') logErr(d.origem === 'extensao' ? 'console (extensão)' : 'whatsapp-web', d.msg);   // v1.53.9: erros do console da página (1ª vez de cada)
+      if (d.type === 'gravador' && d.sessao) gravadorGuarda(d.sessao);   // v1.66.1: retrato desta abertura do WhatsApp (sobrevive à recarga e à queda de login)
       if (d.type === 'new_message') { ABERTURA.msgUlt = Date.now(); if (d.t && Date.now() / 1000 - d.t < 120) ABERTURA.atrasos = [...ABERTURA.atrasos.slice(-49), Math.max(0, Date.now() - d.t * 1000)]; atendNovaMsg(d); }
       if (d.type === 'msg_apagada') recuperarRecebeu(d);
       if (d.type === 'ligacao') ligacaoRecebeu(d);
@@ -5387,6 +5393,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
     toast('Montando o pacote de diagnóstico… (leva uns 30 segundos; deixe a tela como está o problema)', 6000);
     try {
       const ent = await montarPacoteEnt(pronto);
+      try { const g = (await chrome.storage.local.get('gravador')).gravador; if (g?.length) ent.push({ nome: 'gravador.json', dados: JSON.stringify(g, null, 1), data: new Date() }); } catch { /* sem gravador */ }   // v1.66.1: as últimas aberturas, ANTES da queda
       const z = AZZIP.montar(ent); baixar(`atendezap-pacote-diagnostico-${stamp()}.zip`, new Blob(z.partes, { type: 'application/zip' }), 'application/zip');
       toast(`Pacote salvo (${Math.round(z.tamanho / 1024)} KB, ${ent.length} arquivos). Envie o .zip ao Claude: não tem mensagens, contatos, convite nem chave.`, 8000);
     } catch (e) { toast('Não foi possível montar o pacote: ' + String(e.message || e).slice(0, 120)); }
