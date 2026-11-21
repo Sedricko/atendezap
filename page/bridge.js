@@ -179,6 +179,9 @@
   const curador = { verificados: 0, ausentes: [], curados: [], ultima: '' };
   const curar = () => {
     try {
+      // v1.65.2: só mexe nas funções do WhatsApp DEPOIS que ele terminou de abrir. Pacote de 21/11 (WhatsApp 2.3000.1055673675): a página ficou em branco (sem lista, sem usuário), com "WALogger called before
+      // initialization" e "isAuthenticated is not a function" no começo; o curador varre as ~400 funções da wa-js desde o primeiro segundo, o que pode forçar módulos do WhatsApp a carregar antes da hora.
+      if (!isReady()) return;
       const W = WPP.whatsapp; if (!W) return;
       const F = W.functions || {}, ausentes = [], curados = curador.curados.filter((c) => c.ok); let n = 0;
       for (const par of ESPERADO_WAJS) {
@@ -210,7 +213,7 @@
   // v1.63.2: função que o WhatsApp MUDOU DE MÓDULO (pacote de 20/11 WA 2.3000.1055517766: `getStatusContacts` saiu de WAWebUserPrefsStatus e foi para WAWebStatusContactUtils; a wa-js avisa
   // "Property getStatusContacts … was not found"). Copia a função para o módulo onde a wa-js a procura, só se faltar lá e existir lá no destino. [módulo que a wa-js usa, função, módulo novo]
   const MUDOU = [['WAWebUserPrefsStatus', 'getStatusContacts', 'WAWebStatusContactUtils']], movidos = [];
-  const moverFuncoes = () => { for (const [de, fn, para] of MUDOU) { try {
+  const moverFuncoes = () => { if (!isReady()) return; for (const [de, fn, para] of MUDOU) { try {
     if (movidos.includes(fn)) continue; const mm = WPP.loader.__debug?.().modulesMap || {}; if (!mm[de]?.factoryFinished || !mm[para]?.factoryFinished) continue; /* não força carregar módulo */ const A = WPP.loader.loadModule(de), B = WPP.loader.loadModule(para); if (!A || !B || typeof B[fn] !== 'function') continue;
     if (typeof A[fn] === 'function' || typeof A.default?.[fn] === 'function') continue; A[fn] = B[fn]; if (typeof A[fn] === 'function') { movidos.push(fn); window.__azCurador && (window.__azCurador.movidos = [...movidos]); } } catch { /* módulo travado: fica */ } } };
   const compatLid = curar;   // o nome antigo continua valendo onde já era chamado
