@@ -230,20 +230,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
 // v1.66.2 (Johon: "a extensão está no navegador, ela pode acompanhar tudo que acontece no WhatsApp, esteja ligado ou não"): DIÁRIO DAS ABAS. O service worker anota a vida da aba do WhatsApp Web
 // MESMO sem login, sem painel e sem a página pronta: aberta, carregando, pronta, título, DESCARTADA pelo Chrome (economia de memória), recarregada, fechada (com ou sem a janela), e o navegador/extensão
 // iniciando ou atualizando (atualizar a extensão recarrega a página). Só URL/título do próprio web.whatsapp.com (permissão que a extensão já tem); nada de conversa. Últimas 300 entradas em chrome.storage.local `abasLog`.
+// Cada registro está num try: um que falhe (API que o Chrome 111 não tenha) não derruba o service worker (o filtro de URL do onUpdated só existe no Chrome 130+, por isso o filtro é feito aqui dentro).
 {
-  const WA = new Set();
+  const WA = new Set(), tenta = (f) => { try { f(); } catch (e) { bgErro('diário das abas: ' + (e?.message || e)); } };
   const regAba = async (ev, extra) => { try { const d = (await chrome.storage.local.get('abasLog')).abasLog || []; d.unshift({ ts: Date.now(), t: new Date().toLocaleString('pt-BR'), ev, ...(extra || {}) }); await chrome.storage.local.set({ abasLog: d.slice(0, 300) }); } catch { /* sem espaço */ } };
   const ehWA = (u) => /^https:\/\/web\.whatsapp\.com\//.test(u || '');
-  chrome.runtime.onStartup.addListener(() => regAba('navegador iniciou'));
-  chrome.runtime.onInstalled.addListener((d) => regAba('extensão ' + (d.reason === 'update' ? 'atualizada de ' + (d.previousVersion || '?') + ' para ' + chrome.runtime.getManifest().version : d.reason === 'install' ? 'instalada' : 'recarregada (' + d.reason + ')')));
-  chrome.tabs.onCreated.addListener((t) => { if (ehWA(t.pendingUrl || t.url)) { WA.add(t.id); regAba('aba do WhatsApp criada', { aba: t.id }); } });
-  chrome.tabs.onUpdated.addListener((id, ch, t) => {
+  tenta(() => chrome.runtime.onStartup.addListener(() => regAba('navegador iniciou')));
+  tenta(() => chrome.runtime.onInstalled.addListener((d) => regAba('extensão ' + (d.reason === 'update' ? 'atualizada de ' + (d.previousVersion || '?') + ' para ' + chrome.runtime.getManifest().version : d.reason === 'install' ? 'instalada' : 'recarregada (' + d.reason + ')'))));
+  tenta(() => chrome.tabs.onCreated.addListener((t) => { if (ehWA(t.pendingUrl || t.url)) { WA.add(t.id); regAba('aba do WhatsApp criada', { aba: t.id }); } }));
+  tenta(() => chrome.tabs.onUpdated.addListener((id, ch, t) => {
     if (!ehWA(t.url) && !WA.has(id)) return; WA.add(id);
     if (ch.status) regAba('aba: ' + (ch.status === 'loading' ? 'carregando' : 'carregada'), { aba: id, ativa: t.active, descartavel: t.autoDiscardable });
     if (ch.discarded !== undefined) regAba(ch.discarded ? 'aba DESCARTADA pelo Chrome (economia de memória)' : 'aba voltou do descarte', { aba: id });
-    if (ch.title && /^\(\d+\)/.test(ch.title) === false && ch.title.length < 60) regAba('título da aba: ' + ch.title.replace(/\d{6,}/g, '#'), { aba: id });
-  }, { urls: ['https://web.whatsapp.com/*'] });
-  chrome.tabs.onRemoved.addListener((id, info) => { if (WA.delete(id)) regAba('aba do WhatsApp fechada' + (info.isWindowClosing ? ' (a janela inteira fechou)' : ''), { aba: id }); });
-  chrome.tabs.onReplaced?.addListener((novo, velho) => { if (WA.delete(velho)) { WA.add(novo); regAba('aba do WhatsApp trocada (pré-renderização)', { aba: novo }); } });
-  chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }).then((l) => { l.forEach((t) => WA.add(t.id)); }).catch(() => {});
+    if (ch.title && ch.title.length < 60 && !/^\(\d+\)/.test(ch.title)) regAba('título da aba: ' + ch.title.replace(/\d{6,}/g, '#'), { aba: id });
+  }));
+  tenta(() => chrome.tabs.onRemoved.addListener((id, info) => { if (WA.delete(id)) regAba('aba do WhatsApp fechada' + (info.isWindowClosing ? ' (a janela inteira fechou)' : ''), { aba: id }); }));
+  tenta(() => chrome.tabs.onReplaced.addListener((novo, velho) => { if (WA.delete(velho)) { WA.add(novo); regAba('aba do WhatsApp trocada (pré-renderização)', { aba: novo }); } }));
+  tenta(() => chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }).then((l) => { l.forEach((t) => WA.add(t.id)); }).catch(() => {}));
 }
