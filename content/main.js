@@ -591,6 +591,7 @@
             const sub = S.replies.find((x) => x.id === a.respostaId);
             e.feito++; renderHead(); // o passo "chamar outra resposta" conta; os de dentro contam à parte
             if (sub && sub.id !== r.id) await runReply(sub, chatId, depth + 1, e);
+            else if (!sub) toast(`"${r.titulo || r.atalho}": uma das respostas que ela chama foi apagada; essa etapa foi pulada.`, 6000);   // v1.67.0: antes pulava em silêncio
             e.feito--;
             break;
           }
@@ -1079,15 +1080,20 @@
         h('span', { class: 'hint grow' }, 'Na conversa, digite ', h('code', null, '/atalho'), ' + Enter'),
         h('span', { class: 'pill' + (media >= MEDIA_LIMIT ? ' warn' : ''), title: 'Teto da extensão para guardar mídias no navegador (protege o espaço). Não é limite do WhatsApp.' }, `Mídias ${media}/${MEDIA_LIMIT}`),
         h('button', { class: 'obtn', onclick: manageCats }, 'Categorias')));
-    if (!S.replies.length) return [head, emptyState('Nenhuma resposta rápida ainda', 'Crie respostas com texto, imagem, vídeo, áudio, documentos e ações.', 'Criar resposta', () => newReply())];
+    const ua = view.unir && S.replies.find((x) => x.id === view.unir.a);
+    const unirCard = ua ? h('div', { class: 'card pedplano' }, h('div', { class: 'grow' },
+      h('b', null, `Unir "${ua.titulo || '/' + ua.atalho}" com…`), h('small', null, 'Cria uma resposta NOVA que executa as duas, uma depois da outra (as originais continuam como estão).'),
+      h('select', { class: 'in', onchange: (e) => { view.unir.b = e.target.value; } }, h('option', { value: '' }, 'Escolha a segunda resposta…'), S.replies.filter((x) => x.id !== ua.id).map((x) => h('option', { value: x.id }, x.titulo || '/' + x.atalho))),
+      h('div', { class: 'rowf' }, h('button', { class: 'gbtn sm', onclick: unirConfirmar }, 'Unir'), h('button', { class: 'obtn', onclick: () => { view.unir = null; renderPanel(); } }, 'Cancelar')))) : null;
+    if (!S.replies.length) return [head, unirCard, emptyState('Nenhuma resposta rápida ainda', 'Crie respostas com texto, imagem, vídeo, áudio, documentos e ações.', 'Criar resposta', () => newReply())];
     if (view.modo === 'usadas') {
       list = list.filter((r) => r.usos).sort((a, b) => b.usos - a.usos);
-      return [head, list.length ? h('div', { class: 'grp' }, list.map(itemEl)) : h('p', { class: 'empty' }, 'Nenhuma resposta usada ainda.')];
+      return [head, unirCard, list.length ? h('div', { class: 'grp' }, list.map(itemEl)) : h('p', { class: 'empty' }, 'Nenhuma resposta usada ainda.')];
     }
     const groups = [...S.cats.map((c) => ({ ...c, items: list.filter((r) => r.categoriaId === c.id) })),
       { id: '_sem', nome: 'Sem categoria', cor: '#8696a0', items: list.filter((r) => !S.cats.some((c) => c.id === r.categoriaId)) }]
       .filter((g) => g.items.length || (!q && !view.tipo && !view.cat && view.modo === 'tudo' && g.id !== '_sem'));
-    return [head, groups.map((g) => {
+    return [head, unirCard, groups.map((g) => {
       const closed = view.closed.has(g.id);
       return h('div', { class: 'grp', style: `--c:${g.cor}` },
         h('div', { class: 'gh', onclick: () => { closed ? view.closed.delete(g.id) : view.closed.add(g.id); renderPanel(); } },
@@ -1100,11 +1106,15 @@
     const menu = view.menu === r.id ? h('div', { class: 'imenu' },
       h('button', { onclick: () => { view.menu = null; view.editing = structuredClone(r); renderPanel(); } }, '✎ Editar'),
       h('button', { onclick: () => { view.menu = null; duplicateReply(r); } }, '⧉ Duplicar'),
+      h('button', { onclick: () => { view.menu = null; view.unir = { a: r.id, b: '' }; renderPanel(); } }, '🔗 Unir com outra…'),
       h('button', { class: 'dan', onclick: () => { view.menu = null; deleteReply(r); } }, '🗑 Excluir')) : null;
     const prev = view.prev === r.id ? h('div', { class: 'iprev' },
       h('div', null, h('code', null, '/' + r.atalho)),
       (r.acoes || []).map((a) => h('div', null, ACT[a.tipo]?.ic + ' ',
-        a.tipo === 'texto' ? (a.texto || '').slice(0, 160) : a.nome || a.nomeContato || ACT[a.tipo]?.nome))) : null;
+        a.tipo === 'texto' ? (a.texto || '').slice(0, 160)
+          : a.tipo === 'resposta' ? ((x) => x ? 'Executa: ' + (x.titulo || '/' + x.atalho) : '⚠ resposta apagada (esta etapa é pulada)')(S.replies.find((y) => y.id === a.respostaId))
+          : a.tipo === 'etiquetaAdd' || a.tipo === 'etiquetaRem' ? ACT[a.tipo].nome + ': ' + (S.labels.find((l) => String(l.id) === String(a.labelId))?.name || '⚠ etiqueta não escolhida')
+          : a.nome || a.nomeContato || ACT[a.tipo]?.nome))) : null;
     return h('div', { class: 'it' },
       h('div', { class: 'ir' },
         h('span', { class: 'ii' }, first ? ACT[first.tipo]?.ic : '⚡'),
@@ -1131,8 +1141,20 @@
     S.replies = S.replies.map((r) => (ids.has(r.categoriaId) ? r : { ...r, categoriaId: '' }));
     save('categorias'); save('respostasRapidas');
   }
+  // v1.67.0: UNIR duas respostas rápidas = cria uma resposta nova (combo) que executa a 1ª e depois a 2ª, com 1 s entre elas. As originais não mudam.
+  async function unirConfirmar() {
+    const u = view.unir, A = S.replies.find((x) => x.id === u?.a), B = S.replies.find((x) => x.id === u?.b);
+    if (!A) { view.unir = null; return renderPanel(); }
+    if (!B) return toast('Escolha a segunda resposta.');
+    const titulo = `${A.titulo || '/' + A.atalho} + ${B.titulo || '/' + B.atalho}`.slice(0, 80);
+    let base = titulo.normalize('NFD').replace(/[^\w]/g, '').toLowerCase().slice(0, 18) || 'combo', atalho = base, n = 2;
+    while (S.replies.some((x) => x.atalho === atalho)) atalho = base + n++;
+    S.replies.push({ id: U.uid(), atalho, titulo, categoriaId: A.categoriaId || '', usos: 0, acoes: [{ id: U.uid(), tipo: 'resposta', respostaId: A.id }, { id: U.uid(), tipo: 'espera', segundos: 1 }, { id: U.uid(), tipo: 'resposta', respostaId: B.id }] });
+    view.unir = null; await save('respostasRapidas'); toast(`Criei "${titulo}" (/${atalho}).`); renderPanel();
+  }
   async function deleteReply(r) {
-    if (!await confirmar(`Excluir a resposta "${r.titulo || '/' + r.atalho}"?`)) return;
+    const usadaEm = S.replies.filter((x) => x.id !== r.id && (x.acoes || []).some((a) => a.tipo === 'resposta' && a.respostaId === r.id)).map((x) => x.titulo || '/' + x.atalho);
+    if (!await confirmar(`Excluir a resposta "${r.titulo || '/' + r.atalho}"?` + (usadaEm.length ? `\n\nAtenção: ela faz parte de: ${usadaEm.join(', ')}. Esses combos vão PULAR esta etapa.` : ''))) return;
     await chrome.storage.local.remove((r.acoes || []).filter((a) => a.midiaId).map((a) => 'midia_' + a.midiaId));
     S.replies = S.replies.filter((x) => x.id !== r.id);
     save('respostasRapidas');
