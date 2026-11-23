@@ -11,6 +11,10 @@
   let desligada = false, anterior = null;
   try { desligada = localStorage.getItem('az-sonda-servidor') === '0'; } catch { /* sem storage */ }
   try { anterior = JSON.parse(localStorage.getItem('az-sonda-antes') || 'null'); } catch { anterior = null; }
+  // v1.68.0 MODO LEITURA (Johon: "colocar ela para ler e não mudar nada"): na tela de login ou com localStorage az-modo-leitura=1 (ou ?az=leitura / ?az=normal na barra) a extensão só anota marcos — não embrulha fetch, XHR, WebSocket nem Worker.
+  let leitura = false;
+  try { const q = new URLSearchParams(location.search).get('az'); if (q === 'leitura') localStorage.setItem('az-modo-leitura', '1'); if (q === 'normal') localStorage.removeItem('az-modo-leitura'); leitura = localStorage.getItem('az-modo-leitura') === '1' || /^\/login/.test(location.pathname); } catch { /* sem storage */ }
+  window.__azLeitura = leitura;
   const C = (window.__azCedo = { desde: Date.now(), ligada: !desligada, ganchos: [], marcos: [], http: [], socket: [], workers: [], erros: [], anterior, aoHttp: null });
   if (desligada) return;
   const hora = () => new Date().toLocaleTimeString('pt-BR');
@@ -64,6 +68,7 @@
   window.addEventListener('offline', () => marco('internet do computador: caiu'));
   document.addEventListener('visibilitychange', () => marco(document.hidden ? 'aba foi para segundo plano' : 'aba voltou para a frente'));
 
+  if (leitura) { C.ganchos.push('modo leitura: nada embrulhado'); return; }
   // ---- pedidos de internet ----
   const http = (via, met, url, status, ms, tamanho, disse) => {
     if (!C.ligada) return;

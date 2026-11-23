@@ -158,7 +158,8 @@
     return labInstalado;
   };
   // tenta instalar o quanto antes (antes do WhatsApp ler as chaves na abertura)
-  const labBoot = setInterval(() => { if (instalarLab()) clearInterval(labBoot); }, 200);
+  const LEITURA = !!window.__azLeitura;   // v1.68.0: modo leitura = não instala nada no WhatsApp
+  const labBoot = setInterval(() => { if (LEITURA) return clearInterval(labBoot); if (instalarLab()) clearInterval(labBoot); }, 200);
   setTimeout(() => clearInterval(labBoot), 180000);
   const salvarLab = () => ls.set(LAB, JSON.stringify(labOverrides));
   const labEstado = () => ({ overrides: labOverrides, pausado: labPausado(), instalado: labInstalado });
@@ -218,13 +219,14 @@
     if (typeof A[fn] === 'function' || typeof A.default?.[fn] === 'function') continue; A[fn] = B[fn]; if (typeof A[fn] === 'function') { movidos.push(fn); window.__azCurador && (window.__azCurador.movidos = [...movidos]); } } catch { /* módulo travado: fica */ } } };
   // v1.66.0: guarda contra a desconexão FALSA (unknown_companion) + registro de TODO logout (motivo e quem pediu) em localStorage, que sobrevive à queda e vai no pacote (`mapa.loginLog`).
   const loginLog = (m) => { try { const l = JSON.parse(ls.get('az-login-log') || '[]'); l.unshift({ t: new Date().toLocaleString('pt-BR'), m: String(m).slice(0, 300) }); ls.set('az-login-log', JSON.stringify(l.slice(0, 40))); } catch { /* sem armazenamento */ } };
-  const guardaLogout = setInterval(() => { try {   // só toca no módulo do socket depois de ele ter terminado de carregar (não força o WhatsApp a carregar nada antes da hora)
+  const guardaLogout = setInterval(() => { try {   if (LEITURA) return clearInterval(guardaLogout);
+   // só toca no módulo do socket depois de ele ter terminado de carregar (não força o WhatsApp a carregar nada antes da hora)
     if (!window.AZGUARDA || !WPP.loader?.__debug?.().modulesMap?.WAWebSocketModel?.factoryFinished) return;
     const S = WPP.loader.loadModule('WAWebSocketModel')?.Socket;
     if (S && AZGUARDA.instalar(S, { evento: loginLog, modulo: (id) => WPP.loader.loadModule(id), recarregar: () => location.reload() })) clearInterval(guardaLogout);
   } catch { /* ainda sem WhatsApp */ } }, 200);
   const compatLid = curar;   // o nome antigo continua valendo onde já era chamado
-  setInterval(() => { curar(); moverFuncoes(); }, 3000);
+  setInterval(() => { if (!LEITURA) { curar(); moverFuncoes(); } }, 3000);
   // Mesmo formato do original: número puro vira @c.us; grupos têm id longo.
   const toWid = (e) => (!e ? '' : /@[\w.]+$/.test(e) ? e : e + (e.length > 16 ? '@g.us' : '@c.us'));   // já tem @ (inclusive @newsletter e @broadcast): fica como está
   // Resolve para o id que o WhatsApp usa de fato (pode ser @lid nas versões novas)
@@ -477,7 +479,7 @@
   if (cedo) cedo.aoHttp = (item, ok) => { const acao = acaoAgora(); if (acao) item.acao = acao; if (!ok) srvErro(item, 'erro: http ' + item.volta + (item.disse ? ' — ' + item.disse : '')); };
   const RX_COM = /send|cast|iq|stanza|handle|ack|query|ping/i;
   const srvInstala = (antesDePronto = false) => {
-    if (ls.get(SRV) === '0') return false;   // v1.56.4 (Johon): já vem LIGADA; só '0' (desmarcada no painel) desliga
+    if (LEITURA || ls.get(SRV) === '0') return false;   // v1.56.4 (Johon): já vem LIGADA; só '0' (desmarcada no painel) desliga
     // v1.58.0: chamada várias vezes desde a abertura; cada vez embrulha o que ainda falta. Antes de o WhatsApp ficar pronto (cedo = true) só toca
     // em módulo que ELE já carregou: carregar antes da hora mudaria a ordem de abertura dele.
     let mm = null; try { mm = WPP.loader.__debug?.().modulesMap || null; } catch { mm = null; }
