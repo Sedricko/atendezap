@@ -245,6 +245,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
     if (ch.discarded !== undefined) regAba(ch.discarded ? 'aba DESCARTADA pelo Chrome (economia de memória)' : 'aba voltou do descarte', { aba: id });
     if (ch.title && ch.title.length < 60 && !/^\(\d+\)/.test(ch.title)) regAba('título da aba: ' + ch.title.replace(/\d{6,}/g, '#'), { aba: id });
   }));
+  // v1.68.2 SONDA SEPARADA (Johon): fora da página, a cada minuto bate na aba do WhatsApp e anota quanto ela demorou a responder (ou "sem resposta" = aba travada) + estado da aba. Guarda em `sondaSep` (500 últimas).
+  tenta(() => { chrome.alarms.create('azSonda', { periodInMinutes: 1 }); chrome.alarms.onAlarm.addListener(async (a) => {
+    if (a.name !== 'azSonda') return;
+    try {
+      const abas = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }); if (!abas.length) return;
+      const novos = [];
+      for (const t of abas) {
+        const t0 = Date.now(); let ping;
+        if (t.discarded) ping = 'aba descartada';
+        else ping = await Promise.race([chrome.tabs.sendMessage(t.id, { tipo: 'azPing' }).then((r) => (r ? Date.now() - t0 : 'extensão ausente'), () => 'extensão ausente'), new Promise((ok) => setTimeout(() => ok('SEM RESPOSTA em 8 s'), 8000))]);
+        novos.push({ ts: Date.now(), t: new Date().toLocaleString('pt-BR'), aba: t.id, status: t.status, ativa: t.active, descartada: !!t.discarded, pagina: (t.url || '').replace(/^https:\/\/web\.whatsapp\.com/, '').slice(0, 40), pingMs: ping });
+      }
+      const d = (await chrome.storage.local.get('sondaSep')).sondaSep || [];
+      await chrome.storage.local.set({ sondaSep: [...novos, ...d].slice(0, 500) });
+    } catch (e) { bgErro('sonda separada: ' + (e?.message || e)); }
+  }); });
   tenta(() => chrome.tabs.onRemoved.addListener((id, info) => { if (WA.delete(id)) regAba('aba do WhatsApp fechada' + (info.isWindowClosing ? ' (a janela inteira fechou)' : ''), { aba: id }); }));
   tenta(() => chrome.tabs.onReplaced.addListener((novo, velho) => { if (WA.delete(velho)) { WA.add(novo); regAba('aba do WhatsApp trocada (pré-renderização)', { aba: novo }); } }));
   tenta(() => chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }).then((l) => { l.forEach((t) => WA.add(t.id)); }).catch(() => {}));

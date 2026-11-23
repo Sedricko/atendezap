@@ -5412,16 +5412,17 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
   }
   // v1.67.1 (Johon, 23/11: WhatsApp Web na tela de login + "Página sem resposta" e o painel preso em "Analisando…" sem botão nenhum): REGISTROS GUARDADOS. Baixa um .zip só com o que a extensão JÁ tinha
   // guardado (últimas aberturas, diário das abas, erros, logouts) SEM falar com a página: funciona com o WhatsApp deslogado, carregando ou travado.
+  try { chrome.runtime.onMessage.addListener((m, _s, r) => { if (m?.tipo === 'azPing') r({ ok: 1 }); }); } catch { /* sem runtime */ }   // v1.68.2: a sonda separada (background) usa isto para medir se a aba responde
   async function baixarRegistros() {
     try { chrome.runtime.sendMessage({ tipo: 'abrirRegistros' }); } catch { /* segue com o download pela página */ }   // v1.68.1: aba própria da extensão baixa mesmo com o WhatsApp travado
     try {
-      const J = (o) => JSON.stringify(o, null, 1), agora = new Date(), g = await chrome.storage.local.get(['gravador', 'abasLog', 'logBg']);
+      const J = (o) => JSON.stringify(o, null, 1), agora = new Date(), g = await chrome.storage.local.get(['gravador', 'abasLog', 'logBg', 'sondaSep']);
       let login = []; try { login = JSON.parse(localStorage.getItem('az-login-log') || '[]'); } catch { /* sem registro */ }
       let antes = null; try { antes = JSON.parse(localStorage.getItem('az-sonda-antes') || 'null'); } catch { /* sem registro */ }
       const base = { atendezap: chrome.runtime.getManifest().version, quando: agora.toLocaleString('pt-BR'), pagina: location.pathname, navegador: navigator.userAgent, painelPronto: !!S.ready, abaVisivel: !document.hidden,
         telaDoWhatsApp: document.querySelector('#side') ? 'lista de conversas' : /login/.test(location.pathname) || document.querySelector('canvas, [data-ref]') ? 'tela de login/QR (deslogado)' : 'carregando ou em branco' };
       const ent = [{ nome: 'LEIAME.txt', dados: 'Registros que a extensão já tinha guardado, SEM falar com a página do WhatsApp (serve quando ela está deslogada, carregando ou travada). Não leva mensagens, contatos, convite nem chave.\nbase.json = estado agora · gravador.json = últimas aberturas · abas.json = vida da aba · logins.json = logouts pedidos e o que a guarda decidiu · erros.json = erros recentes · sonda-anterior.json = resumo da abertura anterior.\n' },
-        { nome: 'base.json', dados: J(base) }, { nome: 'gravador.json', dados: J(g.gravador || []) }, { nome: 'abas.json', dados: J(g.abasLog || []) }, { nome: 'logins.json', dados: J(login) },
+        { nome: 'base.json', dados: J(base) }, { nome: 'gravador.json', dados: J(g.gravador || []) }, { nome: 'abas.json', dados: J(g.abasLog || []) }, { nome: 'sonda-separada.json', dados: J(g.sondaSep || []) }, { nome: 'logins.json', dados: J(login) },
         { nome: 'erros.json', dados: J(LOG.slice(0, 60).map((e) => ({ ...e, msg: IA.mascarar(e.msg) }))) }, { nome: 'sonda-anterior.json', dados: J(antes) }, { nome: 'erros-navegador.json', dados: J(g.logBg || []) }].map((x) => ({ ...x, data: agora }));
       const z = AZZIP.montar(ent); baixar(`atendezap-registros-guardados-${stamp()}.zip`, new Blob(z.partes, { type: 'application/zip' }), 'application/zip');
       toast(`Registros guardados salvos (${Math.round(z.tamanho / 1024)} KB). Envie o .zip ao Claude.`, 7000);
