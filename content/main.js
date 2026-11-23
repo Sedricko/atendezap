@@ -5410,6 +5410,22 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
       return [f, { saude: st, testada: !!testada, usa, faltam, limites, semLimiteConhecido: !Object.values(limites).some((v) => v != null) && !relacionados.length, relacionados, erros, uso, mudou, conserto, curador: curador ? { curados: (curador.curados || []).length, ausentes: (curador.ausentes || []).length } : null }];
     }));
   }
+  // v1.67.1 (Johon, 23/11: WhatsApp Web na tela de login + "Página sem resposta" e o painel preso em "Analisando…" sem botão nenhum): REGISTROS GUARDADOS. Baixa um .zip só com o que a extensão JÁ tinha
+  // guardado (últimas aberturas, diário das abas, erros, logouts) SEM falar com a página: funciona com o WhatsApp deslogado, carregando ou travado.
+  async function baixarRegistros() {
+    try {
+      const J = (o) => JSON.stringify(o, null, 1), agora = new Date(), g = await chrome.storage.local.get(['gravador', 'abasLog', 'logBg']);
+      let login = []; try { login = JSON.parse(localStorage.getItem('az-login-log') || '[]'); } catch { /* sem registro */ }
+      let antes = null; try { antes = JSON.parse(localStorage.getItem('az-sonda-antes') || 'null'); } catch { /* sem registro */ }
+      const base = { atendezap: chrome.runtime.getManifest().version, quando: agora.toLocaleString('pt-BR'), pagina: location.pathname, navegador: navigator.userAgent, painelPronto: !!S.ready, abaVisivel: !document.hidden,
+        telaDoWhatsApp: document.querySelector('#side') ? 'lista de conversas' : /login/.test(location.pathname) || document.querySelector('canvas, [data-ref]') ? 'tela de login/QR (deslogado)' : 'carregando ou em branco' };
+      const ent = [{ nome: 'LEIAME.txt', dados: 'Registros que a extensão já tinha guardado, SEM falar com a página do WhatsApp (serve quando ela está deslogada, carregando ou travada). Não leva mensagens, contatos, convite nem chave.\nbase.json = estado agora · gravador.json = últimas aberturas · abas.json = vida da aba · logins.json = logouts pedidos e o que a guarda decidiu · erros.json = erros recentes · sonda-anterior.json = resumo da abertura anterior.\n' },
+        { nome: 'base.json', dados: J(base) }, { nome: 'gravador.json', dados: J(g.gravador || []) }, { nome: 'abas.json', dados: J(g.abasLog || []) }, { nome: 'logins.json', dados: J(login) },
+        { nome: 'erros.json', dados: J(LOG.slice(0, 60).map((e) => ({ ...e, msg: IA.mascarar(e.msg) }))) }, { nome: 'sonda-anterior.json', dados: J(antes) }, { nome: 'erros-navegador.json', dados: J(g.logBg || []) }].map((x) => ({ ...x, data: agora }));
+      const z = AZZIP.montar(ent); baixar(`atendezap-registros-guardados-${stamp()}.zip`, new Blob(z.partes, { type: 'application/zip' }), 'application/zip');
+      toast(`Registros guardados salvos (${Math.round(z.tamanho / 1024)} KB). Envie o .zip ao Claude.`, 7000);
+    } catch (e) { toast('Não consegui salvar os registros: ' + String(e.message || e).slice(0, 100)); }
+  }
   // v1.47: UM arquivo .zip com tudo o que o Claude precisa para analisar (sem mensagens, contatos, telefones, convite, chave da IA ou endereço da planilha)
   async function pacoteDiagnostico(pronto) {
     toast('Montando o pacote de diagnóstico… (leva uns 30 segundos; deixe a tela como está o problema)', 6000);
@@ -5929,11 +5945,12 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
         h('small', { class: 'hint' }, `Medido neste computador desde que o WhatsApp abriu. Aviso: peso acima de ${L.pct}%, memória acima de ${L.memMB} MB ou chamada com média acima de ${L.mediaMs / 1000} s. Um resumo por dia fica guardado por 7 dias (só tempos).`)));
   }
   function diagView() {
-    const out = h('div', { class: 'col' }, h('p', { class: 'hint' }, 'Analisando o WhatsApp Web (inclui testes ao vivo, leva alguns segundos)…'));
+    const botaoReg = () => h('button', { class: 'gbtn out sm', title: 'Salva o que a extensão já tinha guardado (aberturas, abas, logouts, erros) SEM falar com a página: funciona com o WhatsApp deslogado, carregando ou travado.', onclick: baixarRegistros }, 'Baixar registros guardados');
+    const out = h('div', { class: 'col' }, h('p', { class: 'hint' }, 'Analisando o WhatsApp Web (inclui testes ao vivo, leva alguns segundos)…'), botaoReg());
     (async () => {
       let res = view.diagRes;   // v1.52.6: redesenhar a tela (marcar um filtro, um toast) não refaz a análise inteira; só "Analisar de novo" ou voltar à tela
       if (!res) {
-        try { res = await runChecks('manual'); } catch (e) { out.replaceChildren(h('p', { class: 'dan' }, 'Não consegui analisar: ' + String(e?.message || e).slice(0, 120)), h('button', { class: 'gbtn sm', onclick: () => renderPanel() }, 'Tentar de novo')); return; }
+        try { res = await Promise.race([runChecks('manual'), sleep(25000).then(() => { throw new Error('o WhatsApp não respondeu em 25 s (página deslogada, carregando ou travada)'); })]); } catch (e) { out.replaceChildren(h('p', { class: 'dan' }, 'Não consegui analisar: ' + String(e?.message || e).slice(0, 120)), h('div', { class: 'center' }, h('button', { class: 'gbtn sm', onclick: () => renderPanel() }, 'Tentar de novo'), botaoReg())); return; }
         view.diagRes = res; AUTO.ultimo = res;
       }
       const { results, saude } = res;
