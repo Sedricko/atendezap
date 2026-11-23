@@ -50,7 +50,7 @@ def versao(d):
     m = re.search(r'"rev":(\d+)', open(d + '/index.html', errors='ignore').read()); return m.group(1) if m else '?'
 def vigiar(d):
     mods = pickle.load(open(d + '/mods.pkl', 'rb')); nomes = nomes_usados(); por = mapa_exports(mods, nomes)
-    json.dump({'versao': versao(d), 'funcoes': por, 'semModulo': sorted(nomes - set(por))}, open(BASE, 'w'), indent=0, sort_keys=True)
+    json.dump({'versao': versao(d), 'modulos': len(mods), 'funcoes': por, 'semModulo': sorted(nomes - set(por))}, open(BASE, 'w'), indent=0, sort_keys=True)
     print(f'{len(nomes)} funções vigiadas, {len(por)} achadas em módulos, {len(nomes - set(por))} sem módulo (a wa-js as acha de outro jeito)')
 def comparar(d):
     base = json.load(open(BASE)); mods = pickle.load(open(d + '/mods.pkl', 'rb')); por = mapa_exports(mods, set(base['funcoes']) | set(base['semModulo']))
@@ -61,6 +61,8 @@ def comparar(d):
         elif not (set(novo) & set(ms)): moveu.append(f'{f}: {sorted(ms)} -> {sorted(novo)}')
         else: mudou += sum(1 for m in ms if m in novo and novo[m] != ms[m])
     achou_agora = [f for f in base['semModulo'] if f in por]
+    if base.get('modulos') and len(mods) < 0.8 * base['modulos']:
+        print(f"ATENÇÃO: só {len(mods)} módulos baixados (a base tem {base['modulos']}): o WhatsApp serviu outra variante/menos arquivos (ex.: Business x comum). O resultado abaixo NÃO é confiável: 'SUMIRAM' pode ser só módulo que não veio.")
     print(f"base {base['versao']} -> nova {versao(d)}\nSUMIRAM ({len(sumiu)}): {sumiu}\nMUDARAM DE MÓDULO ({len(moveu)}):\n" + '\n'.join(moveu) + f"\nmódulos com texto diferente (informativo; o hash muda por qualquer ajuste): {mudou}\npassaram a ter módulo: {achou_agora}")
 if __name__ == '__main__':
     a = sys.argv[1:]
