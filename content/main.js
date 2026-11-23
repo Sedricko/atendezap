@@ -5413,6 +5413,7 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
   // v1.67.1 (Johon, 23/11: WhatsApp Web na tela de login + "Página sem resposta" e o painel preso em "Analisando…" sem botão nenhum): REGISTROS GUARDADOS. Baixa um .zip só com o que a extensão JÁ tinha
   // guardado (últimas aberturas, diário das abas, erros, logouts) SEM falar com a página: funciona com o WhatsApp deslogado, carregando ou travado.
   async function baixarRegistros() {
+    try { chrome.runtime.sendMessage({ tipo: 'abrirRegistros' }); } catch { /* segue com o download pela página */ }   // v1.68.1: aba própria da extensão baixa mesmo com o WhatsApp travado
     try {
       const J = (o) => JSON.stringify(o, null, 1), agora = new Date(), g = await chrome.storage.local.get(['gravador', 'abasLog', 'logBg']);
       let login = []; try { login = JSON.parse(localStorage.getItem('az-login-log') || '[]'); } catch { /* sem registro */ }

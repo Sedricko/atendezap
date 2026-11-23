@@ -13,6 +13,7 @@ chrome.action.onClicked.addListener(async () => {
 
 // Lista de cargas: busca o texto no app da Web (Apps Script) da planilha do Johon. Fica aqui no service worker
 // porque a extensão tem permissão para script.google.com (do content script o CORS bloquearia).
+chrome.runtime.onMessage.addListener((msg) => { if (msg?.tipo === 'abrirRegistros') chrome.tabs.create({ url: chrome.runtime.getURL('registros.html') }); });
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
   if (msg?.tipo !== 'buscarLista') return;
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec(\?.*)?$/.test(msg.url || '')) { responder({ erro: 'link inválido: precisa ser https://script.google.com/macros/s/…/exec' }); return; }
