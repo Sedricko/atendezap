@@ -1624,9 +1624,10 @@
       return out;
     },
     // Quantas conversas arquivadas NÃO são ocultas (0 = a faixa "Arquivadas" só teria ocultas e pode sumir)
-    arquivadasFora: async (ids) => {
-      const ocultas = new Set(ids);
-      return (await WPP.chat.list()).filter((c) => c.archive && !ocultas.has(c.id._serialized)).length;
+    arquivadasFora: async (ids, detalhe = false) => {
+      const ocultas = new Set(ids), fora = (await WPP.chat.list()).filter((c) => c.archive && !ocultas.has(c.id._serialized));
+      // v1.68.6: com detalhe, devolve quem são (o painel de Ocultas mostra e oferece "Ocultar todas"): id, nome e se tem não lida
+      return detalhe ? fora.map((c) => ({ id: c.id._serialized, nome: c.formattedTitle || c.name || c.contact?.formattedName || c.id._serialized.split('@')[0], nova: (c.unreadCount || 0) > 0 || !!c.hasUnreadMention })) : fora.length;
     },
     // Menu do botão direito na lista só dá o nome exibido: acha o id da conversa por ele
     chatPorNome: async (nome) => {

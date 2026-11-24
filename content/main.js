@@ -2384,7 +2384,7 @@
       const r = (await call('ocultar', [id], sim))[id];
       if (!r || r.erro) return toast('Não foi possível ' + (sim ? 'ocultar' : 'restaurar') + ': ' + (r?.erro || 'conversa não encontrada'));
       S.ocultas = sim ? [...S.ocultas.filter(([i]) => i !== id), [id, r.nome]] : S.ocultas.filter(([i]) => i !== id);
-      await save('conversasOcultas');
+      await save('conversasOcultas'); arqFora.lista = null;
       toast(sim ? `🙈 "${r.nome}" foi para Ocultas.` : `"${r.nome}" voltou para a lista normal.`);
       esconderLinhas(); renderPanel(); garantirOcultas();
     } catch (e) { toast('Erro: ' + e.message); }
@@ -2509,13 +2509,29 @@
       }
     }
   }).observe(document.body, { childList: true, subtree: true });
+  const arqFora = { lista: null, carregando: false };   // v1.68.6: arquivadas que NÃO estão nas ocultas (são elas que mantêm a faixa "Arquivadas" na lista)
+  async function arqForaCarregar() {
+    if (arqFora.carregando || !S.ready) return; arqFora.carregando = true;
+    try { arqFora.lista = await call('arquivadasFora', S.ocultas.map(([i]) => i), true); } catch { arqFora.lista = null; }
+    arqFora.carregando = false; renderPanel();
+  }
+  async function ocultarTodasArq() {
+    const l = arqFora.lista || []; if (!l.length) return;
+    if (!await confirmar(`Ocultar ${l.length} conversa(s) arquivada(s)?\n\nElas ficam silenciadas e somem da lista e da faixa "Arquivadas" (dá para restaurar em Ocultas).`, { ok: 'Ocultar todas' })) return;
+    for (const c of l) await ocultar(c.id, true);
+    arqFora.lista = null; arqForaCarregar();
+  }
   function ocultasView() {
     const act = S.active?.id;
+    if (arqFora.lista === null && !arqFora.carregando) setTimeout(arqForaCarregar, 0);
     return [
       h('div', { class: 'eh' }, h('b', null, 'Conversas ocultas')),
       h('div', { class: 'rowf' }, h('span', { class: 'hint grow' }, S.ocultas.length ? `${S.ocultas.length} oculta(s)` : ''),
         act && !S.ocultas.some(([i]) => i === act) ? h('button', { class: 'obtn', onclick: () => ocultar(act, true) }, 'Ocultar a atual') : null),
       h('p', { class: 'hint' }, 'Somem da lista de conversas e não notificam: ficam arquivadas e silenciadas (também no celular) e escondidas até das Arquivadas. A faixa "Arquivadas" some também, se você não tiver outras arquivadas. Para ocultar: botão direito na conversa da lista › Ocultar conversa, ou o 🙈 no topo da conversa aberta.'),
+      arqFora.lista?.length ? h('div', { class: 'sec' }, h('b', null, `📦 ${arqFora.lista.length} arquivada(s) fora das ocultas (mantêm a faixa "Arquivadas")`),
+        arqFora.lista.slice(0, 15).map((c) => h('div', { class: 'card' }, h('span', { class: 'grow link', onclick: () => call('openChat', c.id) }, (c.nova ? '🔔 ' : '') + c.nome))),
+        h('button', { class: 'obtn', onclick: ocultarTodasArq }, 'Ocultar todas')) : null,
       h('div', { class: 'col' }, S.ocultas.length ? S.ocultas.map(([id, nome]) => h('div', { class: 'card' },
         h('span', { class: 'grow link', title: 'Abrir sem restaurar', onclick: () => call('openChat', id) }, '🙈 ' + (nome || id.split('@')[0])),
         h('button', { class: 'obtn', title: 'Voltar para a lista normal (desarquiva e tira o silêncio)', onclick: () => ocultar(id, false) }, 'Restaurar')))
