@@ -158,6 +158,15 @@
     return labInstalado;
   };
   // tenta instalar o quanto antes (antes do WhatsApp ler as chaves na abertura)
+  // v1.68.3 (Johon: "a barra de rolagem fica subindo sozinha quando procuro uma conversa antiga"): quando o AtendeZap faz o WhatsApp reordenar a lista (sort / fixadas), a lista pode voltar ao topo.
+  // Guarda a posição da rolagem antes e devolve se ela caiu de repente. shortcut: acha a rolagem por estilo (overflow), reavaliar se o WhatsApp mudar a lista.
+  const comRolagem = (fn) => {
+    let el = null, y = 0;
+    try { const lado = document.querySelector('#pane-side'); el = lado && [lado, ...lado.querySelectorAll('div')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)); y = el ? el.scrollTop : 0; } catch { el = null; }
+    const r = fn();
+    if (el && y > 150) { const volta = () => { try { if (el.scrollTop < y - 100) el.scrollTop = y; } catch { /* lista saiu */ } }; requestAnimationFrame(() => { volta(); requestAnimationFrame(volta); }); setTimeout(volta, 150); }
+    return r;
+  };
   const LEITURA = !!window.__azLeitura;   // v1.68.0: modo leitura = não instala nada no WhatsApp
   const labBoot = setInterval(() => { if (LEITURA) return clearInterval(labBoot); if (instalarLab()) clearInterval(labBoot); }, 200);
   setTimeout(() => clearInterval(labBoot), 180000);
@@ -855,7 +864,7 @@
       const cs = (await Promise.all(ids.map(achar))).filter(Boolean);
       if (!removed.length && cs.every((c, i) => c.pin > 0 && (i === 0 || cs[i - 1].pin > c.pin))) return true;
       const base = Date.now();
-      cs.forEach((c, i) => { c.pin = base + cs.length - i; });
+      comRolagem(() => cs.forEach((c, i) => { c.pin = base + cs.length - i; }));
       return true;
     },
     // ---- Limpar conversas antigas (v1.48) ----
@@ -1368,7 +1377,7 @@
         if (mod.getShouldAppearInList !== nova) return { ok: false, motivo: 'a troca da função não pegou' };
         GS.mod = mod;
       }
-      try { WPP.whatsapp.ChatStore.trigger('sort'); } catch { /* sem ChatStore: a lista se atualiza no próximo evento */ }
+      try { comRolagem(() => WPP.whatsapp.ChatStore.trigger('sort')); } catch { /* sem ChatStore: a lista se atualiza no próximo evento */ }
       return { ok: true };
     },
     // ---- v1.22 Atendente IA ----
