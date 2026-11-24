@@ -1441,7 +1441,9 @@
     ligacaoAtivo: (on) => { window.__azLigacao = !!on; return true; },
     ligacaoContexto: async (chatId) => {
       const ms = await WPP.chat.getMessages(chatId, { count: 15 });
-      return { ultimaMinha: (ms || []).filter((m) => m?.id?.fromMe).reduce((mx, m) => Math.max(mx, m.t || 0), 0) };
+      // v1.68.5: "Ligação atendida em outro dispositivo" é uma mensagem call_log com callOutcome; se existe uma depois desta ligação e não é perdida/recusada, você atendeu (no celular).
+      const logs = (ms || []).filter((m) => m?.type === 'call_log').map((m) => ({ t: m.t || 0, r: String(m.callOutcome ?? m.__x_callOutcome ?? '') }));
+      return { ultimaMinha: (ms || []).filter((m) => m?.id?.fromMe).reduce((mx, m) => Math.max(mx, m.t || 0), 0), chamadas: logs.slice(-5) };
     },
     // v1.43 — APARELHO DO CONTATO: devolve só os ids das últimas mensagens RECEBIDAS dele (da mais nova para a mais antiga). Quem decide o palpite (Android/iPhone/Web) é o painel (lib/aparelho.js).
     contatoAparelho: async (chatId, n = 40) => {
