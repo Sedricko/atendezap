@@ -6030,6 +6030,15 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
     document.body.append(panelHost, popHost);
     renderPanel();
     // shortcut: polling de 1s para reinserir barra/botões quando o WhatsApp re-renderiza; trocar por MutationObserver se pesar.
+    // v1.68.4 (Johon: a lista subia sozinha durante "Enviar para vários"): cada envio move a conversa para o topo e o WhatsApp joga a rolagem para cima.
+    // Enquanto o envio em lote roda, se a rolagem despencar para o topo sem você ter mexido nela (roda/clique/tecla há <1 s), devolve. shortcut: só vale durante o lote.
+    { let el = null, y = 0, mexeu = 0; const mexe = () => { mexeu = Date.now(); };
+      for (const ev of ['wheel', 'pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, (e) => { if (e.target?.closest?.('#pane-side')) mexe(); }, true);
+      setInterval(() => { try {
+        if (!lote.run) { el = null; return; }
+        if (!el || !el.isConnected) { const lado = document.querySelector('#pane-side'); el = lado && [lado, ...lado.querySelectorAll('div')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)); y = el ? el.scrollTop : 0; return; }
+        if (y > 300 && el.scrollTop < 60 && Date.now() - mexeu > 1000) el.scrollTop = y; else y = el.scrollTop;
+      } catch { /* lista saiu */ } }, 250); }
     setInterval(T('checagem de 1 s', () => { ensureHead(); esconderLinhas(); syncGruposSo(); aplicarLista(); }), 1000);
     setInterval(applyPins, 20000); // o WhatsApp pode reordenar/resetar o chat ao receber eventos do servidor
     setInterval(garantirOcultas, 20000);
