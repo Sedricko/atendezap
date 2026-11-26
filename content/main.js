@@ -2983,7 +2983,7 @@
         atend.enviando.set(ev.chatId, Date.now() + 15000);   // é envio automático: o robô não deve achar que foi você
         await call('sendText', ev.chatId, ligCfg().texto);
         const cur = S.ligEstado || {};   // lido de novo AGORA: outra ligação pode ter gravado enquanto esta enviava
-        S.ligEstado = { ...cur, ult: { ...(cur.ult || {}), [hash32(ev.chatId)]: Date.now() }, enviadas: (cur.enviadas || 0) + 1, motivo: '' }; await save('ligEstado');
+        S.ligEstado = { ...cur, ult: { ...(cur.ult || {}), [hash32(ev.chatId)]: Date.now() }, enviadas: (cur.enviadas || 0) + 1, motivo: '', diag: { t: new Date().toLocaleTimeString('pt-BR'), chamadas: ctx?.chamadas || null } };   // v1.68.7: o que o WhatsApp mostrava ao decidir enviar (achar por que não reconheceu o atendimento) await save('ligEstado');
       } catch { /* sem conexão agora: não tenta de novo */ } finally { ligPend.delete(ev.chatId); renderSeguro(); }
     }, ligCfg().esperaS * 1000);
   }
@@ -3006,7 +3006,7 @@
         h('label', { class: 'lb' }, 'Esperar antes de enviar (segundos, de 15 a 600)', h('input', { class: 'in', type: 'number', min: 15, max: 600, value: c.esperaS, onchange: (e) => ligSalvar({ esperaS: +e.target.value }) })),
         h('label', { class: 'lb' }, 'Não repetir para o mesmo contato por', h('select', { class: 'in', onchange: (e) => ligSalvar({ horasEntre: +e.target.value }) }, [[1, '1 hora'], [3, '3 horas'], [6, '6 horas'], [12, '12 horas'], [24, '24 horas']].map(([v, t]) => h('option', { value: v, selected: c.horasEntre === v }, t)))),
         h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.video, onchange: (e) => ligSalvar({ video: e.target.checked }) }), 'Também nas chamadas de vídeo'),
-        h('small', { class: 'hint' }, `Respondidas até agora: ${est.enviadas || 0}${est.motivo ? ` · última ligação não respondida porque: ${est.motivo}` : ''}`)] : null);
+        h('small', { class: 'hint' }, `Respondidas até agora: ${est.enviadas || 0}${est.motivo ? ` · última ligação não respondida porque: ${est.motivo}` : ''}${est.diag ? ` · último envio (${est.diag.t}): ${JSON.stringify(est.diag.chamadas)}` : ''}`)] : null);
   };
 
   // ----- Resumir o que perdi (v1.44) -----
