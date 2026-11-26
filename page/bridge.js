@@ -529,7 +529,8 @@
   const gravaSessao = () => { if (!cedo) return; try {
     const corta = (x, n) => ({ t: x.t, d: x.d, via: x.via, pede: String(x.pede || '').slice(0, n), ...(x.disse ? { disse: String(x.disse).slice(0, 200) } : {}) });
     window.postMessage({ __az: 1, kind: 'evt', type: 'gravador', sessao: { id: cedo.desde, de: new Date(cedo.desde).toLocaleString('pt-BR'), ate: new Date().toLocaleString('pt-BR'), visivel: !document.hidden, marcos: cedo.marcos.slice(-200), conexoes: cedo.socket.slice(-20),
-      relevantes: srv.chegadas.filter((x) => REL_SESSAO.test(x.pede || '')).slice(0, 60).map((x) => corta(x, 300)), ultimasChegadas: srv.chegadas.slice(0, 30).map((x) => corta(x, 200)), ultimosPedidos: srv.ultimos.slice(0, 30).map((x) => corta(x, 300)),
+      relevantes: srv.chegadas.filter((x) => REL_SESSAO.test(x.pede || '')).slice(0, 60).map((x) => corta(x, 300)),
+      chamadasWA: srv.chegadas.filter((x) => /^call\[/.test(x.pede || '')).slice(0, 20).map((x) => corta(x, 300)),   // v1.68.8: o que o servidor mandou sobre ligações (oferta, aceita em outro aparelho, fim) ultimasChegadas: srv.chegadas.slice(0, 30).map((x) => corta(x, 200)), ultimosPedidos: srv.ultimos.slice(0, 30).map((x) => corta(x, 300)),
       erros: srv.erros.slice(0, 30).map((x) => corta(x, 300)), loginLog: JSON.parse(ls.get('az-login-log') || '[]').slice(0, 15) } }, location.origin); } catch { /* só anotação */ } };
   setInterval(gravaSessao, 30000); window.addEventListener('pagehide', gravaSessao); document.addEventListener('visibilitychange', () => { if (document.hidden) gravaSessao(); });
   // Entra o mais cedo possível: tenta a cada 300 ms desde já (até 3 min) e de novo quando o WhatsApp fica pronto.
