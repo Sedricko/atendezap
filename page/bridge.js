@@ -559,7 +559,11 @@
     const w = function (...a) { if (!recadoNosso) { try { ls.set(RECADO_MOLDE, JSON.stringify({ t: Date.now(), args: a.map((x) => snapArg(x)) })); } catch { /* só aprendizado */ } } return orig.apply(this, a); };
     try { for (const p of Object.keys(orig)) w[p] = orig[p]; w.__azRecado = orig; m.setMyTextStatus = w; return m.setMyTextStatus === w; } catch { return false; }
   };
-  const recadoMolde = () => { try { return JSON.parse(ls.get(RECADO_MOLDE) || 'null'); } catch { return null; } };
+  // v1.68.9 (Johon: "não deixa eu ativar"): o exemplo aprendido nunca chegava (o gancho não pegava o salvar). O formato vem do código do WhatsApp: setMyTextStatus({ duration (segundos), emoji, text }).
+  // Sem exemplo aprendido, usa esse formato conhecido (padrao: true); se o WhatsApp mudar, a troca falha e o painel avisa. shortcut: formato fixo do bundle de nov/2026, o aprendido tem prioridade.
+  const recadoMolde = () => { try { const m = JSON.parse(ls.get(RECADO_MOLDE) || 'null'); if (m) return m; } catch { /* sem aprendido */ }
+    try { if (typeof loadMod(RECADO_MOD)?.setMyTextStatus === 'function') return { t: Date.now(), padrao: true, args: [{ duration: 3600, emoji: null, text: 'teste' }] }; } catch { /* sem módulo */ }
+    return null; };
   const EXEMPLO_TEXTO = 'teste', EXEMPLO_SEG = 3600;
   // O exemplo vale se tem o texto "teste" e (se o WhatsApp usa número para a validade) o número 3600: assim sabemos onde trocar.
   const achaTexto = (v) => (typeof v === 'string' ? v.trim().toLowerCase() === EXEMPLO_TEXTO : v && typeof v === 'object' ? Object.values(v).some(achaTexto) : false);
@@ -627,7 +631,7 @@
       const m = loadMod(RECADO_MOD), f = m?.setMyTextStatus, ok = typeof f === 'function', mol = recadoMolde();
       if (ok && instalar) recadoGancho();
       return { modulo: ok, exporta: ok ? Object.keys(m).slice(0, 12) : [], assinatura: ok ? String(f.__azRecado || f).replace(/\s+/g, ' ').slice(0, 700) : '', exemplo: !!mol?.args?.some(achaTexto),
-        molde: mol ? { quando: new Date(mol.t).toLocaleString('pt-BR'), args: mol.args } : null, ultimo: recadoUlt };
+        molde: mol ? { quando: mol.padrao ? 'formato padrão do WhatsApp' : new Date(mol.t).toLocaleString('pt-BR'), args: mol.args } : null, ultimo: recadoUlt };
     },
     recadoTexto: (texto, seg = EXEMPLO_SEG) => recadoEscreve(String(texto || '').slice(0, 50), Number(seg) || EXEMPLO_SEG),
     recadoLimpar: () => recadoEscreve('', EXEMPLO_SEG),
