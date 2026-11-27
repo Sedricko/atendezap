@@ -3192,7 +3192,7 @@
   function recadoView() {
     const c = S.recado, SP = SPOT(), upd = (patch) => { S.recado = { ...S.recado, ...patch }; save('recadoCfg'); renderPanel(); };
     if (!rcd.sp && !rcd.lendo) { rcd.lendo = true; recadoLer().finally(() => { rcd.lendo = false; }); }
-    const conectado = !!rcd.sp?.conectado, exemplo = !!rcd.br?.exemplo, modulo = rcd.br ? rcd.br.modulo !== false : true;
+    const conectado = !!rcd.sp?.conectado, modulo = rcd.br ? rcd.br.modulo !== false : true, exemplo = conectado && modulo;   // v1.68.10: sem o passo do exemplo; o formato do salvar já vem do código do WhatsApp
     const prev = SP.texto(c.modelo, { titulo: rcd.tocando?.tocando ? rcd.tocando.titulo : 'Whoopty', artista: rcd.tocando?.tocando ? rcd.tocando.artista : 'Robert Cristian' });
     const passo = (n, ok, titulo, ...filhos) => h('div', { class: 'sec' }, h('b', null, `${ok ? '✔' : n + '.'} ${titulo}`), ...filhos);
     const copia = (txt) => h('button', { class: 'obtn', onclick: () => { navigator.clipboard?.writeText(txt).then(() => toast('Copiado'), () => toast('Não consegui copiar: selecione e copie à mão')); } }, 'Copiar');
@@ -3201,11 +3201,12 @@
       h('p', { class: 'hint' }, 'O seu Recado do WhatsApp passa a mostrar a música que está tocando no Spotify (no aplicativo do PC, no celular, em qualquer aparelho da sua conta) e muda quando a música muda. Quem vê é quem a sua privacidade do Recado permite. Só muda enquanto o WhatsApp Web estiver aberto neste computador.'),
       h('label', { class: 'tog big' }, h('span', null, 'Trocar o Recado pela música que estou ouvindo'),
         h('input', { type: 'checkbox', checked: c.ativo, onchange: (e) => {
-          if (e.target.checked && !(conectado && exemplo)) { e.target.checked = false; toast('Antes, faça os passos 1 e 2 abaixo.'); return; }
+          if (e.target.checked && !exemplo) { e.target.checked = false; toast(conectado ? 'Esta versão do WhatsApp não tem o Recado novo.' : 'Antes, conecte o Spotify (passo 1 abaixo).'); return; }
           rcd.falhas = 0; rcd.est = null; upd({ ativo: e.target.checked }); } }), h('i')),
       !modulo ? h('p', { class: 'hint dan' }, 'Esta versão do WhatsApp não tem o Recado novo: a opção não funciona nela.') : null,
       rcd.msg ? h('p', { class: 'hint dan' }, rcd.msg) : null,
-      passo(1, conectado, 'Conectar o Spotify',
+      conectado ? h('div', { class: 'sec' }, h('div', { class: 'rowf' }, h('b', { class: 'grow' }, '✔ Spotify conectado'), h('button', { class: 'obtn', onclick: async () => { await spMsg('sair'); rcd.sp = null; rcd.tocando = null; upd({ ativo: false }); } }, 'Desconectar')))
+      : passo(1, false, 'Conectar o Spotify (só uma vez)',
         h('p', { class: 'hint' }, 'Em developer.spotify.com › Dashboard › Create app (grátis): em "Redirect URIs" cole o endereço abaixo, marque "Web API" e salve. Depois copie o "Client ID" e cole aqui. O AtendeZap só lê o que está tocando; não guarda senha.'),
         h('div', { class: 'rowf' }, h('span', { class: 'hint grow endereco' }, rcd.sp?.redirect || '…'), rcd.sp?.redirect ? copia(rcd.sp.redirect) : null),
         h('label', { class: 'lb' }, 'Client ID do aplicativo', h('input', { class: 'in', value: c.clienteId, placeholder: '32 letras e números', onchange: (e) => upd({ clienteId: e.target.value.trim() }) })),
@@ -3213,11 +3214,8 @@
           ? [h('span', { class: 'hint grow' }, 'Conectado ao Spotify.'), h('button', { class: 'obtn', onclick: async () => { await spMsg('sair'); rcd.sp = null; rcd.tocando = null; upd({ ativo: false }); } }, 'Desconectar')]
           : h('button', { class: 'gbtn', disabled: rcd.conectando, onclick: async () => {
               rcd.conectando = true; renderPanel(); const r = await spMsg('conectar', { clienteId: c.clienteId }); rcd.conectando = false;
-              if (r?.erro) toast(r.erro, 9000); else toast('Spotify conectado'); rcd.sp = null; renderPanel(); } }, rcd.conectando ? 'Aguardando o login…' : 'Conectar com o Spotify'))),
-      passo(2, exemplo, 'Mostrar ao AtendeZap como o WhatsApp salva o Recado',
-        h('p', { class: 'hint' }, exemplo ? `Exemplo guardado (${rcd.br.molde?.quando || ''}).` : 'No WhatsApp Web: seu perfil › Recado. Escreva a palavra teste, escolha a validade 1 hora e salve. O AtendeZap anota como o WhatsApp faz e repete igual, trocando só o texto. Depois toque em "Já salvei".'),
-        h('div', { class: 'rowf' }, h('button', { class: 'obtn', onclick: () => { rcd.br = null; recadoLer(); } }, 'Já salvei, conferir'))),
-      passo(3, false, 'Como o texto aparece',
+              if (r?.erro) toast(r.erro, 9000); else { toast('Spotify conectado: Recado com música ligado', 6000); S.recado = { ...S.recado, ativo: true }; save('recadoCfg'); } rcd.sp = null; renderPanel(); } }, rcd.conectando ? 'Aguardando o login…' : 'Conectar com o Spotify'))),
+      passo(2, false, 'Como o texto aparece (pode deixar como está)',
         h('label', { class: 'lb' }, 'Modelo (use {musica} e {artista}; no máximo 50 letras)', h('input', { class: 'in', value: c.modelo, onchange: (e) => upd({ modelo: e.target.value.trim() || SP.MODELO }) })),
         h('p', { class: 'hint' }, 'Prévia: ' + prev),
         h('label', { class: 'lb' }, 'Olhar o que está tocando no Spotify a cada', h('select', { class: 'in', onchange: (e) => upd({ consultaSeg: +e.target.value }) }, SP.CONSULTAS.map((s) => h('option', { value: s, selected: (c.consultaSeg || 10) === s }, s + ' segundos')))),

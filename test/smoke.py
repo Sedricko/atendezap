@@ -328,24 +328,26 @@ async def main():
         await ir(page, 'Recado com música'); await page.wait_for_timeout(2500)
         rc = {'padrao_desligado': not await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').is_checked()}
         txt0 = await page.evaluate(PB)
-        rc['spotify_lido'] = 'Tocando: Whoopty — Robert Cristian' in txt0 and 'Conectado ao Spotify' in txt0 and 'Prévia: Estou ouvindo: Whoopty — Robert Cristian' in txt0
-        rc['pede_exemplo'] = 'teste' in txt0 and await page.locator('#az-panel .obtn', has_text='Testar agora').is_disabled()
-        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').click(); await page.wait_for_timeout(600)
-        rc['nao_liga_sem_exemplo'] = not await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').is_checked()
-        await page.evaluate("window.__fakeCom.WAWebTextStatusAction.setMyTextStatus('teste', 3600)")   # a pessoa salva o Recado à mão
-        await page.locator('#az-panel .obtn', has_text='Já salvei').click(); await page.wait_for_timeout(1200)
-        rc['aprendeu'] = 'Exemplo guardado' in await page.evaluate(PB) and not await page.locator('#az-panel .obtn', has_text='Testar agora').is_disabled()
+        rc['spotify_lido'] = 'Tocando: Whoopty — Robert Cristian' in txt0 and 'Spotify conectado' in txt0 and 'Prévia: Estou ouvindo: Whoopty — Robert Cristian' in txt0
+        # v1.68.10: sem passo de exemplo: conectado + módulo do WhatsApp = liberado, com o formato padrão {duration, emoji, text}
+        rc['sem_passo_exemplo'] = 'Já salvei' not in txt0 and not await page.locator('#az-panel .obtn', has_text='Testar agora').is_disabled()
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').click(); await page.wait_for_timeout(500)
+        rc['liga_direto'] = await page.locator('#az-panel label.tog', has_text='Trocar o Recado').locator('input').is_checked()
+        await page.locator('#az-panel label.tog', has_text='Trocar o Recado').click(); await page.wait_for_timeout(500)   # desliga antes do laço de 20 s
         await page.evaluate("window.__recadoArgs.length = 0")
         await page.locator('#az-panel .obtn', has_text='Testar agora').click(); await page.wait_for_timeout(1500)
         escrito = await page.evaluate("window.__recadoArgs")
-        rc['escreveu_igual'] = escrito == [['Estou ouvindo: Whoopty — Robert Cristian', 3600]]
-        rc['nao_aprende_com_a_propria'] = await page.evaluate("JSON.parse(localStorage.getItem('az-recado-molde')).args") == ['teste', 3600]
+        rc['escreveu_padrao'] = escrito == [[{'duration': 3600, 'emoji': None, 'text': 'Estou ouvindo: Whoopty — Robert Cristian'}]]
+        rc['nao_aprende_com_a_propria'] = await page.evaluate("localStorage.getItem('az-recado-molde')") is None
         await page.evaluate("window.__recadoArgs.length = 0")
         await page.locator('#az-panel .obtn', has_text='Limpar o Recado agora').click(); await page.wait_for_timeout(1200)
-        rc['limpou'] = await page.evaluate("window.__recadoArgs") == [['', 3600]]
+        rc['limpou'] = await page.evaluate("window.__recadoArgs") == [[{'duration': 3600, 'emoji': None, 'text': ''}]]
+        # exemplo aprendido com outro texto (ex.: "." por 1 dia) NÃO vale: continua o padrão
+        await page.evaluate("localStorage.setItem('az-recado-molde', JSON.stringify({ t: Date.now(), args: [{ duration: 86400, emoji: null, text: '.' }] })); window.__recadoArgs.length = 0")
+        await page.locator('#az-panel .obtn', has_text='Testar agora').click(); await page.wait_for_timeout(1500)
+        rc['ignora_exemplo_ruim'] = await page.evaluate("window.__recadoArgs") == [[{'duration': 3600, 'emoji': None, 'text': 'Estou ouvindo: Whoopty — Robert Cristian'}]]
         # o WhatsApp pode receber um objeto em vez de valores soltos: só o texto e a validade mudam
         await page.evaluate("""() => { localStorage.setItem('az-recado-molde', JSON.stringify({ t: Date.now(), args: [{ text: 'teste', emoji: '', ephemeralDurationSeconds: 3600, extra: { x: 1 } }] })); window.__recadoArgs.length = 0; }""")
-        await page.locator('#az-panel .obtn', has_text='Já salvei').click(); await page.wait_for_timeout(900)
         await page.locator('#az-panel .obtn', has_text='Testar agora').click(); await page.wait_for_timeout(1500)
         rc['objeto'] = await page.evaluate("window.__recadoArgs") == [[{'text': 'Estou ouvindo: Whoopty — Robert Cristian', 'emoji': '', 'ephemeralDurationSeconds': 3600, 'extra': {'x': 1}}]]
         # ligado: o laço (a cada 20 s) lê o Spotify e troca o Recado sozinho; ao desligar não escreve mais

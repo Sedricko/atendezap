@@ -561,7 +561,7 @@
   };
   // v1.68.9 (Johon: "não deixa eu ativar"): o exemplo aprendido nunca chegava (o gancho não pegava o salvar). O formato vem do código do WhatsApp: setMyTextStatus({ duration (segundos), emoji, text }).
   // Sem exemplo aprendido, usa esse formato conhecido (padrao: true); se o WhatsApp mudar, a troca falha e o painel avisa. shortcut: formato fixo do bundle de nov/2026, o aprendido tem prioridade.
-  const recadoMolde = () => { try { const m = JSON.parse(ls.get(RECADO_MOLDE) || 'null'); if (m) return m; } catch { /* sem aprendido */ }
+  const recadoMolde = () => { try { const m = JSON.parse(ls.get(RECADO_MOLDE) || 'null'); if (m?.args?.some(achaTexto)) return m; } catch { /* sem aprendido */ }   // só vale o aprendido com a palavra teste (um Recado salvo com outro texto não mostra onde trocar: cai no padrão)
     try { if (typeof loadMod(RECADO_MOD)?.setMyTextStatus === 'function') return { t: Date.now(), padrao: true, args: [{ duration: 3600, emoji: null, text: 'teste' }] }; } catch { /* sem módulo */ }
     return null; };
   const EXEMPLO_TEXTO = 'teste', EXEMPLO_SEG = 3600;
