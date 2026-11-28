@@ -138,6 +138,9 @@ description: Continuar o desenvolvimento do AtendeZap (extensão Chrome MV3 para
 - **Segurança já feita:** backups nunca levam chave da IA, convite da equipe nem identificação do computador (`AZU.BACKUP_NUNCA`); a ponte só obedece ao painel em tudo que apaga, envia, lê conversa ou baixa mídia (`SENSIVEIS`); diagnóstico sem dados pessoais. Limite conhecido da ponte: `docs/AUDITORIA.md`.
 
 ## 4. Pendências e próximos passos
+
+- **Próxima atualização (pedido do Johon, 28/11):** MEDIR o envio em lote por dentro: em `runLote` (content/main.js) cronometrar cada espera real × a configurada (`intChat`/`intArq`), cada `sendText`/`sendFile` e o resto (render), mostrar no card "Enviando…" a média por conversa, o tempo que falta e um aviso se a espera real passar do configurado (ou se o resto passar de ~20% do tempo), e levar o resumo no pacote. Função pura testável em `lib/` + teste em `test/util.test.js`.
+- **Próxima atualização (28/11):** foto do ESTADO DE LEITURA das conversas não lidas no pacote (contador, marca manual, arquivada, silenciada; sem nomes/mensagens) para explicar "lida mas continua não lida"; depois verificações de RESULTADO (faixa Arquivadas, ligação) além das de função.
 **Do Johon (nada disso eu consigo fazer sozinha):**
 1. Instalar a v1.47, colar os dois `.gs` nas planilhas e **terminar a recuperação da aba Perfis** se ainda não fez (o menu 9 foi consertado na v1.40.1: restaurar a cópia `Perfis (cópia …)` mais recente, colar o script novo e rodar o menu 9). **Apagar backups antigos** da pasta Downloads (os do backup automático antigo podem ter o convite).
 2. Testar pelo `docs/TESTE-REAL.md` e contar o resultado; depois **Diagnóstico › Saúde › Avançado › Gerar pacote de diagnóstico (.zip)** e mandar.
