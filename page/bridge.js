@@ -466,6 +466,10 @@
     if (typeof orig !== 'function' || orig.__azOrig || /^class\s/.test(Function.prototype.toString.call(orig))) return;
     const w = function (...a) {
       if (new.target) return Reflect.construct(orig, a, new.target);
+      // v1.68.11: o servidor avisa quando a ligação foi atendida/recusada em outro aparelho: call > terminate[reason=accepted_elsewhere|rejected_elsewhere, call-id, call-creator] (visto no pacote de 28/11).
+      // Guarda (id, motivo, quem ligou, hora) para a "Ligação → mensagem" não responder a quem você atendeu.
+      if (dir === '←') try { const n = a.find((x) => x && x.tag === 'call' && Array.isArray(x.content)), t = n && n.content.find((c) => c && c.tag === 'terminate' && /_elsewhere$/.test(String(c.attrs?.reason || '')));
+        if (t) { const L = (window.__azCallFim ||= []); L.push({ id: String(t.attrs['call-id'] || ''), r: String(t.attrs.reason), criador: String(t.attrs['call-creator'] || ''), t: Date.now() }); if (L.length > 30) L.shift(); } } catch { /* só anotação */ }
       let item = null, t0 = 0;
       try { const semNo = '(' + a.map((x) => forma(x)).join(', ') + ')'; item = srvAnota(dir, rotulo, a.map((x) => noh(x)).find(Boolean) || semNo, a.map((x) => nohCurto(x)).find(Boolean) || semNo); t0 = performance.now(); } catch { item = null; }
       const r = orig.apply(this, a);
@@ -1448,7 +1452,7 @@
       const ms = await WPP.chat.getMessages(chatId, { count: 15 });
       // v1.68.5: "Ligação atendida em outro dispositivo" é uma mensagem call_log com callOutcome; se existe uma depois desta ligação e não é perdida/recusada, você atendeu (no celular).
       const logs = (ms || []).filter((m) => m?.type === 'call_log').map((m) => ({ t: m.t || 0, r: String(m.callOutcome ?? m.__x_callOutcome ?? m.get?.('callOutcome') ?? m.attributes?.callOutcome ?? m.toJSON?.().callOutcome ?? '') }));   // o WhatsApp usa texto: Completed/Missed/Rejected/Canceled/AcceptedElsewhere/Ongoing/Failed/Unknown
-      return { ultimaMinha: (ms || []).filter((m) => m?.id?.fromMe).reduce((mx, m) => Math.max(mx, m.t || 0), 0), chamadas: logs.slice(-5) };
+      return { ultimaMinha: (ms || []).filter((m) => m?.id?.fromMe).reduce((mx, m) => Math.max(mx, m.t || 0), 0), chamadas: logs.slice(-5), fim: (window.__azCallFim || []).filter((f) => Date.now() - f.t < 900000) };
     },
     // v1.43 — APARELHO DO CONTATO: devolve só os ids das últimas mensagens RECEBIDAS dele (da mais nova para a mais antiga). Quem decide o palpite (Android/iPhone/Web) é o painel (lib/aparelho.js).
     contatoAparelho: async (chatId, n = 40) => {
@@ -1936,7 +1940,7 @@
       if (!window.__azLigacao || !ev) return;
       try {
         const chatId = sid(ev.sender) || (typeof ev.peerJid === 'string' ? ev.peerJid : sid(ev.peerJid)) || '';
-        post({ kind: 'evt', type: 'ligacao', chatId, isGroup: !!ev.isGroup, isVideo: !!ev.isVideo, offerTime: Number(ev.offerTime) || Math.floor(Date.now() / 1000) });
+        post({ kind: 'evt', type: 'ligacao', chatId, callId: String(ev.id || ''), isGroup: !!ev.isGroup, isVideo: !!ev.isVideo, offerTime: Number(ev.offerTime) || Math.floor(Date.now() / 1000) });
       } catch { /* evento estranho: ignora */ }
     });
     // v1.38 — "Recuperar apagadas". A wa-js emite chat.msg_revoke ANTES de o WhatsApp aplicar o apagar: neste instante a mensagem original ainda está inteira na memória.
