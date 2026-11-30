@@ -1947,7 +1947,8 @@ async def main():
         # v1.48: Limpar conversas antigas — conta por faixa, protege fixada/não lida, apaga individual (limpa com estrela e apaga) e, no grupo, só para mim
         await page.evaluate("""() => { const now = Date.now(), d = (n) => Math.floor((now - n * 864e5) / 1000), mk = (id, t, x = {}) => ({ id: { _serialized: id }, t, formattedTitle: 'Contato ' + id.slice(9, 13), unreadCount: 0, labels: [], ...x });
           window.__lpOrig = [WPP.chat.list, WPP.chat.getMessages]; window.__msgsG = [{ id: { _serialized: 'g1' }, t: d(40) }, { id: { _serialized: 'g2' }, t: d(40), star: true }, { id: { _serialized: 'g3' }, t: d(2) }];
-          WPP.chat.list = async () => [mk('5511900000001@c.us', d(400)), mk('5511900000002@c.us', d(100)), mk('5511900000003@c.us', d(5)), mk('5511900000004@c.us', d(400), { pin: 5 }), mk('5511900000005@c.us', d(400), { unreadCount: 2 }), mk('120000000000000001@g.us', d(1), { formattedTitle: 'Grupo Velho' })];
+          const lpLista = [mk('5511900000001@c.us', d(400)), mk('5511900000002@c.us', d(100)), mk('5511900000003@c.us', d(5)), mk('5511900000004@c.us', d(400), { pin: 5 }), mk('5511900000005@c.us', d(400), { unreadCount: 2 }), mk('120000000000000001@g.us', d(1), { formattedTitle: 'Grupo Velho' })];
+          WPP.chat.list = async () => lpLista; window.__lpCS = WPP.whatsapp.ChatStore.get; WPP.whatsapp.ChatStore.get = (id) => lpLista.find((x) => x.id._serialized === id) || window.__lpCS(id);   // v1.68.12: limpezaApagar relê a conversa no ChatStore
           WPP.chat.clear = async (id, k) => { window.__log.push(['limpar', id, k]); }; WPP.chat.delete = async (id) => { window.__log.push(['apagarConversa', id]); };
           WPP.chat.getMessages = async (id) => (String(id).endsWith('@g.us') ? window.__msgsG : []);
           window.__lpOrig2 = [WPP.whatsapp.Cmd, WPP.chat.getMessageById]; WPP.chat.getMessageById = async (ids) => (Array.isArray(ids) ? ids : [ids]).map((i) => ({ id: { _serialized: i } }));
@@ -1965,7 +1966,7 @@ async def main():
         except Exception: pass
         await page.wait_for_timeout(300)
         res['lp_limpeza'] = {'botoes': botoes, 'apagou': lpl, 'contou': contou, 'grupo': await page.evaluate("window.__log.filter((l) => l[0] === 'delLote').map((l) => [l[1], l[2]])"), 'aviso_escondido': await page.evaluate("document.getElementById('toastTeste')?.style.display === 'none'")}
-        await page.evaluate("() => { [WPP.chat.list, WPP.chat.getMessages] = window.__lpOrig; [WPP.whatsapp.Cmd, WPP.chat.getMessageById] = window.__lpOrig2; }")
+        await page.evaluate("() => { [WPP.chat.list, WPP.chat.getMessages] = window.__lpOrig; [WPP.whatsapp.Cmd, WPP.chat.getMessageById] = window.__lpOrig2; WPP.whatsapp.ChatStore.get = window.__lpCS; }")
         dicas = await page.evaluate("[...document.querySelector('#az-panel').shadowRoot.querySelectorAll('.ph .tb')].map(b=>b.dataset.tip)")
         await ir(page, 'Diagnóstico'); await page.wait_for_timeout(400)   # com o Laboratório desligado, a aba some do Diagnóstico
         res['modulos_off'] = [dicas, await page.locator('#az-panel .hubtabs .ht', has_text='Laboratório').count(), await sw.evaluate("chrome.storage.local.get('modulos').then(d=>d.modulos)")]
