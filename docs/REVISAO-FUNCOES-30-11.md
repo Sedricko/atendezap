@@ -47,7 +47,7 @@ Legenda: ✅ corrigido na 1.68.12 · ⏳ pendente (decisão ou trabalho maior).
 
 ## 3. Atendimento e IA
 **Central da equipe / Acesso** (`lib/acesso.js`, `equipe.js`, `main.js` 4259-4375)
-- ⏳ **PRIVACIDADE:** `nuvemDados` (3290) sobe quase todo o storage para a planilha do admin; `memPerfis`, `memPend`, `atendSug`, `atendEst`, `filaDispensadas` usam o id do chat (`5511…@c.us`) como chave → telefone do cliente vai para a planilha, contra a promessa de `equipe.js:2`. **Decisão do Johon necessária** (excluir essas chaves da cópia na nuvem).
+- ⏳ **PRIVACIDADE:** `nuvemDados` (3290) sobe quase todo o storage para a planilha do admin; `memPerfis`, `memPend`, `atendSug`, `atendEst`, `filaDispensadas` usam o id do chat (`5511…@c.us`) como chave → telefone do cliente vai para a planilha, contra a promessa de `equipe.js:2`. **Decidido pelo Johon (30/11): NÃO alterar** — o projeto é de uso privado, a cópia na planilha pode continuar levando essas chaves.
 - ⏳ Cliente de quem saiu da equipe fica preso (só o dono passa o cliente, `.gs` 357-358). Revogar computador não corta quem tem convite (`.gs` 172-180). Regras só valem no navegador.
 - ⏳ Token da planilha de frete na URL do GET e comparado com `===` (`AtendeZap.gs` 143); `limpar_` não cobre "IA - Conversas"/"IA - Avaliação".
 
