@@ -167,6 +167,12 @@
     if (el && y > 150) { const volta = () => { try { if (el.scrollTop < y - 100) el.scrollTop = y; } catch { /* lista saiu */ } }; requestAnimationFrame(() => { volta(); requestAnimationFrame(volta); }); setTimeout(volta, 150); }
     return r;
   };
+  // v1.68.13 (teste ao vivo de 30/11 com o contato de teste): abrir a conversa por `chat.openChatBottom` ABRE e deixa a tela com as mensagens, mas NÃO marca como lida (contador continuou 1 depois de 9 s);
+  // `chat.markIsRead` zerou na hora (1 → 0). Quem abre uma conversa pela extensão quer ler: marca como lida (só com a aba visível) e anota o antes/depois nos marcos da página.
+  const abrirLendo = async (id) => {
+    await WPP.chat.openChatBottom(id);
+    try { const c = WPP.whatsapp.ChatStore.get(id); const antes = c && c.unreadCount; if (c && (antes > 0 || antes === -1 || c.markedUnread) && !document.hidden) { await WPP.chat.markIsRead(id); window.__azCedo?.marco?.(`conversa aberta pela extensão: não lidas ${antes} → ${c.unreadCount}`); } } catch { /* abrir já deu certo; marcar como lida é um extra */ }
+  };
   const LEITURA = !!window.__azLeitura;   // v1.68.0: modo leitura = não instala nada no WhatsApp
   const labBoot = setInterval(() => { if (LEITURA) return clearInterval(labBoot); if (instalarLab()) clearInterval(labBoot); }, 200);
   setTimeout(() => clearInterval(labBoot), 180000);
@@ -534,7 +540,8 @@
     const corta = (x, n) => ({ t: x.t, d: x.d, via: x.via, pede: String(x.pede || '').slice(0, n), ...(x.disse ? { disse: String(x.disse).slice(0, 200) } : {}) });
     window.postMessage({ __az: 1, kind: 'evt', type: 'gravador', sessao: { id: cedo.desde, de: new Date(cedo.desde).toLocaleString('pt-BR'), ate: new Date().toLocaleString('pt-BR'), visivel: !document.hidden, marcos: cedo.marcos.slice(-200), conexoes: cedo.socket.slice(-20),
       relevantes: srv.chegadas.filter((x) => REL_SESSAO.test(x.pede || '')).slice(0, 60).map((x) => corta(x, 300)),
-      chamadasWA: srv.chegadas.filter((x) => /^call\[/.test(x.pede || '')).slice(0, 20).map((x) => corta(x, 300)),   // v1.68.8: o que o servidor mandou sobre ligações (oferta, aceita em outro aparelho, fim) ultimasChegadas: srv.chegadas.slice(0, 30).map((x) => corta(x, 200)), ultimosPedidos: srv.ultimos.slice(0, 30).map((x) => corta(x, 300)),
+      chamadasWA: srv.chegadas.filter((x) => /^call\[/.test(x.pede || '')).slice(0, 20).map((x) => corta(x, 300)),   // v1.68.8: o que o servidor mandou sobre ligações (oferta, aceita em outro aparelho, fim)
+      ultimasChegadas: srv.chegadas.slice(0, 30).map((x) => corta(x, 200)), ultimosPedidos: srv.ultimos.slice(0, 30).map((x) => corta(x, 300)),
       erros: srv.erros.slice(0, 30).map((x) => corta(x, 300)), loginLog: JSON.parse(ls.get('az-login-log') || '[]').slice(0, 15) } }, location.origin); } catch { /* só anotação */ } };
   setInterval(gravaSessao, 30000); window.addEventListener('pagehide', gravaSessao); document.addEventListener('visibilitychange', () => { if (document.hidden) gravaSessao(); });
   // Entra o mais cedo possível: tenta a cada 300 ms desde já (até 3 min) e de novo quando o WhatsApp fica pronto.
@@ -697,12 +704,12 @@
       }
       return out;
     },
-    openChat: async (id) => { await WPP.chat.openChatBottom(await resolve(id)); return true; },
+    openChat: async (id) => { await abrirLendo(await resolve(id)); return true; },
     startChat: async (number, text) => {
       const r = await WPP.contact.queryExists(number + '@c.us');
       if (!r) return { exists: false };
       const id = await resolve(sid(r.wid));
-      await WPP.chat.openChatBottom(id);
+      await abrirLendo(id);
       if (text) { await sleep(500); await WPP.chat.setInputText(text, id); }
       return { exists: true, id };
     },
@@ -880,8 +887,10 @@
     // Só a data da última mensagem, não lidas, fixada e quantas etiquetas: nada de conteúdo.
     limpezaListar: async () => (await WPP.chat.list()).map((c) => { const id = sid(c.id) || ''; return { id, nome: info(c).name || '', grupo: id.endsWith('@g.us'), t: c.t || 0, unread: c.unreadCount || 0, pin: !!c.pin, labels: (c.labels || []).length }; }),
     // Conversa individual: limpa mantendo as mensagens com estrela; se não sobrou nenhuma, apaga a conversa. Grupo NUNCA passa por aqui.
-    limpezaApagar: async (id) => {
+    limpezaApagar: async (id, tEsperado) => {
       if (!/@(c\.us|lid)$/.test(String(id))) throw new Error('só conversa individual');
+      // v1.68.12: a lista pode ter sido lida horas antes; relê na hora e NÃO apaga o que mudou (mensagem nova, fixada, etiqueta, não lida)
+      try { const c0 = WPP.whatsapp.ChatStore.get(id); if (c0 && ((tEsperado && (c0.t || 0) > tEsperado) || c0.pin || (c0.unreadCount || 0) !== 0 || (c0.labels && c0.labels.length))) return { pulou: 'a conversa mudou desde a leitura' }; } catch { /* sem a memória do WhatsApp: segue como antes */ }
       await WPP.chat.clear(id, true);
       const resto = await WPP.chat.getMessages(id, { count: -1 }).catch(() => []);
       if ((resto || []).some((m) => m?.star)) return { ficou: 'estrela' };
@@ -1539,7 +1548,7 @@
       return out.sort((x, y) => y.t - x.t).slice(0, 30);
     },
     // Coloca um texto no campo de mensagem da conversa (não envia).
-    rascunho: async (chatId, texto) => { await WPP.chat.openChatBottom(await resolve(chatId)); await WPP.chat.setInputText(texto, chatId); return true; },
+    rascunho: async (chatId, texto) => { await abrirLendo(await resolve(chatId)); await WPP.chat.setInputText(texto, chatId); return true; },
     // ---- Duplicados que JÁ existem num conjunto "sem duplicar" (v1.12.1) ----
     // duplicadosConjunto: quem está em 2+ grupos do conjunto (só leitura). Devolve {grupos, itens:[{quem, grupos:[{id,name,pid,admin}]}]}.
     // pid = id da pessoa DENTRO daquele grupo (é o que a remoção usa). Compara por telefone, resolvendo lid → telefone.
@@ -1655,7 +1664,7 @@
       active: (() => { try { const c = WPP.chat.getActiveChat(); return c ? c.id._serialized : null; } catch (e) { return 'erro: ' + e.message; } })(),
       // Funções da wa-js que a extensão usa (ao usar uma nova, acrescente aqui para o Diagnóstico checar)
       fnMap: Object.fromEntries(['chat.sendTextMessage', 'chat.sendFileMessage', 'chat.sendVCardContactMessage', 'chat.setInputText', 'conn.setTheme', 'chat.list', 'status.sendTextStatus', 'status.sendImageStatus', 'status.sendVideoStatus', 'status.getMyStatus', 'status.remove', 'whatsapp.Cmd.sendRevokeMsgs', 'chat.deleteMessage', 'chat.getMessageById',
-        'chat.openChatBottom', 'chat.find', 'chat.getActiveChat', 'chat.markIsComposing', 'chat.markIsRecording', 'chat.archive', 'chat.mute', 'chat.unmute', 'chat.markIsUnread',
+        'chat.openChatBottom', 'chat.markIsRead', 'chat.find', 'chat.getActiveChat', 'chat.markIsComposing', 'chat.markIsRecording', 'chat.archive', 'chat.mute', 'chat.unmute', 'chat.markIsUnread',
         'contact.queryExists', 'chat.downloadMedia', 'chat.clear', 'chat.delete', 'group.getMembershipRequests', 'group.approve', 'group.reject', 'group.getParticipants', 'group.iAmAdmin', 'group.removeParticipants', 'group.ensureGroup', 'group.getGroupSizeLimit', 'loader.search', 'group.addParticipants', 'group.getInviteCode', 'group.setDescription', 'group.setSubject', 'group.setProperty', 'group.setIcon', 'chat.sendGroupInviteMessage', 'chat.sendPixKeyMessage', 'chat.sendLocationMessage', 'chat.sendCreatePollMessage', 'chat.getVotes', 'chat.getMessages', 'conn.getMyUserId', 'contact.getPnLidEntry', 'blocklist.blockContact', 'labels.getAllLabels', 'labels.addOrRemoveLabels', 'profile.isBusiness']
         .map((p) => [p, typeof p.split('.').reduce((o, k) => o?.[k], WPP) === 'function'])
         .concat([['interno.apagarStatus', !!findRevoke() || typeof WPP.whatsapp?.Cmd?.sendRevokeMsgs === 'function']])),

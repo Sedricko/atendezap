@@ -1217,7 +1217,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.deepEqual(r.protegidas, { fixada: 2, etiqueta: 1, 'não lida': 2 });                                     // "marcar como não lida" (-1) também protege
   assert.equal(r.total, 9);                                                                                       // grupo, status e sem data ficam de fora
   assert.deepEqual(L.candidatas(chats, 90, agora, ['559@c.us']).map((c) => [c.id, c.dias]), [['551@c.us', 400], ['552@c.us', 100]]);   // mais antigas primeiro
-  assert.deepEqual(L.candidatas(chats, 360, agora), [{ id: '551@c.us', nome: '', dias: 400 }]);
+  assert.deepEqual(L.candidatas(chats, 360, agora).map((c) => [c.id, c.nome, c.dias]), [['551@c.us', '', 400]]); assert(L.candidatas(chats, 360, agora)[0].t > 0, 'leva a data lida (a ponte confere se mudou antes de apagar)');
   const msgs = [{ id: 'a', t: d(40) }, { id: 'b', t: d(40), star: true }, { id: 'c', t: d(10) }, { id: 'd', t: 0 }];
   assert.deepEqual(L.velhasDoGrupo(msgs, 30, agora), ['a']);                                                     // a com estrela e as novas ficam
   console.log('limpar conversas antigas ok');
@@ -1345,4 +1345,18 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
     r = await rodar(true, 'user_initiated'); assert.deepStrictEqual([r.orig, r.rec], [1, 0], 'outro motivo passa direto'); assert(r.ev.some((e) => /user_initiated/.test(e)));
     console.log('guarda do logout ok');
   })();
+}
+
+// v1.68.12: erros achados na revisão (comentário engolindo código; JSON inválido; lista vazia no backup)
+{
+  const fs2 = require('fs'), fonte = (f) => fs2.readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+  const semComentarioAntes = (txt, marca) => txt.split('\n').filter((l) => l.includes(marca)).every((l) => { const i = l.indexOf(marca), c = l.indexOf('//'); return c < 0 || c > i; });
+  assert(semComentarioAntes(fonte('content/main.js'), "await save('ligEstado');"), "o save da ligação não pode ficar dentro de comentário");
+  assert(semComentarioAntes(fonte('page/bridge.js'), 'ultimasChegadas:'), 'ultimasChegadas do gravador não pode ficar dentro de comentário');
+  assert(semComentarioAntes(fonte('page/bridge.js'), 'ultimosPedidos:'), 'ultimosPedidos do gravador não pode ficar dentro de comentário');
+  const reg = fonte('registros.js'), J = new Function('o', 'return ' + reg.match(/const J = (\(o\) => .*?), d = new Date/)[1].replace(/^\(o\) => /, ''));
+  assert.doesNotThrow(() => JSON.parse(J({ ts: 1732000000000, texto: 'ligou 5562993432396', lista: [{ id: 123456789 }] })), 'registros.json precisa continuar JSON válido');
+  assert.equal(JSON.parse(J({ texto: 'tel 5562993432396' })).texto, 'tel #');
+  assert.deepEqual(U.mergeBackup({ ocultas: [['a', 'A'], ['b', 'B'], ['c', 'C']] }, { ocultas: [] }, ['ocultas'], 'mesclar').ocultas.length, 3, 'lista vazia no backup não pode apagar a atual');
+  console.log('revisão 1.68.12 ok');
 }

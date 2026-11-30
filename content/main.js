@@ -2749,14 +2749,14 @@
       limp.rodando.feitas++; renderSeguro(); await sleep(350);
     } });
     const r = limp.rodando; limp.rodando = null; if (apaga) { limp.lista = null; limp.contagem = {}; }   // contar não zera a contagem que acabou de fazer
-    toast(`${r.rotulo}: ${r.feitas} de ${r.total} feitas${r.erros ? ` (${r.erros} com erro)` : ''}${limp.cancelar ? ' — você parou.' : '.'}`, 8000); renderPanel();
+    toast(`${r.rotulo}: ${r.feitas} de ${r.total} feitas${r.pulou ? ` (${r.pulou} preservadas: mudaram desde a leitura)` : ''}${r.erros ? ` (${r.erros} com erro)` : ''}${limp.cancelar ? ' — você parou.' : '.'}`, 8000); renderPanel();
   }
   async function limpApagarFaixa(dias) {
     const cands = LP.candidatas(limp.lista, dias, Date.now(), S.pins || []);
     if (!cands.length) return;
     const nomes = cands.slice(0, 8).map((c) => `• ${c.nome || 'sem nome'} (${c.dias} dias)`).join('\n') + (cands.length > 8 ? `\n… e mais ${cands.length - 8}` : '');
     if (!await confirmar(`Apagar ${cands.length} conversa(s) paradas há mais de ${dias} dias?\n\n${nomes}\n\nIsto apaga também no celular e NÃO tem volta. Fixadas, com etiqueta e não lidas ficam. Se a conversa tiver mensagem com estrela, ela fica só com essas mensagens.`)) return;
-    await limpRodar('Conversas apagadas', cands, (c) => call('limpezaApagar', c.id));
+    await limpRodar('Conversas apagadas', cands, async (c) => { const r = await call('limpezaApagar', c.id, c.t); if (r?.pulou) limp.rodando.pulou = (limp.rodando.pulou || 0) + 1; });
   }
   async function limpContarGrupos() {
     const ids = [...limp.selG]; if (!ids.length) return toast('Marque pelo menos um grupo.');
@@ -2983,7 +2983,8 @@
         atend.enviando.set(ev.chatId, Date.now() + 15000);   // é envio automático: o robô não deve achar que foi você
         await call('sendText', ev.chatId, ligCfg().texto);
         const cur = S.ligEstado || {};   // lido de novo AGORA: outra ligação pode ter gravado enquanto esta enviava
-        S.ligEstado = { ...cur, ult: { ...(cur.ult || {}), [hash32(ev.chatId)]: Date.now() }, enviadas: (cur.enviadas || 0) + 1, motivo: '', diag: { t: new Date().toLocaleTimeString('pt-BR'), chamadas: ctx?.chamadas || null } };   // v1.68.7: o que o WhatsApp mostrava ao decidir enviar (achar por que não reconheceu o atendimento) await save('ligEstado');
+        S.ligEstado = { ...cur, ult: { ...(cur.ult || {}), [hash32(ev.chatId)]: Date.now() }, enviadas: (cur.enviadas || 0) + 1, motivo: '', diag: { t: new Date().toLocaleTimeString('pt-BR'), chamadas: ctx?.chamadas || null } };   // v1.68.7: o que o WhatsApp mostrava ao decidir enviar (achar por que não reconheceu o atendimento)
+        await save('ligEstado');   // v1.68.12: estava dentro do comentário acima (a hora do último aviso não era gravada)
       } catch { /* sem conexão agora: não tenta de novo */ } finally { ligPend.delete(ev.chatId); renderSeguro(); }
     }, ligCfg().esperaS * 1000);
   }
@@ -4937,7 +4938,7 @@
   const FEATURES = {
     'Respostas rápidas': ['chat.sendTextMessage', 'chat.sendFileMessage', 'chat.sendVCardContactMessage', 'chat.markIsComposing', 'chat.markIsRecording'],
     'Assinatura': ['chat.setInputText', 'chat.sendTextMessage'],
-    'Iniciar conversa': ['contact.queryExists', 'chat.openChatBottom', 'chat.find'],
+    'Iniciar conversa': ['contact.queryExists', 'chat.openChatBottom', 'chat.markIsRead', 'chat.find'],
     'Enviar para vários': ['chat.list', 'chat.sendFileMessage', 'chat.sendTextMessage'],
     'Status': ['status.sendTextStatus', 'status.sendImageStatus', 'status.sendVideoStatus', 'status.getMyStatus', 'interno.apagarStatus'],
     'Fixar': ['chat.find', 'chat.getActiveChat'],

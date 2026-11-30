@@ -279,7 +279,7 @@
     ['conhecimento', 'Banco de conhecimento (trocas já sem dados pessoais) — fica de fora, a não ser que você marque', ['conhecBanco', 'conhecVistos', 'conhecEstado']],
   ];
   // chaves que NUNCA vão para um arquivo de backup (segredos e identificação deste computador), nem no backup completo
-  AZU.BACKUP_NUNCA = ['sondaServidor', 'nuvemCopia', 'iaCfg', 'envioUlt', 'iaUso', 'acessoCfg', 'acessoInst', 'instId', 'acessoEstado', 'acessoAplicado', 'mapaBase', 'refCache', 'inventarioHist', 'diagUltimo', 'desempHist', 'monitorBase', 'riscoDia', 'sondaBase', 'exploraBase', 'pacotePendente', 'logErros', 'ponteDia', 'spotifyTok'];   // + caches do diagnóstico (grandes e que não voltam na restauração)
+  AZU.BACKUP_NUNCA = ['sondaServidor', 'nuvemCopia', 'iaCfg', 'envioUlt', 'iaUso', 'acessoCfg', 'acessoInst', 'instId', 'acessoEstado', 'acessoAplicado', 'mapaBase', 'refCache', 'inventarioHist', 'diagUltimo', 'desempHist', 'monitorBase', 'riscoDia', 'sondaBase', 'exploraBase', 'pacotePendente', 'logErros', 'ponteDia', 'spotifyTok', 'gravador', 'abasLog', 'sondaSep', 'logBg'];   // + caches do diagnóstico (grandes e que não voltam na restauração)
   AZU.backupKeys = (dados, grupos) => {
     const keys = [];
     for (const [g, , ks] of AZU.BACKUP_GROUPS) if (grupos.includes(g)) keys.push(...ks.filter((k) => k in dados));
@@ -292,9 +292,9 @@
     for (const k of keys) {
       const a = atual[k], b = entrada[k];
       if (modo !== 'mesclar' || !Array.isArray(a) || !Array.isArray(b)) { out[k] = b; continue; }
-      if (b.every(Array.isArray)) { // pares [id, nome] (destinos salvos)
+      if (b.length && b.every(Array.isArray)) { // pares [id, nome] (destinos salvos)
         out[k] = [...new Map([...a, ...b].map((x) => [x[0], x])).values()];
-      } else if (b.every((x) => x && typeof x === 'object' && 'id' in x)) {
+      } else if (b.length && b.every((x) => x && typeof x === 'object' && 'id' in x)) {
         const m = new Map(a.map((x) => [x.id, x]));
         for (const x of b) m.set(x.id, x);
         out[k] = [...m.values()];
