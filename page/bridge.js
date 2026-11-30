@@ -402,7 +402,7 @@
   const emCurso = new Map();
   // Funções que rodam sozinhas o tempo todo (ler a tela, fixadas…): não "assinam" o tráfego, senão tudo pareceria delas.
   const PASSIVAS = new Set(['applyPins', 'marcarLinhas', 'gruposSo', 'diag', 'probe', 'mapa', 'inventario', 'monitorLer', 'referencias', 'ligacaoAtivo', 'recuperarAtivo', 'atendAtivo', 'aguardando',
-    'ocultar', 'arquivadasFora', 'myStatus', 'ready', 'chatInfo', 'amostraLinhas', 'labList', 'sondaServidor', 'limitesWA', 'labels', 'recadoEstado', 'limparRegistros', 'codigoWA', 'codigoIds', 'codigoLote']);
+    'ocultar', 'arquivadasFora', 'myStatus', 'ready', 'chatInfo', 'amostraLinhas', 'labList', 'sondaServidor', 'limitesWA', 'estadoLeitura', 'labels', 'recadoEstado', 'limparRegistros', 'codigoWA', 'codigoIds', 'codigoLote']);
   const acaoAgora = () => [...emCurso.keys()].filter((m) => !PASSIVAS.has(m)).slice(0, 3).join(' + ');
   const RX_ERRO = /type=error|\berror\[|[\[ ,]error=|stream:error|\bfailure\b|code=[45]\d\d|^erro:|overlimit|forbidden|not-authorized|not-acceptable|not-allowed|item-not-found|locked|blocklist|\bban|capp|restrict|timelock|bad-request|service-unavailable|resource-limit|conflict|gone\b/i;
   const contaAcao = (acao, campo, n = 1) => { const k = acao || '(WhatsApp, sem ação da extensão)'; const x = (srv.porAcao[k] ||= { pedidos: 0, erros: 0, ms: 0, codigos: {} }); x[campo] += n; return x; };
@@ -839,6 +839,14 @@
       throw new Error('não consegui apagar. Tentativas: ' + (erros.join(' | ') || 'nenhum método disponível'));
     },
     // Limites do próprio WhatsApp lidos das chaves de configuração (só leitura). Servem para avisar ANTES de enviar algo que vai falhar.
+    // v1.68.14 (Johon: a conversa continua em "Não lidas" mesmo depois de aberta): FOTO do estado de leitura das conversas que o WhatsApp deste navegador considera não lidas. Só números e marcas, sem nome/telefone/texto (id vira apelido).
+    estadoLeitura: () => {
+      const l = WPP.whatsapp.ChatStore.getModelsArray(), ap = (s) => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return '#' + ((x >>> 0) % 65536).toString(16).padStart(4, '0'); };
+      const nl = l.filter((c) => (c.unreadCount != null && c.unreadCount !== 0) || c.markedUnread), agora = Date.now() / 1000;
+      return { conversas: l.length, naoLidasPeloContador: nl.length, aba: (() => { try { return document.hidden ? 'segundo plano' : (document.hasFocus() ? 'em foco' : 'sem foco'); } catch { return '?'; } })(),
+        itens: nl.slice(0, 30).map((c) => { let ult = null, n = 0, novas = 0; try { const ms = c.msgs.getModelsArray(); n = ms.length; novas = ms.filter((m) => m.isNewMsg && !m.id.fromMe).length; const u = ms[n - 1]; if (u) ult = { minha: !!u.id.fromMe, tipo: u.type, idadeH: Math.round((agora - (u.t || 0)) / 3600), ack: u.ack }; } catch { /* sem mensagens carregadas */ }
+          return { id: ap(String(c.id._serialized || '')), servidor: c.id.server, grupo: !!c.isGroup, arquivada: !!c.archive, silenciada: !!(c.mute && c.mute.isMuted), unread: c.unreadCount, marcadaNaoLida: c.markedUnread, pendenteDeVisto: c.pendingSeenCount, mencao: c.unreadMentionCount, msgsCarregadas: n, novasDoContato: novas, ultima: ult }; }) };
+    },
     limitesWA: () => {
       const mapa = new Map(recursosInternos().map((r) => [r.nome, r.valor]));
       const n = (k) => { const v = mapa.get(k); return typeof v === 'number' ? v : (v != null && v !== '' && !Number.isNaN(+v) ? +v : null); };
@@ -1818,6 +1826,7 @@
         // v1.52.6: as sondas de visualização única (sondaViewOnce/entregaViewOnce) foram REMOVIDAS: regra do projeto, nunca ajudar a abrir visualização única.
         statusExports: (() => { try { return statusExports(); } catch { return null; } })(),
         limites: (() => { try { return api.limitesWA(); } catch { return null; } })(),
+        estadoLeitura: (() => { try { return api.estadoLeitura(); } catch (e) { return { erro: String(e && e.message || e) }; } })(),
         curador: window.__azCurador || null,
         loginLog: (() => { try { return JSON.parse(ls.get('az-login-log') || '[]'); } catch { return []; } })(),   // v1.66.0: logouts pedidos e o que a guarda decidiu   // v1.62.11: o que o curador de funções verificou, curou e não achou
         recursos: recursosInternos(),
