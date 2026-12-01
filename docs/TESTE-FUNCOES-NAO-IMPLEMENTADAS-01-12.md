@@ -34,3 +34,10 @@ Cada chave foi invertida (ligada se desligada, desligada se ligada) uma por vez,
 - Numéricas (566): valor+1 uma por vez e devolvida. **495 sem nenhum problema**, 71 recusadas pelo filtro de proteção, 0 alertas.
 - Não testadas: 196 de texto (o `labSet` só aceita verdadeiro/falso e número).
 - **Limite:** isto prova que mexer na chave não quebra o WhatsApp. NÃO prova que a chave faz algo visível; isso só se vê na tela do seu Chrome.
+
+## O que cada chave faz — leitura do código público do WhatsApp Web (22 067 módulos, baixados com `tools/wa/baixar.py`)
+Cruzei os 3.125 nomes de chave com o texto de todos os módulos.
+- **1.504 chaves (48%) não aparecem em nenhum módulo do WhatsApp Web**: são do servidor/celular; ligar ou desligar aqui **não faz nada**. (1.243 liga/desliga, 212 numéricas, 47 de texto, 2 decimais.)
+- **1.621 chaves são lidas pelo código do Web**; as demais nada. Destas, 584 liga/desliga estão **desligadas** nesta conta (= recurso possível de ligar). Onde cada uma é usada: `docs/CHAVES-USO-NO-CODIGO-01-12.tsv` (chave, valor, módulos).
+- Áreas das desligadas: canais (38), chamadas (19+12), IA/Meta AI "Hatch" (15+10+9), Business/anúncios (13), status (13), mídia/vídeo (12), gerenciador de clientes (10), histórico de grupo (9), pedidos de entrada em grupo (8), Pix (7), transmissão Business (7+7), reações/Aura (5).
+- **Limite:** "é lida pelo código" mostra a área, mas não prova que a tela aparece (muitas só valem com o servidor liberando junto). Para confirmar uma chave, só vendo na tela.
