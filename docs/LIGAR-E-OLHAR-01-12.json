@@ -1,0 +1,306 @@
+{
+ "catalogo:scheduled_messages_sender_enabled": {
+  "chaves": 2,
+  "mudou": {}
+ },
+ "catalogo:enable_events_v2_entry_points_creation": {
+  "chaves": 2,
+  "mudou": {}
+ },
+ "catalogo:album_v2_sender_enabled": {
+  "chaves": 3,
+  "mudou": {}
+ },
+ "catalogo:web_group_admin_console_enabled": {
+  "chaves": 7,
+  "mudou": {}
+ },
+ "catalogo:wa_web_composer_height_increase_enabled": {
+  "chaves": 3,
+  "mudou": {}
+ },
+ "catalogo:wa_web_quick_reactions": {
+  "chaves": 4,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:web_multi_skin_toned_emoji_picker": {
+  "chaves": 2,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:enable_photo_thumbnails_in_chat_list": {
+  "chaves": 4,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:wa_web_discuss_privately": {
+  "chaves": 4,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:web_calling_missed_call_banner": {
+  "chaves": 4,
+  "mudou": {}
+ },
+ "catalogo:status_likes_sending_enabled": {
+  "chaves": 2,
+  "mudou": {}
+ },
+ "catalogo:pinned_messages_infinite_sender_enabled": {
+  "chaves": 3,
+  "mudou": {}
+ },
+ "catalogo:privacy_screen_enabled": {
+  "chaves": 1,
+  "mudou": {}
+ },
+ "catalogo:group_admin_hub": {
+  "chaves": 6,
+  "mudou": {}
+ },
+ "catalogo:br_consumer_pix_groups_web_enabled": {
+  "chaves": 6,
+  "mudou": {}
+ },
+ "catalogo:wa_web_status_resharer_flow_enabled": {
+  "chaves": 3,
+  "mudou": {}
+ },
+ "catalogo:message_partial_selection_m2": {
+  "chaves": 6,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:poll_add_option_enabled": {
+  "chaves": 4,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:enable_video_thumbnails_in_chat_list": {
+  "chaves": 2,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:smb_web_customer_management_custom_fields": {
+  "chaves": 11,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Gerenciador de clientes",
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:web_date_marker_calendar_enabled": {
+  "chaves": 2,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "catalogo:message_yourself_edit_window_is_forever_enabled": {
+  "chaves": 1,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:CustomerManager": {
+  "chaves": 10,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Gerenciador de clientes",
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:BizBroadcast": {
+  "chaves": 3,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:BusinessBroadcasts": {
+  "chaves": 7,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status",
+     "Transmissão comercial"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:GroupHistory": {
+  "chaves": 9,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:GroupMembership": {
+  "chaves": 8,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:PaymentsGating": {
+  "chaves": 7,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:BizProfile": {
+  "chaves": 3,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:QuestionsGating": {
+  "chaves": 1,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:PollsGating": {
+  "chaves": 2,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:MessagingGating": {
+  "chaves": 2,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:MediaGating": {
+  "chaves": 11,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:BizAi": {
+  "chaves": 6,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ },
+ "area:MiscGating": {
+  "chaves": 3,
+  "mudou": {
+   "ferramentas": {
+    "novos": [
+     "Mostrar status"
+    ],
+    "sumiram": []
+   }
+  }
+ }
+}

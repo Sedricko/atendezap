@@ -41,3 +41,13 @@ Cruzei os 3.125 nomes de chave com o texto de todos os módulos.
 - **1.621 chaves são lidas pelo código do Web**; as demais nada. Destas, 584 liga/desliga estão **desligadas** nesta conta (= recurso possível de ligar). Onde cada uma é usada: `docs/CHAVES-USO-NO-CODIGO-01-12.tsv` (chave, valor, módulos).
 - Áreas das desligadas: canais (38), chamadas (19+12), IA/Meta AI "Hatch" (15+10+9), Business/anúncios (13), status (13), mídia/vídeo (12), gerenciador de clientes (10), histórico de grupo (9), pedidos de entrada em grupo (8), Pix (7), transmissão Business (7+7), reações/Aura (5).
 - **Limite:** "é lida pelo código" mostra a área, mas não prova que a tela aparece (muitas só valem com o servidor liberando junto). Para confirmar uma chave, só vendo na tela.
+
+## Ligar e olhar (Chrome do container, 01/12) — 35 grupos de chaves
+Método: ligar o grupo de chaves, recarregar, abrir a conversa de teste (Johon) e ler SÓ os textos dos menus (Anexar, ⋮ da conversa, ⋮ principal, Ferramentas comerciais); comparar com a leitura sem chaves. Sem capturas de tela (mostrariam conversas). Dados: `docs/LIGAR-E-OLHAR-01-12.json`.
+- **Aparecem de verdade:**
+  - `smb_web_customer_management_*` (11 chaves) → **"Gerenciador de clientes"** em Ferramentas comerciais.
+  - `smb_business_broadcast_pro_*` (7) → **"Transmissão comercial"** em Ferramentas comerciais.
+- **Já vinham ligados nesta conta:** Evento, Pix, Enquete e Resposta rápida no menu Anexar; "Meta Business Agent" em Ferramentas.
+- **Nenhuma mudança nos menus** (os outros 33 grupos): os recursos do catálogo que são de dentro da conversa (botão direito no Enviar, reações, emoji, calendário, formatação, fixar sem prazo, álbum, curtir status, repostar) ou de tela que meu teste não abre. **Não prova que não funcionam**: só que não aparecem nesses menus. Falta olhar na tela real.
+- "Mostrar status" aparece e some entre leituras (variação do WhatsApp, não de chave).
+- Limite: não testei o botão direito da mensagem (o evento sintético não abre o menu) nem o Enviar com texto.
