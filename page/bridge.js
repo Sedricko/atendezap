@@ -27,6 +27,18 @@
   };
   const funcCache = { v: null, t: 0 };   // v1.62.5: leitura das funções dos módulos a cada 6 h, não a cada autoteste
   const loadMod = (id) => { try { return WPP.loader.loadModule(id); } catch { return null; } };
+  // v1.68.15 (teste ao vivo de 1/12 com o WhatsApp 2.3000.1056633114): `WPP.group.getInviteCode` QUEBROU nas wa-js 4.7.1 e 4.8.5 ("Cannot read properties of undefined (reading 'iAmAdmin')" dentro de fetchMexGroupInviteCode: o WhatsApp mudou o argumento).
+  // O WhatsApp guarda o código em `chat.groupMetadata.inviteCode`; a própria função dele `WAWebGroupInviteAction.queryGroupInviteCode(groupMetadata)` o atualiza (leitura, não revoga). Usa isso; a wa-js fica de reserva.
+  const codigoDoGrupo = async (g) => {
+    try {
+      let c = WPP.whatsapp.ChatStore.get(g); if (!c) c = await WPP.chat.find(g);
+      const gm = c && c.groupMetadata; let M = loadMod('WAWebGroupInviteAction');
+      if (!M && gm && !gm.inviteCode) for (let i = 0; i < 6 && !M; i++) { await new Promise((r) => setTimeout(r, 500)); M = loadMod('WAWebGroupInviteAction'); }   // logo depois de abrir a página o módulo ainda não carregou e o grupo ainda não tem código (a 1ª chamada falhava)
+      if (gm && typeof M?.queryGroupInviteCode === 'function') { try { await M.queryGroupInviteCode(gm); } catch { /* usa o que já estava guardado */ } }
+      if (gm && gm.inviteCode) return String(gm.inviteCode);
+    } catch { /* tenta a wa-js */ }
+    return WPP.group.getInviteCode(g);
+  };
   // Funções de REVOGAR STATUS em qualquer módulo de revogar/status (só nomes; nenhuma é chamada aqui). Ordem: nome mais parecido primeiro.
   const buscaRevokeStatus = () => {
     const out = [], ids = moduleIds().filter((i) => /^WAWeb/.test(i) && (/Revoke/.test(i) || /Status/.test(i) && /(Action|Actions|Utils)$/.test(i)) && !/Newsletter|Wam|Enum|Parse|Format|Render|Metric|Proto|Smax|\.react$|Coex|Orphan|Associated|Addon|Privacy|Contact/.test(i));
@@ -1044,7 +1056,7 @@
       };
       const pilha = (e) => String(e?.stack || '').split('\n').slice(1, 6).map((l) => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/\S*\/([^/\s)]+)\)?/g, '$1').replace(/\d{6,}/g, '#').slice(0, 70)).join(' < ') || 'sem pilha';
       const convCache = new Map();
-      const codigoConvite = async (g) => { if (!convCache.has(g)) { let c = null; try { c = await WPP.group.getInviteCode(g); } catch { /* sem permissão */ } convCache.set(g, c || null); } return convCache.get(g); };
+      const codigoConvite = async (g) => { if (!convCache.has(g)) { let c = null; try { c = await codigoDoGrupo(g); } catch { /* sem permissão */ } convCache.set(g, c || null); } return convCache.get(g); };
       const MAX_ADICOES = +ls.get('az-limite-adicao') > 0 ? +ls.get('az-limite-adicao') : Infinity;   // v1.63.0: só o que o SERVIDOR disser (participant_limit); sem isso não há teto nosso (cada adição espera 1,5 s e uma recusa do servidor para tudo)
       let adicoesFeitas = 0;
       const out = [];
@@ -1213,9 +1225,9 @@
       return out;
     },
     // link público de convite do grupo; e o cartão de convite enviado numa conversa
-    conviteGrupo: async (g) => { const code = await WPP.group.getInviteCode(g); return { code, link: 'https://chat.whatsapp.com/' + code }; },
+    conviteGrupo: async (g) => { const code = await codigoDoGrupo(g); return { code, link: 'https://chat.whatsapp.com/' + code }; },
     enviarConvite: async (chatId, g, legenda = '') => {
-      const code = await WPP.group.getInviteCode(g);
+      const code = await codigoDoGrupo(g);
       await WPP.chat.sendGroupInviteMessage(chatId, { groupId: g, inviteCode: code, caption: legenda || '' });
       return true;
     },
@@ -1244,7 +1256,7 @@
         case 'pix': return WPP.chat.sendPixKeyMessage(chatId, { keyType: a.tipoChave || 'EVP', name: a.recebedor, key: a.chave }, {});
         case 'localizacao': return WPP.chat.sendLocationMessage(chatId, { lat: Number(a.lat), lng: Number(a.lng), name: a.nomeLocal || undefined, address: a.endereco || undefined });
         case 'enquete': return WPP.chat.sendCreatePollMessage(chatId, a.pergunta, String(a.opcoes || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 12), { selectableCount: Number(a.selecionaveis) || 0 });
-        case 'convite': { const code = await WPP.group.getInviteCode(a.grupoId); return WPP.chat.sendGroupInviteMessage(chatId, { groupId: a.grupoId, inviteCode: code, caption: a.legenda || '' }); }
+        case 'convite': { const code = await codigoDoGrupo(a.grupoId); return WPP.chat.sendGroupInviteMessage(chatId, { groupId: a.grupoId, inviteCode: code, caption: a.legenda || '' }); }
         default: throw new Error('item especial desconhecido: ' + a.sub);
       }
     },

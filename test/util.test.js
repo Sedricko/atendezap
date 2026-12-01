@@ -1360,3 +1360,12 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.deepEqual(U.mergeBackup({ ocultas: [['a', 'A'], ['b', 'B'], ['c', 'C']] }, { ocultas: [] }, ['ocultas'], 'mesclar').ocultas.length, 3, 'lista vazia no backup não pode apagar a atual');
   console.log('revisão 1.68.12 ok');
 }
+
+// v1.68.15: getInviteCode da wa-js quebrou com o WhatsApp novo; só `codigoDoGrupo` pode chamá-la (como reserva)
+{
+  const b = require('fs').readFileSync(require('path').join(__dirname, '..', 'page', 'bridge.js'), 'utf8');
+  const usos = b.split('\n').filter((l) => /WPP\.group\.getInviteCode\(/.test(l) && !/^\s*\/\//.test(l));
+  assert.equal(usos.length, 1, 'só a reserva de codigoDoGrupo pode chamar WPP.group.getInviteCode');
+  assert(/return WPP\.group\.getInviteCode\(g\);/.test(usos[0]));
+  console.log('convite do grupo ok');
+}
