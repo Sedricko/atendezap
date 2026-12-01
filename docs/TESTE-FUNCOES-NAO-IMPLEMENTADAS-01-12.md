@@ -26,3 +26,10 @@ Conta Business logada no Chrome do container (WhatsApp 2.3000.1056633114, wa-js 
 1. **Poucas funções novas valem**: `chat.getReactions`/`getMessageACK` (entregue/lido por mensagem) e `chat.getUnreadChats` (lista direta das não lidas); `contact.getCommonGroups` (grupos em comum com o cliente) e `getBusinessProfile` (dados do cliente Business) para o card "Contato do cliente"; `group.getPastParticipants` (quem saiu do grupo). Tudo leitura e rápido.
 2. **Consertar**: nome da entrada do Laboratório `web_calling_missed_call_banner` (hoje impossível de ligar).
 3. **Não vale**: `pinMsg`, `canMute`, `getStatus`, catálogo (sem catálogo na conta) — quebradas ou sem uso.
+
+## Varredura de TODAS as chaves verdadeiro/falso (2.363 de 3.125)
+Cada chave foi invertida (ligada se desligada, desligada se ligada) uma por vez, o WhatsApp conferido (logado, pronto, conversas carregadas, erros JS, modo seguro), e a chave devolvida ao normal. Reset no fim de cada lote.
+- **2.231 viraram sem nenhum problema** (0 alertas, 0 erros, 0 pausas do modo seguro).
+- **132 recusadas** pelo filtro de proteção. Muitas por falso positivo do nome (ex.: `bb_chat_list_banner_*`, "banner" tem "ban"). As reais (`*kill_switch`, `*integrity*`, `*spam*`) devem continuar bloqueadas.
+- Não testadas: 566 numéricas e 196 de texto (valor errado pode ser arriscado e não há como saber o valor certo).
+- **Limite:** isto prova que mexer na chave não quebra o WhatsApp. NÃO prova que a chave faz algo visível; isso só se vê na tela do seu Chrome.
