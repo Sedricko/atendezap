@@ -495,7 +495,7 @@
 
   // v1.14.1 — progresso do envio: no topo da conversa aparece "o que está sendo enviado · passo X/Y" com barra, contagem das esperas
   // e botão ✕ para PARAR. Vale para qualquer resposta rápida (painel, /atalho, ⚡), inclusive as que chamam outras respostas.
-  const envio = { atual: null };
+  const envio = { lista: [], daConversa(id) { return this.lista.find((x) => x.chat === id) || this.lista[this.lista.length - 1] || null; } };   // um envio por conversa; a barra mostra o da conversa aberta (ou o mais recente)
   const passosDe = (r, depth = 0) => (r.acoes || []).reduce((n, a) => n + 1 + (a.tipo === 'resposta' && depth < 3
     ? passosDe(S.replies.find((x) => x.id === a.respostaId && x.id !== r.id) || { acoes: [] }, depth + 1) : 0), 0);
   // espera que mostra a contagem regressiva e pode ser interrompida pelo botão Parar
@@ -532,15 +532,15 @@
   function envioFim(e, estado) {
     e.fim = estado; e.ate = 0; renderHead();
     clearInterval(e.timer);
-    setTimeout(() => { if (envio.atual === e) { envio.atual = null; renderHead(); } }, estado === 'ok' ? 2200 : 4500);
+    setTimeout(() => { envio.lista = envio.lista.filter((x) => x !== e); renderHead(); }, estado === 'ok' ? 2200 : 4500);
   }
   async function runReply(r, chatId, depth = 0, e = null) {
     if (depth > 3) return;
     const [chat] = await call('chatInfo', [chatId]);
     const raiz = !e;
     if (raiz) { // só a resposta de fora cria a barra; as chamadas por dentro continuam nela
-      e = { titulo: r.titulo || r.atalho || 'resposta', nome: chat?.name || '', total: Math.max(1, passosDe(r)), feito: 0, passo: 'Preparando…', ate: 0, parar: false, fim: null };
-      envio.atual = e; e.timer = setInterval(() => { if (e.fim) return; renderHead(); }, 500); renderHead();   // cada envio tem o seu relógio
+      e = { chat: chatId, titulo: r.titulo || r.atalho || 'resposta', nome: chat?.name || '', total: Math.max(1, passosDe(r)), feito: 0, passo: 'Preparando…', ate: 0, parar: false, fim: null };
+      envio.lista.push(e); e.timer = setInterval(() => { if (e.fim) return; renderHead(); }, 500); renderHead();   // cada envio tem o seu relógio
     }
     const ctx = {
       nome: chat?.isGroup ? '' : (!looksNumber(chat?.name) ? chat?.name : chat?.pushname) || '',
@@ -604,9 +604,9 @@
     } catch (err) { if (raiz) envioFim(e, 'erro'); throw err; }
   }
   async function sendReply(r) {
-    if (envio.atual && !envio.atual.fim) return toast('Já há um envio em andamento: espere terminar (ou pare no ✕).');
     const id = await activeChatId();
     if (!id) return toast('Abra uma conversa primeiro.');
+    if (envio.lista.some((x) => x.chat === id && !x.fim)) return toast('Já há um envio em andamento nesta conversa: espere terminar (ou pare no ✕).');
     S.replies = S.replies.map((x) => (x.id === r.id ? { ...x, usos: (x.usos || 0) + 1 } : x));
     save('respostasRapidas');
     try { await runReply(r, id); } catch (err) { toast('Erro ao enviar: ' + err.message); }
@@ -904,7 +904,7 @@
     const act = S.active?.id;
     const pinned = act && S.pins.includes(act);
     const btn = (ic, tip, onclick, on) => h('button', { class: 'hb' + (on ? ' on' : ''), 'data-tip': tip, onclick, disabled: !S.ready }, icon(ic, 20));
-    const e = envio.atual;
+    const e = envio.daConversa(act);
     const kids = [
       ligado('pins') ? btn('pin', pinned ? (S.pinAbas?.[act] ? `Desafixar (fixada ${U.ESCOPOS[S.pinAbas[act]].toLowerCase()})` : 'Desafixar Chat') : (String(act).endsWith('@g.us') ? 'Fixar Grupo (só na aba Grupos)' : 'Fixar Chat'), async () => { const id = await activeChatId(); if (id) togglePin(id); }, pinned) : null,
       botaoApagadas(act),

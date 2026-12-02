@@ -1369,3 +1369,11 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert(/return WPP\.group\.getInviteCode\(g\);/.test(usos[0]));
   console.log('convite do grupo ok');
 }
+
+// revisão 1.68.16: o envio das respostas rápidas é por conversa (um envio numa conversa não trava as outras)
+{
+  const m = require('fs').readFileSync(require('path').join(__dirname, '..', 'content/main.js'), 'utf8');
+  assert(!/envio\.atual/.test(m), 'não pode sobrar envio.atual (global)');
+  assert(/envio\.lista\.some\(\(x\) => x\.chat === id && !x\.fim\)/.test(m), 'só bloqueia envio na MESMA conversa');
+  console.log('envio por conversa ok');
+}
