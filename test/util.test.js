@@ -1377,3 +1377,16 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert(/envio\.lista\.some\(\(x\) => x\.chat === id && !x\.fim\)/.test(m), 'só bloqueia envio na MESMA conversa');
   console.log('envio por conversa ok');
 }
+
+// revisão 1.68.17: o contato (vCard) apagado guarda nome e telefone (antes só ficava o aviso)
+{
+  const b = require('fs').readFileSync(require('path').join(__dirname, '..', 'page/bridge.js'), 'utf8');
+  const linha = b.split('\n').find((l) => /const lerVcard = /.test(l));
+  assert(linha && !/^\s*\/\//.test(linha), 'lerVcard existe e não está comentado');
+  const lerVcard = new Function(linha.replace(/^\s*const lerVcard = /, 'return ').replace(/;\s*$/, ';'))();
+  const v = 'BEGIN:VCARD\nVERSION:3.0\nN:;Fulano;;;\nFN:Fulano Silva\nitem1.TEL;waid=5562999999999:+55 62 99999-9999\nitem1.X-ABLabel:Celular\nEND:VCARD';
+  assert.equal(lerVcard(v), 'Fulano Silva — +55 62 99999-9999');
+  assert.equal(lerVcard(''), '');
+  console.log('contato apagado ok');
+}
+

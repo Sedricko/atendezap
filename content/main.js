@@ -2824,7 +2824,7 @@
     if (r.indisponivel) out.push(h('p', { class: 'hint dan' }, 'Apagou uma mensagem, mas o conteúdo já não estava na memória do WhatsApp (não deu para guardar).'));
     if (m && !aberto) out.push(h('div', { class: 'rowf' }, h('button', { class: 'gbtn sm', onclick: () => recAbrirArquivo(r, redesenha) }, m.mime.startsWith('image/') ? 'Ver a foto inteira' : m.mime.startsWith('video/') ? 'Assistir' : m.mime.startsWith('audio/') ? 'Ouvir' : 'Baixar ' + (m.nome || r.nome || 'o arquivo')), h('small', { class: 'hint' }, `${tipoAr(m.mime)} guardado · ${(m.bytes / 1e6).toFixed(m.bytes < 1e5 ? 2 : 1)} MB`)));
     else if (r.midiaRemovida) out.push(h('p', { class: 'hint' }, `${r.rotulo || '[arquivo]'}${duracao}: o arquivo foi removido (passou do prazo, estourou o espaço ou foi limpo). O aviso e o texto ficam.`));
-    else if (!m && r.rotulo && r.tipo !== 'chat') out.push(h('p', { class: 'hint' }, `${r.rotulo}${duracao}${r.nome ? ' ' + r.nome : ''}: só ficou ${thumb ? 'a miniatura' : 'o aviso'}; o WhatsApp já não tinha o arquivo quando foi apagado.`));
+    else if (!m && !r.texto && r.rotulo && r.tipo !== 'chat') out.push(h('p', { class: 'hint' }, `${r.rotulo}${duracao}${r.nome ? ' ' + r.nome : ''}: só ficou ${thumb ? 'a miniatura' : 'o aviso'}; o WhatsApp já não tinha o arquivo quando foi apagado.`));
     if (r.texto) out.push(h('p', { style: 'white-space:pre-wrap' }, r.texto));
     return out;
   }

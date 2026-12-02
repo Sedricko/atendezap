@@ -1997,8 +1997,10 @@
         let chatNome = ''; try { const c = chatId ? WPP.whatsapp.ChatStore.get(chatId) : null; chatNome = c ? info(c).name : ''; } catch { chatNome = ''; }
         const grupo = /@g\.us$/.test(chatId), tipo = m?.type || '';
         const midiaTipo = ['image', 'video', 'sticker'].includes(tipo);
+        const lerVcard = (v) => { const t = String(v || ''), nome = (/^FN(?:;[^:\r\n]*)?:(.*)$/im.exec(t) || [])[1] || '', fones = [...t.matchAll(/^(?:item\d+\.)?TEL[^:\r\n]*:(.*)$/gim)].map((x) => x[1].trim()).filter(Boolean); return [nome.trim(), ...fones].filter(Boolean).join(' — '); };
+        const textoContato = (tipo === 'vcard' ? [m?.body] : tipo === 'multi_vcard' ? (m?.vcardList || []).map((x) => x?.vcard || x) : []).map(lerVcard).filter(Boolean).join('\n');
         const snap = { id: refId || String(ev.id?._serialized || ''), chatId, chatNome, grupo, existe: !!m, tipo, t: m?.t || 0,
-          texto: m && !(m.isViewOnce || m.viewOnce) ? String(tipo === 'chat' ? (m.body || '') : (m.caption || '')).slice(0, 4000) : '', thumb: m && midiaTipo && !(m.isViewOnce || m.viewOnce) ? String(m.body || '').slice(0, 60000) : '',   // visualização única: nada do conteúdo sai da ponte
+          texto: m && !(m.isViewOnce || m.viewOnce) ? String(tipo === 'chat' ? (m.body || '') : textoContato ? textoContato + (m.caption ? '\n' + m.caption : '') : (m.caption || '')).slice(0, 4000) : '', thumb: m && midiaTipo && !(m.isViewOnce || m.viewOnce) ? String(m.body || '').slice(0, 60000) : '',   // visualização única: nada do conteúdo sai da ponte
           mime: m?.mimetype || '', nome: m?.filename || '', dur: Number(m?.duration) || 0, viewOnce: !!(m && (m.isViewOnce === true || m.viewOnce === true)),
           deNome: String(m?.senderObj?.pushname || m?.senderObj?.formattedName || m?.notifyName || (grupo ? '' : chatNome) || '').slice(0, 80) };
         post({ kind: 'evt', type: 'msg_apagada', snap, ev: { fromMe: false, tipo: ev.type } });
