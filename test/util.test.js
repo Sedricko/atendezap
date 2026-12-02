@@ -1390,3 +1390,10 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   console.log('contato apagado ok');
 }
 
+// revisão 1.68.18: a wa-js NÃO pode trocar a prévia de link do WhatsApp (colar link deixava a conversa em branco)
+{
+  const lib = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib/wppconnect-wa.js'), 'utf8');
+  assert(lib.includes('d.genMinimalLinkPreview,async(e,...t)=>{if(1)return e(...t);'), 'o embrulho de genMinimalLinkPreview tem que repassar direto ao WhatsApp (ao atualizar a wa-js, refaça este ajuste)');
+  console.log('prévia de link intacta ok');
+}
+
