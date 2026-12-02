@@ -648,6 +648,22 @@
     } catch { /* sem a lista de status */ }
   };
   setInterval(preStatusVarre, 45000);
+  // v1.68.19 (Johon: conversa lida segue em "Não lidas"): limpa sozinho o contador preso. Só conversa individual com visto pendente, sem mensagem nova do contato, sem marca manual "não lida", mensagem mais recente com 2+ min e aba visível.
+  const limpaFantasmas = async () => {
+    if (LEITURA || document.hidden || !window.WPP?.whatsapp?.ChatStore) return;
+    try {
+      const agora = Date.now() / 1000; let n = 0;
+      for (const c of WPP.whatsapp.ChatStore.getModelsArray()) {
+        if (n >= 3) break;
+        if (c.isGroup || c.markedUnread || !(c.unreadCount > 0) || !(c.pendingSeenCount > 0)) continue;
+        const ms = c.msgs.getModelsArray(), u = ms[ms.length - 1];
+        if (!u || ms.some((m) => m.isNewMsg && !m.id.fromMe) || agora - (u.t || 0) < 120) continue;
+        n++; await WPP.chat.markIsRead(c.id._serialized);
+        window.__azCedo?.marco?.('contador preso limpo (conversa individual sem mensagem nova)');
+      }
+    } catch { /* sem a lista de conversas: tenta no próximo ciclo */ }
+  };
+  setInterval(limpaFantasmas, 60000);
   const api = {
     // Recado com música: estado (para o painel e para o pacote), escrever e limpar. Só escreve com exemplo aprendido.
     recadoEstado: (instalar = true) => {

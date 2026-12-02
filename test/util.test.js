@@ -1395,5 +1395,8 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   const lib = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib/wppconnect-wa.js'), 'utf8');
   assert(lib.includes('d.genMinimalLinkPreview,async(e,...t)=>{if(1)return e(...t);'), 'o embrulho de genMinimalLinkPreview tem que repassar direto ao WhatsApp (ao atualizar a wa-js, refaça este ajuste)');
   console.log('prévia de link intacta ok');
+  const b = require('fs').readFileSync(require('path').join(__dirname, '..', 'page', 'bridge.js'), 'utf8');
+  assert(/limpaFantasmas[\s\S]*c\.isGroup \|\| c\.markedUnread[\s\S]*document\.hidden/.test(b), 'limpeza de não lidas fantasmas perdeu um cuidado (grupo, marca manual ou aba visível)');
+  console.log('não lidas fantasmas ok');
 }
 
