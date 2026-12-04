@@ -902,7 +902,8 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.equal(atual, G.gerar(lib), 'lib/wrapalvos.js está desatualizada: rode  node tools/gerar-wrapalvos.js');
   assert.ok(!lib.includes('ChatStore.map(e=>e.presence.subscribe())'), 'a wa-js voltou a pedir a presença de TODAS as conversas a cada abertura (v1.58.3 tirou): ao trocar a biblioteca, tire de novo');                                  // a tabela SEMPRE bate com a wa-js empacotada
   delete globalThis.AZWRAP; require('../lib/wrapalvos.js'); const W = globalThis.AZWRAP;
-  assert.equal(W.ALVOS.length, 44); assert.equal(new Set(W.ALVOS.map((a) => a[2])).size, 34); assert.ok(W.BENIGNOS.every((b) => W.ALVOS.some((a) => a[2] === b)));
+  // 1.68.21: saiu o embrulho de genMinimalLinkPreview (43 chamadas)
+  assert.equal(W.ALVOS.length, 43); assert.equal(new Set(W.ALVOS.map((a) => a[2])).size, 33); assert.ok(W.BENIGNOS.every((b) => W.ALVOS.some((a) => a[2] === b)));
   assert.ok(lib.includes('func is not a function'));                                                                                                 // o aviso que tratamos existe mesmo na wa-js
   const pilha = (l, c) => `Error\n    at console.error (chrome-extension://abc/page/pre.js:36:30)\n    at Object.wrapModuleFunction (chrome-extension://abc/lib/wppconnect-wa.js:2:99999)\n    at chrome-extension://abc/lib/wppconnect-wa.js:${l}:${c}\n    at async chrome-extension://abc/lib/wppconnect-wa.js:2:5`;
   for (let i = 0; i < W.ALVOS.length; i++) {
@@ -1393,7 +1394,8 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
 // revisão 1.68.18: a wa-js NÃO pode trocar a prévia de link do WhatsApp (colar link deixava a conversa em branco)
 {
   const lib = require('fs').readFileSync(require('path').join(__dirname, '..', 'lib/wppconnect-wa.js'), 'utf8');
-  assert(lib.includes('d.genMinimalLinkPreview,async(e,...t)=>{if(1)return e(...t);'), 'o embrulho de genMinimalLinkPreview tem que repassar direto ao WhatsApp (ao atualizar a wa-js, refaça este ajuste)');
+  // 1.68.21: provado no WhatsApp real — o WhatsApp chama genMinimalLinkPreview SEM await; o embrulho async da wa-js devolvia Promise e a tela quebrava (reading 'isLoading')
+  assert(!lib.includes('wrapModuleFunction)(d.genMinimalLinkPreview'), 'a wa-js não pode embrulhar genMinimalLinkPreview (ao atualizar a wa-js, retire de novo esse embrulho)');
   console.log('prévia de link intacta ok');
   const b = require('fs').readFileSync(require('path').join(__dirname, '..', 'page', 'bridge.js'), 'utf8');
   assert(/limpaFantasmas[\s\S]*c\.isGroup \|\| c\.markedUnread[\s\S]*document\.hidden/.test(b), 'limpeza de não lidas fantasmas perdeu um cuidado (grupo, marca manual ou aba visível)');
