@@ -1398,5 +1398,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   const b = require('fs').readFileSync(require('path').join(__dirname, '..', 'page', 'bridge.js'), 'utf8');
   assert(/limpaFantasmas[\s\S]*c\.isGroup \|\| c\.markedUnread[\s\S]*document\.hidden/.test(b), 'limpeza de não lidas fantasmas perdeu um cuidado (grupo, marca manual ou aba visível)');
   console.log('não lidas fantasmas ok');
+  assert(require('fs').readFileSync(require('path').join(__dirname, '..', 'page', 'cedo.js'), 'utf8').includes("vigia.branco"), 'vigia do painel em branco sumiu do cedo.js');
+  console.log('vigia do branco ok');
 }
 

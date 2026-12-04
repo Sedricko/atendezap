@@ -147,4 +147,15 @@
       poe(C.erros, el ? { t: hora(), o: `não carregou: ${String(el.tagName || '').toLowerCase()} ${endereco(el.src || el.href || '')}` } : { t: hora(), o: 'erro: ' + limpa(e.message, 200), onde: endereco(e.filename || '') + ':' + (e.lineno || 0) }, 1000); } catch { /* só anotação */ }
   }, true);
   window.addEventListener('unhandledrejection', (e) => { if (C.ligada) try { poe(C.erros, { t: hora(), o: 'promessa recusada: ' + limpa(e.reason?.message || e.reason, 200) }, 1000); } catch { /* só anotação */ } });
+  // v1.68.20: vigia o "branco" (Johon: ao colar link novo o painel da conversa some). Se a conversa estava aberta (rodapé) e some por 3 s com a lista ainda na tela, anota nos marcos o que acabou de acontecer (últimos pedidos de internet e erros). Só leitura da tela.
+  { let tinha = false, falta = 0, avisou = 0;
+    setInterval(() => { try {
+      const rodape = !!document.querySelector('#main footer, footer'), lista = !!document.querySelector('#pane-side');
+      if (rodape) { tinha = true; falta = 0; return; }
+      if (!tinha || !lista) return;
+      if (++falta < 3 || Date.now() - avisou < 60000) return;
+      avisou = Date.now(); tinha = false;
+      marco('painel da conversa ficou em branco; últimos pedidos: ' + C.http.slice(-4).map((x) => x.pede + ' → ' + x.volta).join(' | '));
+      for (const e of C.erros.slice(-3)) marco('erro antes do branco: ' + (e.o || ''));
+    } catch { /* só anotação */ } }, 1000); C.ganchos.push('vigia.branco'); }
 })();
