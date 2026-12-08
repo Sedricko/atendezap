@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Funcionar 24 h: cada permissão aqui aparece na tela "Funcionar 24h" com ✓/✗ (Permissoes.kt) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Contatos Ignorados: listar a agenda para marcar vários de uma vez (só lê nome e número; nada sai do celular) -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Gravar o áudio da resposta (só pede quando você toca em gravar) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- "Usar Minha Localização" no anexo (só pede quando você toca) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Escuta: saber se só um WhatsApp está instalado (aí ele é o número do robô) -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
+
+    <application
+        android:name=".ZapApp"
+        android:label="Zap Responder"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:usesCleartextTraffic="false">
+
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ConectarActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <!-- specialUse: o único tipo sem limite de horas por dia (dataSync é cortado depois de 6 h) -->
+        <service android:name=".ZapService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Mantém o WhatsApp Web do próprio usuário aberto para responder mensagens automaticamente." />
+        </service>
+
+        <receiver android:name=".Vigia" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".Atualizacao$Resultado" android:exported="false" />
+        <receiver android:name=".Atendente$Acao" android:exported="false" />
+
+        <!-- Reserva: responde pela notificação só quando o WhatsApp Web cai -->
+        <service android:name=".Reserva" android:exported="true" android:label="Zap Responder (reserva)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+            <!-- 0.7.39: o relatório vai como ARQUIVO (o texto direto passava do limite do Android quando o relatório crescia e o compartilhar falhava em silêncio) -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.arquivos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/caminhos_arquivos" />
+        </provider>
+    </application>
+</manifest>

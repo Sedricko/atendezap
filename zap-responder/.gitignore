@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+app/zapresponder.jks
+app/assinatura.properties
+entrega/
