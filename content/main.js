@@ -2218,7 +2218,7 @@
       const sb = AUTO.ultimo ? AUTO.ultimo.results.reduce((n, r) => { n[stOf(r.ok)] = (n[stOf(r.ok)] || 0) + 1; return n; }, {}) : {};
       const foto = { wa: dg?.waVersion || vig.ant?.wa || '', capped: l.isUserCapped === true, warned: l.isUserWarned === true, status: String(l.getCappingStatus ?? ''), uso: Number.isFinite(l.getUsagePercentage) ? l.getUsagePercentage : null, timelock: tl.isUserReachoutTimelocked === true,
         telas: rs ? rs.filter((x) => x.carregada && !x.nossa).map((x) => x.id).sort() : (vig.ant?.telas || []), falhasPronto: vig.falhasPronto,
-        errosMudou: LOG.filter((e) => e.ts > desde && /mudou ou sumiu/.test(e.causa)).length, saudeBad: sb.bad ?? vig.ant?.saudeBad ?? 0, saudeWarn: sb.warn ?? vig.ant?.saudeWarn ?? 0 };
+        errosMudou: LOG.filter((e) => e.ts > desde && /mudou ou sumiu/.test(e.causa)).length, saudeBad: AUTO.ultimo ? (sb.bad || 0) : (vig.ant?.saudeBad ?? 0), saudeWarn: AUTO.ultimo ? (sb.warn || 0) : (vig.ant?.saudeWarn ?? 0) };
       if (!teto && !rs && !dg) { foto.wa = vig.ant?.wa || ''; }   // WhatsApp sem resposta: só conta a falha (aviso "não responde" depois de 2 ciclos)
       const evs = VG.comparar(vig.ant, foto), r = VG.registrar(vig.log, evs, Date.now());
       vig.ant = { ...foto, t: Date.now() }; vig.log = r.log;
