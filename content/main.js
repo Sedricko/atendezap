@@ -195,6 +195,7 @@
     if (ligado('recuperar') && recCfg().ligado) recuperarCarregar(true);   // v1.60.0: o botão do topo precisa saber quantas apagadas há em cada conversa
     atendMigrar(); atendBatida(); setInterval(atendBatida, 60000);
     acessoCiclo(); setInterval(acessoCiclo, 30000);
+    quandoSossegar(() => setTimeout(vigiaCiclo, 20000)); setInterval(vigiaCiclo, 60000);   // v1.69.0: Vigia permanente
     setInterval(recuperarPurgar, 10 * 60000); quandoSossegar(() => setTimeout(recuperarPurgar, 60000));   // v1.61.0: prazos (status 24 h, vídeo/áudio horas) e teto de espaço
     setInterval(inlineVarre, 2000);   // v1.61.0: a apagada dentro da conversa (só trabalha se a conversa aberta tem apagadas guardadas)
     setInterval(recadoTick, 5000);   // v1.59.0: só faz algo com o módulo liberado e a opção ligada; v1.60.0: bate a cada 5 s e lê o Spotify no intervalo escolhido (padrão 10 s)
@@ -2203,6 +2204,40 @@
     mon.restr = rs; mon.restrNovas = mon.restrBase ? rs.filter((x) => x.carregada && !x.nossa && !mon.restrBase.has(x.id)).map((x) => x.id) : [];   // v1.52.7: o que a nossa própria leitura carregou não é sinal do WhatsApp
     return { mudancas: MON.comparar(mon.base.valores, mon.atual.valores), novos: MON.eventosNovos(mon.base.eventos, mon.atual.eventos) };
   }
+  // ----- v1.69.0: VIGIA PERMANENTE — a cada 1 min compara a foto da conta/WhatsApp/extensão com a anterior e avisa o que piorou (regras em lib/vigia.js; só LÊ). A foto fica guardada: mudança com o WhatsApp fechado aparece na próxima abertura. -----
+  const vig = { ant: undefined, log: undefined, busy: false, falhasPronto: 0, ultErro: Date.now() };
+  async function vigiaCiclo() {
+    if (vig.busy || !vivo()) return;
+    vig.busy = true;
+    try {
+      const VG = globalThis.AZVIGIA;
+      const [teto, rs, dg] = await Promise.all([call('tetoOficial').catch(() => null), call('restricoes').catch(() => null), call('diag').catch(() => null)]);
+      vig.falhasPronto = dg && dg.ready === true ? 0 : vig.falhasPronto + 1;
+      if (vig.ant === undefined) { const d = await chrome.storage.local.get(['vigiaFoto', 'vigiaLog']); vig.ant = d.vigiaFoto || null; vig.log = d.vigiaLog || []; }
+      const l = teto?.leituras || {}, tl = teto?.timelock?.leituras || {}, desde = vig.ultErro; vig.ultErro = Date.now();
+      const sb = AUTO.ultimo ? AUTO.ultimo.results.reduce((n, r) => { n[stOf(r.ok)] = (n[stOf(r.ok)] || 0) + 1; return n; }, {}) : {};
+      const foto = { wa: dg?.waVersion || vig.ant?.wa || '', capped: l.isUserCapped === true, warned: l.isUserWarned === true, status: String(l.getCappingStatus ?? ''), uso: Number.isFinite(l.getUsagePercentage) ? l.getUsagePercentage : null, timelock: tl.isUserReachoutTimelocked === true,
+        telas: rs ? rs.filter((x) => x.carregada && !x.nossa).map((x) => x.id).sort() : (vig.ant?.telas || []), falhasPronto: vig.falhasPronto,
+        errosMudou: LOG.filter((e) => e.ts > desde && /mudou ou sumiu/.test(e.causa)).length, saudeBad: sb.bad ?? vig.ant?.saudeBad ?? 0, saudeWarn: sb.warn ?? vig.ant?.saudeWarn ?? 0 };
+      if (!teto && !rs && !dg) { foto.wa = vig.ant?.wa || ''; }   // WhatsApp sem resposta: só conta a falha (aviso "não responde" depois de 2 ciclos)
+      const evs = VG.comparar(vig.ant, foto), r = VG.registrar(vig.log, evs, Date.now());
+      vig.ant = { ...foto, t: Date.now() }; vig.log = r.log;
+      await chrome.storage.local.set({ vigiaFoto: vig.ant, vigiaLog: vig.log }).catch(() => {});
+      for (const e of r.gravados) logErr('vigia', `[${e.n}] ${e.o}`);   // entra também no registro de erros e no pacote
+      if (r.gravados.some((e) => e.n !== 'info')) {
+        const e = r.gravados.filter((x) => x.n !== 'info').sort((a, b) => VG.NIVEL[b.n] - VG.NIVEL[a.n])[0];
+        toast((e.n === 'grave' ? '🚨 ' : '⚠ ') + e.o, e.n === 'grave' ? 20000 : 10000, { rotulo: 'Ver', fn: () => openPanel('limites') });
+      }
+      if (evs.some((e) => e.k === 'versao')) autoDiag('versão nova do WhatsApp (Vigia)');   // retesta tudo já
+      if (r.gravados.length) renderPanel();
+    } catch (e) { logErr('vigia', e.message); } finally { vig.busy = false; }
+  }
+  function vigiaBloco() {
+    const l = (vig.log || []).slice(0, 8), COR = { grave: 'dan', atencao: 'warn', info: 'hint' };
+    return [h('p', { class: 'hint grp' }, 'Vigia permanente (olha a conta e o WhatsApp a cada 1 minuto)'),
+      l.length ? h('div', { class: 'col' }, l.map((e) => h('small', { class: COR[e.n] || 'hint' }, new Date(e.ts).toLocaleString('pt-BR') + ' — ' + e.o)))
+        : h('small', { class: 'hint' }, `Sem mudanças para pior até agora. Última checagem: ${vig.ant?.t ? new Date(vig.ant.t).toLocaleTimeString('pt-BR') : 'ainda não'}.`)];
+  }
   // v1.50: SONDA — procura em todos os módulos com assunto de limite/anti-spam (ver sondaLimites na ponte) e compara com a sonda anterior.
   // + o que está NA TELA agora: faixas/janelas/ícones de limite do próprio WhatsApp (pelo data-testid; nada de texto de mensagem).
   const AVISO_TELA = ['capping', 'quota', 'limit', 'banned', 'restrict', 'spam', 'suspend'].map((p) => `[data-testid*="${p}" i]`).join(',');
@@ -2258,6 +2293,7 @@
       mon.teto?.existe ? [h('p', { class: 'hint grp' }, 'O que o próprio WhatsApp diz do teto'),
         Object.entries(mon.teto.leituras).map(([k, v]) => h('div', { class: 'kv' }, h('span', null, { isUserCapped: 'Barrado pelo teto', isUserWarned: 'Avisado do teto', getUsagePercentage: 'Uso do teto (%)', getCappingWarningLevel: 'Nível de aviso', getCappingStatus: 'Situação', getCappingStatusType: 'Tipo de situação', getCappingData: 'Dados do teto', isOTEEligible: 'Elegível a liberação extra', shouldShowNewChatsStartedSettingsEntry: 'Mostra "conversas iniciadas" nas configurações' }[k] || k), h('b', { class: (k === 'isUserCapped' || k === 'isUserWarned') && v === true ? 'dan' : null }, sn(v)))),
         mon.teto.timelock?.existe ? Object.entries(mon.teto.timelock.leituras).map(([k, v]) => h('div', { class: 'kv' }, h('span', null, { isUserReachoutTimelocked: 'Bloqueado para contatar pessoas novas', isUserReachoutTimelockedAndVisible: '…com aviso na tela', isUserReachoutTimelockedAndHidden: '…sem aviso na tela', getReachoutTimelockEnforcementType: 'Tipo de bloqueio', isCPVEnforcement: 'Bloqueio por verificação' }[k] || k), h('b', { class: v === true ? 'dan' : null }, sn(v)))) : null] : null,
+      vigiaBloco(),
       mon.restr?.length ? [h('p', { class: 'hint grp' }, 'Vigia das restrições'),
         mon.restrNovas.length ? h('div', { class: sinalOficial() ? 'errs' : 'col' }, h('small', { class: 'hint' }, 'O WhatsApp carregou na memória, depois de abrir, o código destas telas (isso sozinho é normal e NÃO é banimento; o que vale são os sinais oficiais acima: teto e bloqueio):'), mon.restrNovas.map((i) => h('small', null, `${restrNome(i)} (${i})`))) : h('small', { class: 'iaok' }, '✔ Nenhuma tela de restrição foi carregada desde que o WhatsApp abriu.'),
         h('small', { class: 'hint' }, `${mon.restr.length} telas de restrição existem no programa (banimento temporário, bloqueio para contatar pessoas novas, limite atingido, grupo suspenso…). O WhatsApp só carrega uma delas quando vai mostrar.`)] : null,
@@ -5485,9 +5521,9 @@ ${hist ? `<h2>Histórico de autotestes</h2><table><tr><td><b>Quando</b></td><td>
   async function montarPacoteEnt(pronto0) {   // a mesma análise vai para o relatório e para o mapa (antes rodava duas vezes)
     {
       const pronto = pronto0 || (await runChecks('pacote')), { data } = pronto, m = chrome.runtime.getManifest(), mapaTxt = await gerarMapa(pronto, true), estr = await estruturaTela().catch((e) => JSON.stringify({ erro: e.message })), mp = JSON.parse(mapaTxt), agora = new Date(), J = (o) => JSON.stringify(o, null, 1);
-      const arquivos = [['relatorio.html', 'saúde de cada função e o resumo técnico (abra no navegador)'], ['mapa.json', 'chaves e módulos do WhatsApp, o que mudou desde a última leitura e as sondas'], ['estrutura.json', 'foto da estrutura da tela (sem mensagens nem contatos)'], ['ambiente.json', 'navegador, tela, permissões e o que ocupa o armazenamento'], ['erros.json', 'últimos erros do painel'], ['ponte.json', 'quais chamadas ao WhatsApp mais demoram ou falham'], ['ia.json', 'quantos envios à IA, tempo e erros (sem o texto enviado)'], ['atividade.json', 'as últimas 400 ações da extensão no WhatsApp: função, hora, tempo e se deu certo (sem conteúdo)']];
+      const arquivos = [['relatorio.html', 'saúde de cada função e o resumo técnico (abra no navegador)'], ['mapa.json', 'chaves e módulos do WhatsApp, o que mudou desde a última leitura e as sondas'], ['estrutura.json', 'foto da estrutura da tela (sem mensagens nem contatos)'], ['ambiente.json', 'navegador, tela, permissões e o que ocupa o armazenamento'], ['erros.json', 'últimos erros do painel'], ['ponte.json', 'quais chamadas ao WhatsApp mais demoram ou falham'], ['ia.json', 'quantos envios à IA, tempo e erros (sem o texto enviado)'], ['atividade.json', 'as últimas 400 ações da extensão no WhatsApp: função, hora, tempo e se deu certo (sem conteúdo)'], ['vigia.json', 'o que o Vigia permanente avisou: limites, bloqueios, versão do WhatsApp e saúde (sem conteúdo)']];
       const ent = [{ nome: 'LEIAME.txt', dados: AZDIAG.textoPacote({ versao: m.version, whatsapp: mp.mapa?.whatsapp || '?', quando: agora.toLocaleString('pt-BR'), arquivos }) }, { nome: 'relatorio.html', dados: reportHtml(data) }, { nome: 'mapa.json', dados: mapaTxt }, { nome: 'estrutura.json', dados: estr },
-        { nome: 'ambiente.json', dados: J(mp.ambiente) }, { nome: 'erros.json', dados: J(mp.erros) }, { nome: 'ponte.json', dados: J(mp.ponte) }, { nome: 'ia.json', dados: J(mp.ia) }, { nome: 'atividade.json', dados: J(ATIV) }].map((x) => ({ ...x, data: agora }));
+        { nome: 'ambiente.json', dados: J(mp.ambiente) }, { nome: 'erros.json', dados: J(mp.erros) }, { nome: 'ponte.json', dados: J(mp.ponte) }, { nome: 'ia.json', dados: J(mp.ia) }, { nome: 'atividade.json', dados: J(ATIV) }, { nome: 'vigia.json', dados: J({ ultimaFoto: vig.ant || null, avisos: vig.log || [] }) }].map((x) => ({ ...x, data: agora }));
       return ent;
     }
   }

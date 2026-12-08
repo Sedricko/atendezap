@@ -1402,5 +1402,18 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   console.log('não lidas fantasmas ok');
   assert(require('fs').readFileSync(require('path').join(__dirname, '..', 'page', 'cedo.js'), 'utf8').includes("vigia.branco"), 'vigia do painel em branco sumiu do cedo.js');
   console.log('vigia do branco ok');
+  require('../lib/vigia.js'); const VG = globalThis.AZVIGIA, base = { wa: '1', capped: false, warned: false, status: 'NONE', uso: 0, timelock: false, telas: ['A'], falhasPronto: 0, errosMudou: 0, saudeBad: 0, saudeWarn: 0 };
+  assert.deepEqual(VG.comparar(null, base), []); assert.deepEqual(VG.comparar(base, { ...base }), []);
+  const ks = (b) => VG.comparar(base, { ...base, ...b }).map((e) => e.n + ':' + e.k).join(',');
+  assert.equal(ks({ capped: true }), 'grave:teto'); assert.equal(ks({ timelock: true }), 'grave:timelock'); assert.equal(ks({ warned: true }), 'grave:aviso');
+  assert.equal(ks({ uso: 85 }), 'atencao:uso,grave:uso'); assert.equal(ks({ wa: '2' }), 'atencao:versao'); assert.equal(ks({ falhasPronto: 2 }), 'grave:pronto');
+  assert.equal(ks({ saudeBad: 1 }), 'grave:saude'); assert.equal(ks({ telas: ['A', 'TempBanScreen.react'] }), 'grave:tela'); assert.equal(ks({ telas: ['A', 'Foo'] }), 'atencao:tela');
+  assert.equal(ks({ wa: '2', telas: ['A', 'TempBanScreen.react'] }), 'atencao:versao', 'tela nova com versão nova do WhatsApp não é alarme');
+  const r1 = VG.registrar([], [{ n: 'grave', k: 'teto', o: 'x' }], 1e12); assert.equal(r1.gravados.length, 1);
+  assert.equal(VG.registrar(r1.log, [{ n: 'grave', k: 'teto', o: 'x' }], 1e12 + 60000).gravados.length, 0, 'não repete em 30 min'); assert.equal(VG.registrar(r1.log, [{ n: 'grave', k: 'teto', o: 'x' }], 1e12 + 31 * 60000).gravados.length, 1);
+  assert.equal(VG.pior([{ n: 'info' }, { n: 'grave' }]), 3);
+  const mf = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'manifest.json'), 'utf8')); const js = mf.content_scripts.flatMap((c) => c.js);
+  assert(js.indexOf('lib/vigia.js') > -1 && js.indexOf('lib/vigia.js') < js.indexOf('content/main.js'), 'lib/vigia.js tem que carregar antes do main.js');
+  console.log('vigia permanente ok');
 }
 
