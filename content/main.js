@@ -23,13 +23,14 @@
   const KEYS = {
     respostasRapidas: 'replies', categorias: 'cats', assinatura: 'sig',
     pinChat: 'pins', backupAutomatico: 'backup', loteDestinos: 'loteDest', conversasOcultas: 'ocultas', modulos: 'mods', listaCargasUrl: 'cargasUrl', vagasCfg: 'vagasCfg', iaCfg: 'iaCfg', iaUso: 'iaUso', atendCfg: 'atendCfg', atendEst: 'atendEst', atendLog: 'atendLog', atendSug: 'atendSug', memFatos: 'memFatos', memSug: 'memSug', memDemanda: 'memDemanda', memPerfis: 'memPerfis', memFila: 'memFila', memPend: 'memPend', atendVida: 'atendVida', memTempos: 'memTempos', iaChaveEstado: 'iaChaveEstado', gruposSoCfg: 'gruposSoCfg', acessoCfg: 'acessoCfg', acessoEstado: 'acessoEstado', acessoAplicado: 'acessoAplicado', acessoExigir: 'acessoExigir', recuperarCfg: 'recuperarCfg', recuperarVisto: 'recuperarVisto', conhecCfg: 'conhecCfg', conhecBanco: 'conhecBanco', conhecVistos: 'conhecVistos', conhecEstado: 'conhecEstado', atendEnv: 'atendEnv', ligCfg: 'ligCfg', ligEstado: 'ligEstado', resumoAceitou: 'resumoAceitou', avCfg: 'avCfg', avUltimo: 'avUltimo', comecarOculto: 'comecarOculto', modoLeve: 'modoLeve', instId: 'instId', arqFora: 'arqFora',
-    sondaServidor: 'sondaServidor', recadoCfg: 'recado', nuvemCopia: 'nuvem', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
+    sondaServidor: 'sondaServidor', recadoCfg: 'recado', nuvemCopia: 'nuvem', statusMant: 'stMant', pinAbas: 'pinAbas', gruposUnicos: 'unicos', // v1.12: aba de cada fixada · conjuntos de grupos "sem duplicar"
   };
   const SIG_DEFAULT = { ativo: false, nome: '', estilo: 'negrito', posicao: 'linha' };
   const RECADO_DEFAULT = { ativo: false, clienteId: '', modelo: 'Estou ouvindo: {musica} — {artista}', intervaloMin: 5, consultaSeg: 10, aoParar: 'limpar' };   // v1.59.0: desligado de fábrica · v1.60.0: consulta ao Spotify configurável (10 s)
   const S = {
     replies: [], cats: [], sig: { ...SIG_DEFAULT }, recado: { ...RECADO_DEFAULT }, pins: [], loteDest: [], ocultas: [], mods: {}, cargasUrl: '', pinAbas: {}, unicos: [], vagasCfg: { ate: 0 }, iaCfg: { chave: '', modelo: '', limiteDia: 100 }, iaUso: {}, atendCfg: {}, atendEst: {}, atendLog: [], atendSug: [], memFatos: [], memSug: [], memDemanda: [], memPerfis: {}, memFila: [], memPend: {}, atendVida: {}, memTempos: [], iaChaveEstado: {}, gruposSoCfg: { janela: 'escolher' }, acessoCfg: {}, acessoEstado: null, acessoAplicado: {}, acessoExigir: globalThis.AZACESSO.EXIGIR_CONVITE, recuperarCfg: globalThis.AZREC.cfgPadrao(), recuperarVisto: 0, conhecCfg: { ligado: false, aceitou: false, intervaloMin: 60, auto: true, aprovacao: 'manual', minVezes: 3 }, conhecBanco: [], conhecVistos: [], conhecEstado: {}, atendEnv: [], ligCfg: globalThis.AZLIG.cfgPadrao(), ligEstado: { ult: {}, enviadas: 0, motivo: '' }, resumoAceitou: false, avCfg: { auto: false }, avUltimo: null, comecarOculto: false, modoLeve: false, instId: '', arqFora: null,
     backup: { ativo: true, recorrencia: 'diario', hora: '10:30', ultimo: null },
+    stMant: { itens: [] },   // v1.70.0: status mantidos no ar (republica quando vence)
     nuvem: { ativo: true, hash: '', t: 0, semMidia: false, ofertou: false },   // v1.55.0: cópia das configurações na planilha do administrador
     ready: false, active: null, labels: [],
   };
@@ -199,6 +200,7 @@
     setInterval(recuperarPurgar, 10 * 60000); quandoSossegar(() => setTimeout(recuperarPurgar, 60000));   // v1.61.0: prazos (status 24 h, vídeo/áudio horas) e teto de espaço
     setInterval(inlineVarre, 2000);   // v1.61.0: a apagada dentro da conversa (só trabalha se a conversa aberta tem apagadas guardadas)
     setInterval(recadoTick, 5000);   // v1.59.0: só faz algo com o módulo liberado e a opção ligada; v1.60.0: bate a cada 5 s e lê o Spotify no intervalo escolhido (padrão 10 s)
+    setInterval(statusMantCiclo, 60000); quandoSossegar(() => setTimeout(statusMantCiclo, 30000));   // v1.70.0: republica o status que venceu
     quandoSossegar(() => autoDiag('WhatsApp aberto'));
     quandoSossegar(() => setTimeout(() => pacoteParaPlanilha(false), 5 * 60000)); setInterval(() => quandoSossegar(() => pacoteParaPlanilha(false)), 60 * 60000);   // v1.52.1
     quandoSossegar(() => setTimeout(async () => { await nuvemOferecer(); nuvemSalvar(false); }, 2 * 60000)); setInterval(() => quandoSossegar(() => nuvemSalvar(false)), 60 * 60000);   // v1.55.0
@@ -1521,6 +1523,10 @@
     lote.meus = lista;
     lote.stSel = new Set([...lote.stSel].filter((id) => lote.meus.some((m) => m.id === id)));
     renderPanel();
+    for (const m of lista) {   // v1.70.0: sem miniatura pronta do WhatsApp, gera do arquivo (uma de cada vez, sem travar o painel)
+      if (m.thumb || m.temMidia === false || !['image', 'video'].includes(m.type)) continue;
+      try { m.thumb = await call('statusMiniatura', m.id); if (m.thumb) renderPanel(); } catch { /* fica o ícone */ }
+    }
   }
   // v1.53.2: quando um status VOLTA sozinho depois de apagado, tenta apagar de novo UMA vez, 30 s depois. Se voltar de novo, para e avisa
   // (sem laço infinito: tentar sem parar manda pedido seguido ao servidor do WhatsApp, e isso conta contra o número).
@@ -1622,6 +1628,8 @@
         ? [h('div', { class: 'prog' }, h('i', { style: `width:${Math.round((a.done / a.total) * 100)}%` })),
           h('p', { class: 'hint' }, `${a.auto ? 'Segunda tentativa: apagando' : 'Apagando'} ${a.done}/${a.total}…${a.erros ? ` · ${a.erros} falharam` : ''}`)]
         : h('button', { class: 'gbtn dang', onclick: apagarStatus, disabled: !lote.stSel.size }, `Apagar selecionados (${lote.stSel.size})`)),
+      h('button', { class: 'obtn', title: 'Guarda uma cópia e publica de novo cada vez que ele vencer (24 h).', onclick: statusManter, disabled: !lote.stSel.size }, `Manter no ar (${lote.stSel.size})`),
+      statusMantView(),
       fantasmas.length ? h('p', { class: 'hint' }, `${fantasmas.length} status apagado(s), com a confirmação do WhatsApp, ainda estão na lista do WhatsApp Web deste computador. `,
         h('button', { class: 'lnk', onclick: () => { lote.verApagados = !lote.verApagados; renderPanel(); } }, lote.verApagados ? 'Ocultar' : 'Mostrar')) : null,
       lote.meus === null ? h('p', { class: 'hint' }, 'Carregando seus status…')
@@ -1634,6 +1642,54 @@
           : h('p', { class: 'empty' }, 'Você não tem status publicados agora.'));
   }
 
+  // ----- v1.70.0: "Manter no ar": guarda uma cópia do status e publica de novo quando ele vence (24 h depois da última publicação) -----
+  // A cópia fica no armazenamento (midia_sm_…, entra no backup em arquivo). Só publica com o WhatsApp pronto e o painel liberado; no máximo 1 vez a cada 6 h por item.
+  const stMant = { busy: false };
+  async function statusManter() {
+    const ids = [...lote.stSel]; let ok = 0; const falhas = [];
+    for (const id of ids) {
+      const m = (lote.meus || []).find((x) => x.id === id);
+      if (!m || S.stMant.itens.some((i) => i.origem === id)) continue;
+      try {
+        const c = await call('statusConteudo', id), item = { id: U.uid(), origem: id, tipo: c.tipo, texto: c.texto || '', bg: c.bg || '', legenda: c.legenda || '', ativo: true, ultimo: (m.t || 0) * 1000, n: 0, erro: '' };
+        if (c.dataUrl) { item.midia = 'midia_sm_' + item.id; await chrome.storage.local.set({ [item.midia]: { mime: c.mime, nome: 'status', dataUrl: c.dataUrl } }); }
+        S.stMant.itens.push(item); ok++;
+      } catch (e) { falhas.push(e.message); }
+    }
+    await save('statusMant'); lote.stSel.clear(); renderPanel();
+    toast(ok ? `✔ ${ok} status será(ão) publicado(s) de novo quando vencer(em).` + (falhas.length ? ` ${falhas.length} não deu(ram): ${falhas[0]}` : '') : falhas.length ? 'Não deu: ' + falhas[0] : 'Esse status já está em "Mantidos no ar".', 7000);
+  }
+  async function statusMantTirar(it) {
+    S.stMant.itens = S.stMant.itens.filter((x) => x.id !== it.id); if (it.midia) await chrome.storage.local.remove(it.midia).catch(() => {});
+    await save('statusMant'); renderPanel();
+  }
+  async function statusMantCiclo() {
+    const agora = Date.now();
+    if (stMant.busy || !S.ready || !ligado('lote') || lote.run || !(S.stMant?.itens || []).length) return;
+    const it = S.stMant.itens.find((x) => x.ativo && agora >= x.ultimo + 86400000 && agora >= (x.tentou || 0) + 10 * 60000 && agora >= x.ultimo + 6 * 3600000);
+    if (!it) return;
+    stMant.busy = true; it.tentou = agora;
+    try {
+      const mid = it.midia ? (await chrome.storage.local.get(it.midia))[it.midia] : null;
+      if (it.tipo === 'text') await call('sendStatus', 'text', it.texto, { backgroundColor: it.bg || '#00a884' });
+      else if (!mid) throw new Error('a cópia do arquivo sumiu: tire e adicione de novo');
+      else await call('sendStatus', it.tipo, mid.dataUrl, it.legenda ? { caption: it.legenda } : {});
+      it.ultimo = Date.now(); it.n = (it.n || 0) + 1; it.erro = '';
+    } catch (e) {
+      if (isTimeoutStatus(e)) { it.ultimo = Date.now(); it.n = (it.n || 0) + 1; it.erro = 'o WhatsApp demorou para confirmar (provavelmente saiu)'; }   // não repete: evita publicar em dobro
+      else { it.erro = e.message || String(e); logErr('status mantido', it.erro); }
+    }
+    stMant.busy = false; await save('statusMant'); if (ui.sec === 'lote') renderPanel();
+  }
+  function statusMantView() {
+    const L = S.stMant?.itens || []; if (!L.length) return null;
+    const quando = (it) => { const t = it.ultimo + 86400000; return t <= Date.now() ? 'já venceu: publica em instantes' : 'republica ' + new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+    return h('div', { class: 'sec' }, h('div', { class: 'sh' }, h('b', null, 'Mantidos no ar'), h('span', { class: 'pill' }, String(L.length))),
+      L.map((it) => h('div', { class: 'rowf' },
+        h('input', { type: 'checkbox', checked: it.ativo, title: 'Ligado/desligado', onchange: (e) => { it.ativo = e.target.checked; save('statusMant'); renderPanel(); } }),
+        h('span', { class: 'grow' }, `${ST_IC[it.tipo === 'text' ? 'chat' : it.tipo] || '•'} ${(it.texto || it.legenda || 'sem texto').slice(0, 30)} · ${it.ativo ? quando(it) : 'pausado'} · ${it.n || 0}×` + (it.erro ? ' · ⚠ ' + it.erro : '')),
+        h('button', { class: 'ib', title: 'Tirar da lista', onclick: () => statusMantTirar(it) }, '✕'))));
+  }
   function loteView() {
     const abas = h('div', { class: 'seg' },
       h('button', { class: lote.aba === 'enviar' ? 'on' : '', onclick: () => { lote.aba = 'enviar'; renderPanel(); } }, 'Enviar'),
@@ -4997,7 +5053,7 @@
   };
   const ALL = Object.keys(FEATURES);
   // Método da ponte -> função afetada (para ler o registro de erros)
-  const METHOD_FEAT = { sendText: 'Respostas rápidas', sendFile: 'Enviar para vários', sendContact: 'Respostas rápidas', sendStatus: 'Status', removeStatus: 'Status',
+  const METHOD_FEAT = { sendText: 'Respostas rápidas', sendFile: 'Enviar para vários', sendContact: 'Respostas rápidas', sendStatus: 'Status', statusConteudo: 'Status', statusMiniatura: 'Status', removeStatus: 'Status',
     myStatus: 'Status', applyPins: 'Fixar', setInputText: 'Assinatura', sendActive: 'Assinatura', startChat: 'Iniciar conversa', openChat: 'Iniciar conversa',
     setTheme: 'Tema', label: 'Etiquetas', labels: 'Etiquetas', listChats: 'Enviar para vários',
     pedidosLista: 'Pedidos de grupos', pedidosPlano: 'Pedidos de grupos',

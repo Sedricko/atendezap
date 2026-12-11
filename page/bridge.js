@@ -331,7 +331,7 @@
   // O painel manda uma chave (tk) em cada pedido; o 1º pedido com chave define a chave. Pedidos SEM a chave certa continuam possíveis para
   // leituras, mas os métodos que ENVIAM, BLOQUEIAM ou REMOVEM são recusados e todo pedido fica na auditoria. Limite honesto: a ponte vive na mesma
   // página que o WhatsApp, então um script que ESCUTE as mensagens da página ainda consegue ver a chave; isto barra pedidos soltos, não é um cofre.
-  const SENSIVEIS = new Set(['limparRegistros', 'codigoWA', 'sendText', 'sendFile', 'sendContact', 'sendStatus', 'removeStatus', 'block', 'enviarConvite', 'enviarConvites', 'pedidosPlano', 'padronizar', 'sendEspecial', 'removerDuplicados',
+  const SENSIVEIS = new Set(['limparRegistros', 'codigoWA', 'sendText', 'sendFile', 'sendContact', 'sendStatus', 'statusConteudo', 'statusMiniatura', 'removeStatus', 'block', 'enviarConvite', 'enviarConvites', 'pedidosPlano', 'padronizar', 'sendEspecial', 'removerDuplicados',
     'apagarParaTodos', 'minhasMsgs', 'recuperarAtivo', 'exportarLer', 'exportarMidia', 'contatoAparelho', 'conversasParaTreino', 'naoLidas', 'ligacaoAtivo', 'ligacaoContexto',
     'sendActive', 'historicoChat', 'baixarAudio', 'aguardando', 'votosEnquete', 'limpezaListar', 'limpezaApagar', 'limpezaGrupoVelhas', 'limpezaGrupoApagar',
     'recadoTexto', 'recadoLimpar', 'sondaServidor', 'labSet', 'labReset', 'atendAtivo', 'ocultar', 'archive', 'markUnread', 'label', 'startChat', 'conviteGrupo', 'duplicadosConjunto', 'rascunho', 'setInputText', 'tetoOficial', 'setTheme', 'recarregar', 'listChats']);   // v1.42/v1.47.3/v1.52.6: o que envia, apaga, muda a conversa (sincroniza com o celular), lê conversa/mídia ou entrega dado só obedece ao painel
@@ -808,6 +808,35 @@
         });
       }
       return out.sort((a, b) => b.t - a.t);
+    },
+    // v1.70.0 (Johon: "não está dando para pré-visualizar o status"): quando o WhatsApp não traz a miniatura pronta, gera uma do próprio arquivo (foto reduzida ou 1º quadro do vídeo).
+    statusMiniatura: async (id) => {
+      const blob = await WPP.chat.downloadMedia(id);
+      if (!blob || blob.size > 40e6) return null;
+      const W = 480, url = URL.createObjectURL(blob);
+      try {
+        const el = blob.type.startsWith('video') ? document.createElement('video') : new Image();
+        await new Promise((ok, no) => {
+          if (el.tagName === 'VIDEO') { el.muted = true; el.preload = 'auto'; el.onloadeddata = () => { el.currentTime = Math.min(0.2, (el.duration || 1) / 2); }; el.onseeked = ok; } else el.onload = ok;
+          el.onerror = () => no(new Error('não abriu o arquivo')); el.src = url; setTimeout(() => no(new Error('demorou')), 15000);
+        });
+        const w0 = el.videoWidth || el.naturalWidth, h0 = el.videoHeight || el.naturalHeight; if (!w0 || !h0) return null;
+        const c = document.createElement('canvas'); c.width = Math.min(W, w0); c.height = Math.round(c.width * h0 / w0);
+        c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.7);
+      } finally { URL.revokeObjectURL(url); }
+    },
+    // v1.70.0: lê um status meu (texto, foto ou vídeo) por inteiro para republicar quando vencer. O arquivo vem do próprio WhatsApp, sem recomprimir.
+    statusConteudo: async (id) => {
+      const f = await Promise.resolve().then(() => WPP.chat.getMessageById(id)).catch(() => null);
+      if (!f) throw new Error('status não encontrado (já expirou ou foi apagado?)');
+      if (f.type === 'chat') return { tipo: 'text', texto: f.body || '', bg: typeof f.backgroundColor === 'number' ? '#' + (f.backgroundColor >>> 0).toString(16).padStart(8, '0').slice(2) : null };
+      if (f.type !== 'image' && f.type !== 'video') throw new Error('só texto, foto ou vídeo');
+      const blob = await WPP.chat.downloadMedia(id);
+      if (!blob) throw new Error('o WhatsApp não tem mais o arquivo deste status');
+      if (blob.size > 64e6) throw new Error('arquivo grande demais (' + Math.round(blob.size / 1e6) + ' MB)');
+      const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+      return { tipo: f.type, legenda: f.caption || '', mime: blob.type || '', dataUrl };
     },
     // WPP.status.remove procura o status pelo número (getMaybeMePnUser) e falha em contas já migradas para @lid.
     // Por isso usamos o status que getMyStatus acha e chamamos a função interna de revogar do WhatsApp.

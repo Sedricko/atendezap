@@ -268,7 +268,7 @@
   };
 
   AZU.BACKUP_GROUPS = [
-    ['respostas', 'Respostas rápidas, categorias e mídias', ['respostasRapidas', 'categorias']],
+    ['respostas', 'Respostas rápidas, categorias e mídias', ['respostasRapidas', 'categorias', 'statusMant']],
     ['assinatura', 'Assinatura', ['assinatura']],
     ['fixados', 'Conversas fixadas (e a aba de cada uma)', ['pinChat', 'pinAbas']],
     ['unicos', 'Grupos sem duplicar (conjuntos)', ['gruposUnicos']],
