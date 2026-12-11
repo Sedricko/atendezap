@@ -100,6 +100,11 @@
     d.setHours(hh, mm, 0, 0);
     return d;
   };
+  // v1.70.3: quantos dias sem backup, quando já passou do esperado (diário 3 · semanal 10 · mensal 40); 0 = em dia. Nunca fez = 999.
+  AZU.backupAtrasado = (cfg, now = new Date()) => {
+    const lim = { diario: 3, semanal: 10, mensal: 40 }[cfg?.recorrencia] || 3, t = cfg?.ultimo ? new Date(cfg.ultimo).getTime() : 0;
+    if (!t) return 999; const d = Math.floor((now.getTime() - t) / 86400000); return d > lim ? d : 0;
+  };
   AZU.backupDue = (cfg, now = new Date()) => !!cfg?.ativo && AZU.nextBackup(cfg, now) <= now;
 
   AZU.MEDIA_TYPES = ['imagem', 'video', 'audio', 'documento'];

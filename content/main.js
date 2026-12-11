@@ -3374,6 +3374,8 @@
     if (!ligado('backup')) return;
     const { backupAutomatico: cfg } = await chrome.storage.local.get('backupAutomatico');
     if (U.backupDue(cfg || S.backup)) { await doBackup(); toast('💾 Backup automático salvo na pasta Downloads.'); }
+    const atraso = U.backupAtrasado(S.backup);   // v1.70.3: o backup não está saindo (download bloqueado, pasta cheia…): avisa uma vez por abertura
+    if (atraso && !checkBackup.avisou) { checkBackup.avisou = true; toast(atraso >= 999 ? '⚠ Você ainda não fez nenhum backup. Abra Configurações › Backup.' : `⚠ Faz ${atraso} dias sem backup. Abra Configurações › Backup e faça um agora.`, 9000); }
   }
   // ----- v1.55.0 (Johon): cópia na planilha do administrador, por usuário e computador -----
   // Vai tudo o que o Backup leva (configurações, o que está ligado/desligado, assinatura, respostas rápidas, fixadas…). Nunca a chave da IA nem o convite.
@@ -3607,6 +3609,7 @@
             h('option', { value: 'diario' }, 'Diário'), h('option', { value: 'semanal' }, 'Semanal'), h('option', { value: 'mensal' }, 'Mensal'))),
           h('label', { class: 'lb' }, 'Horário', h('input', { class: 'in', type: 'time', value: b.hora, onchange: (e) => upd({ hora: e.target.value }) }))),
         h('div', { class: 'kv' }, h('span', null, 'Último'), h('b', null, fmt(b.ultimo))),
+        U.backupAtrasado(b) ? h('p', { class: 'hint dan' }, U.backupAtrasado(b) >= 999 ? 'Nenhum backup feito ainda.' : `Faz ${U.backupAtrasado(b)} dias sem backup. Confira se o Chrome está bloqueando downloads ou se a pasta Downloads está cheia.`) : null,
         h('div', { class: 'kv' }, h('span', null, 'Próximo'), h('b', null, b.ativo ? fmt(U.nextBackup(b)) : 'desativado')),
         h('p', { class: 'hint' }, 'Salva as suas configurações e dados em um arquivo .json na pasta Downloads, com o WhatsApp Web aberto. A chave da IA, o seu convite e a identificação deste computador nunca vão para o arquivo.')),
       h('div', { class: 'sec' },

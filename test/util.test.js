@@ -39,6 +39,7 @@ const reps = [{ atalho: 'pix', titulo: 'Chave', acoes: [{ tipo: 'imagem', midiaI
 assert.equal(U.countMedia(reps), 2);
 assert.deepEqual(U.matchReplies(reps, 'pi').map((r) => r.atalho), ['pix', 'ola']);
 const dados = { respostasRapidas: [{ id: 'a', v: 2 }], categorias: [], pinChat: ['y'], midia_1: {}, assinatura: { nome: 'B' } };
+{ const ag = new Date('2026-12-11T12:00:00Z'); assert.equal(U.backupAtrasado({ recorrencia: 'diario', ultimo: '2026-12-10T10:30:00Z' }, ag), 0); assert.equal(U.backupAtrasado({ recorrencia: 'diario', ultimo: '2026-12-05T10:30:00Z' }, ag), 6); assert.equal(U.backupAtrasado({ recorrencia: 'diario' }, ag), 999); assert.equal(U.backupAtrasado({ recorrencia: 'semanal', ultimo: '2026-12-05T10:30:00Z' }, ag), 0); }
 assert.deepEqual(U.backupKeys(dados, ['respostas']).sort(), ['categorias', 'midia_1', 'respostasRapidas']);
 const atual = { respostasRapidas: [{ id: 'a', v: 1 }, { id: 'b' }], pinChat: ['x', 'y'], assinatura: { nome: 'A' } };
 const m = U.mergeBackup(atual, dados, ['respostasRapidas', 'pinChat', 'assinatura'], 'mesclar');
