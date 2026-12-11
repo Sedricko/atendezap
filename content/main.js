@@ -1514,6 +1514,7 @@
 
   // ----- Meus status: listar e apagar vários -----
   let meusBusy = false;
+  const thumbsGeradas = new Map();   // id do status → miniatura gerada do arquivo (não baixa de novo a cada abertura)
   async function loadMeus() {
     if (meusBusy) return;
     meusBusy = true;
@@ -1524,8 +1525,10 @@
     lote.stSel = new Set([...lote.stSel].filter((id) => lote.meus.some((m) => m.id === id)));
     renderPanel();
     for (const m of lista) {   // v1.70.0: sem miniatura pronta do WhatsApp, gera do arquivo (uma de cada vez, sem travar o painel)
-      if (m.thumb || m.temMidia === false || !['image', 'video'].includes(m.type)) continue;
-      try { m.thumb = await call('statusMiniatura', m.id); if (m.thumb) renderPanel(); } catch { /* fica o ícone */ }
+      if (m.temMidia === false || !['image', 'video'].includes(m.type)) continue;
+      if (thumbsGeradas.has(m.id)) { m.thumb = thumbsGeradas.get(m.id); continue; }
+      if (m.thumb && m.thumb.length > 8000) continue;   // a do WhatsApp (às vezes só 56×100 px) fica quando tem tamanho de ver; senão gera do arquivo
+      try { const t = await call('statusMiniatura', m.id); if (t) { thumbsGeradas.set(m.id, t); m.thumb = t; renderPanel(); } } catch { /* fica a do WhatsApp ou o ícone */ }
     }
   }
   // v1.53.2: quando um status VOLTA sozinho depois de apagado, tenta apagar de novo UMA vez, 30 s depois. Se voltar de novo, para e avisa
