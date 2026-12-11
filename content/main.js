@@ -3403,6 +3403,7 @@
       if (partes.length > 80) { logErr('cópia na planilha', `grande demais mesmo sem as mídias (${partes.length} partes)`); if (manual) toast('A cópia ficou grande demais para a planilha, mesmo sem as mídias. Use o backup em arquivo.', 8000); return; }
       const r = await acessoPost({ acao: 'dadosSalvar', codigo: S.acessoCfg.codigo, inst: acessoInst(), versao: acessoVersao(), partes });
       if (r?.ok) { S.nuvem = { ...S.nuvem, hash, t: Date.now(), semMidia }; await save('nuvemCopia'); nuvem.lista = null; if (manual) toast(`✔ Cópia guardada na planilha${semMidia ? ' (sem as mídias das respostas: eram grandes demais)' : ''}.`, 6000); }
+      else if (/bloqueio/i.test(r?.erro || '') && !manual) setTimeout(() => nuvemSalvar(false), 5 * 60000);   // script ocupado com outro pedido: tenta de novo em 5 min em vez de esperar 1 h
       else { if (r?.erro !== 'ação desconhecida') logErr('cópia na planilha', r?.erro || 'sem resposta'); if (manual) toast(r?.erro === 'ação desconhecida' ? 'O script da planilha do administrador é antigo: peça para atualizar o AdminControle.gs (1.55.0).' : 'Não consegui guardar agora: ' + (r?.erro || 'sem resposta'), 8000); }
     } catch (e) { logErr('cópia na planilha', e.message); if (manual) toast('Não consegui guardar: ' + e.message, 7000); }
     finally { nuvem.busy = false; if (manual) renderPanel(); }

@@ -1409,6 +1409,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   assert.equal(ks({ uso: 85 }), 'atencao:uso,grave:uso'); assert.equal(ks({ wa: '2' }), 'atencao:versao'); assert.equal(ks({ falhasPronto: 2 }), 'grave:pronto');
   assert.equal(ks({ saudeBad: 1 }), 'grave:saude'); assert.equal(ks({ telas: ['A', 'TempBanScreen.react'] }), 'grave:tela'); assert.equal(ks({ telas: ['A', 'Foo'] }), 'atencao:tela');
   assert.equal(ks({ wa: '2', telas: ['A', 'TempBanScreen.react'] }), 'atencao:versao', 'tela nova com versão nova do WhatsApp não é alarme');
+  assert.equal(ks({ telas: ['A', 'TerminatedGroupMsgBar.react'] }), 'atencao:tela', 'grupo encerrado não é a sua conta');
   assert.equal(ks({ telas: ['A', 'BusinessAccountBanner.react'] }), 'atencao:tela', 'BusinessAccountBanner não é banimento');
   { const fs = require('fs'), pth = require('path'), mj = fs.readFileSync(pth.join(__dirname, '..', 'content', 'main.js'), 'utf8'), br = fs.readFileSync(pth.join(__dirname, '..', 'page', 'bridge.js'), 'utf8');
     assert.ok(mj.includes('async function statusMantCiclo') && mj.includes('setInterval(statusMantCiclo') && mj.includes("statusMant: 'stMant'"), 'Manter no ar sumiu do main.js');
