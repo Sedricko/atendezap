@@ -547,7 +547,9 @@
     const raiz = !e;
     if (raiz) { // só a resposta de fora cria a barra; as chamadas por dentro continuam nela
       e = { chat: chatId, titulo: r.titulo || r.atalho || 'resposta', nome: chat?.name || '', total: Math.max(1, passosDe(r)), feito: 0, passo: 'Preparando…', ate: 0, parar: false, fim: null };
-      envio.lista.push(e); e.timer = setInterval(() => { if (e.fim) return; renderHead(); }, 500); renderHead();   // cada envio tem o seu relógio
+      envio.lista.push(e);
+      // v1.70.4: vigia do envio — passo sem andar há 2 min (e sem estar numa espera de propósito) vira aviso + registro dizendo ONDE parou e o que esperava
+      e.timer = setInterval(() => { if (e.fim) return; if (!e.ate && e.tPasso && !e.avisou && Date.now() - e.tPasso > 120000) { e.avisou = true; const m = `"${e.titulo}" parou no passo ${Math.min(e.feito + 1, e.total)}/${e.total} (${e.det || e.passo}) há ${Math.round((Date.now() - e.tPasso) / 1000)} s: o WhatsApp não confirmou o envio`; logErr('envio parado', m); toast('⚠ ' + m + '. Clique no anel do cabeçalho para soltar.', 12000); } renderHead(); }, 500); renderHead();   // cada envio tem o seu relógio
     }
     const ctx = {
       nome: chat?.isGroup ? '' : (!looksNumber(chat?.name) ? chat?.name : chat?.pushname) || '',
@@ -556,7 +558,7 @@
     try {
       for (const a of r.acoes || []) {
         if (e.parar) break;
-        e.passo = ACT[a.tipo]?.nome || a.tipo; renderHead();
+        e.passo = ACT[a.tipo]?.nome || a.tipo; e.det = e.passo + (a.nome ? ' · ' + String(a.nome).slice(0, 30) : ''); e.tPasso = Date.now(); renderHead();
         if (SENDS.has(a.tipo) && +a.digitando > 0) { e.passo = a.tipo === 'audio' ? 'Gravando…' : 'Digitando…'; renderHead(); await call(a.tipo === 'audio' ? 'recording' : 'composing', chatId, +a.digitando); e.passo = ACT[a.tipo].nome; renderHead(); }
         try {
         switch (a.tipo) {
@@ -606,6 +608,7 @@
         }
         } catch (err) {   // envio que o WhatsApp não confirmou: avisa e segue para o próximo passo (antes a sequência ficava parada para sempre)
           if (!err.limite) throw err;
+          if (!err.parado) logErr('envio parado', `"${e.titulo}" passo ${e.feito + 1}/${e.total} (${e.det}): ${err.message}`);
           if (!err.parado) toast(`${ACT[a.tipo]?.nome || a.tipo}: o WhatsApp não confirmou o envio. Continuei com os próximos passos; confira na conversa se saiu.`, 8000);
         }
         e.feito++; renderHead();
