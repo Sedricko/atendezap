@@ -1415,6 +1415,7 @@ const cifrar = (obj, senha) => { // mesmo formato do CryptoJS/OpenSSL ("Salted__
   { const fs = require('fs'), pth = require('path'), mj = fs.readFileSync(pth.join(__dirname, '..', 'content', 'main.js'), 'utf8'), br = fs.readFileSync(pth.join(__dirname, '..', 'page', 'bridge.js'), 'utf8');
     assert.ok(mj.includes('async function statusMantCiclo') && mj.includes('setInterval(statusMantCiclo') && mj.includes("statusMant: 'stMant'"), 'Manter no ar sumiu do main.js');
     assert.ok(br.includes('statusConteudo:') && br.includes('statusMiniatura:'), 'métodos do status sumiram da ponte');
+    assert.ok(mj.includes('const LIMITE_MS') && mj.includes('soltarEnvios(e.chat)') && mj.includes('if (!err.limite) throw err'), 'envio travado: o limite de espera e o ✕ que solta sumiram');
     assert.ok(mj.includes('agora >= x.ultimo + 86400000'), 'só republica depois de vencer (24 h)'); console.log('manter no ar ok'); }
   const r1 = VG.registrar([], [{ n: 'grave', k: 'teto', o: 'x' }], 1e12); assert.equal(r1.gravados.length, 1);
   assert.equal(VG.registrar(r1.log, [{ n: 'grave', k: 'teto', o: 'x' }], 1e12 + 60000).gravados.length, 0, 'não repete em 30 min'); assert.equal(VG.registrar(r1.log, [{ n: 'grave', k: 'teto', o: 'x' }], 1e12 + 31 * 60000).gravados.length, 1);

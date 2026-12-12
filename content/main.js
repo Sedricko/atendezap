@@ -140,14 +140,18 @@
     };
     try { olha(r); if (Array.isArray(r)) r.slice(0, 50).forEach((x, i) => olha(x, 'item ' + (i + 1))); else if (r && typeof r === 'object') Object.values(r).forEach((v) => Array.isArray(v) && v.slice(0, 50).forEach((x, i) => olha(x, 'item ' + (i + 1))));   /* v1.64.1: nunca o NOME do contato no registro */ } catch { /* resultado estranho: não atrapalha a função */ }
   }
+  const LIMITE_MS = { sendFile: 300000, sendText: 60000, sendContact: 60000, sendEspecial: 90000 };   // envios: acima disso desistimos de esperar a confirmação
+  const soltarEnvios = (chat) => { for (const [id, p] of pending) if (p.chat === chat) { pending.delete(id); p.rej(Object.assign(new Error('envio parado por você'), { limite: true, parado: true })); } };   // o ✕ também solta um envio que travou
   const call = (method, ...args) => new Promise((res, rej) => {
     if (RISCO_MET.has(method)) riscoReg(method, args[0]);
     else if (method === 'sendActive') riscoReg('sendText', S.active?.id);   // v1.52.6: assinatura e convites também são mensagens enviadas (o Risco não contava)
     else if (method === 'enviarConvite') riscoReg('sendText', args[0]);
     else if (method === 'enviarConvites') for (const c of (args[0] || []).slice(0, 20)) riscoReg('sendText', c?.id);
     if (method === 'sendText' || method === 'sendFile') eqEnviou(args[0]);   // v1.52: quem responde primeiro vira o dono
-    const id = ++seq;
-    pending.set(id, { res, rej, method, t0: performance.now() });
+    const id = ++seq, lim = LIMITE_MS[method];
+    pending.set(id, { res, rej, method, t0: performance.now(), chat: lim ? args[0] : null });
+    // v1.70.4 (Johon: envio parado em 11/16 por mais de 20 min): um envio que o WhatsApp nunca confirma travava a sequência para sempre.
+    if (lim) setTimeout(() => { if (pending.delete(id)) { logErr(method, `sem resposta em ${lim / 1000} s`); rej(Object.assign(new Error(`o WhatsApp não confirmou o envio em ${lim / 1000} s`), { limite: true })); } }, lim);
     window.postMessage({ __az: 1, kind: 'req', id, method, args, tk: AZ_TK }, location.origin);
   });
   window.addEventListener('message', (e) => {
@@ -529,7 +533,7 @@
     const tip = e.fim === 'ok' ? 'Envio concluído' : e.fim === 'parado' ? 'Envio parado' : e.fim === 'erro' ? 'O envio falhou'
       : `${nome} · ${Math.min(e.feito, e.total)}/${e.total} · ${e.passo}${seg ? ` ${seg}s` : ''} — clique para parar`;
     return h('button', { class: 'hb envb' + (e.fim ? ' fim ' + e.fim : ''), 'data-tip': tip,
-      onmousedown: (ev) => { stop(ev); if (!e.fim) { e.parar = true; e.passo = 'Parando…'; renderHead(); } } },
+      onmousedown: (ev) => { stop(ev); if (!e.fim) { e.parar = true; e.passo = 'Parando…'; soltarEnvios(e.chat); renderHead(); } } },
     anelSvg(e.fim === 'ok' ? 1 : pct), h('span', { class: 'cnt' }, centro), e.fim ? null : h('span', { class: 'stp' }, icon('x', 16)));
   }
   function envioFim(e, estado) {
@@ -554,6 +558,7 @@
         if (e.parar) break;
         e.passo = ACT[a.tipo]?.nome || a.tipo; renderHead();
         if (SENDS.has(a.tipo) && +a.digitando > 0) { e.passo = a.tipo === 'audio' ? 'Gravando…' : 'Digitando…'; renderHead(); await call(a.tipo === 'audio' ? 'recording' : 'composing', chatId, +a.digitando); e.passo = ACT[a.tipo].nome; renderHead(); }
+        try {
         switch (a.tipo) {
           case 'texto': {
             let t = U.applyVars(a.texto, ctx);
@@ -598,6 +603,10 @@
             e.feito--;
             break;
           }
+        }
+        } catch (err) {   // envio que o WhatsApp não confirmou: avisa e segue para o próximo passo (antes a sequência ficava parada para sempre)
+          if (!err.limite) throw err;
+          if (!err.parado) toast(`${ACT[a.tipo]?.nome || a.tipo}: o WhatsApp não confirmou o envio. Continuei com os próximos passos; confira na conversa se saiu.`, 8000);
         }
         e.feito++; renderHead();
         if (e.parar) break;
